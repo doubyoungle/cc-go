@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CC Desktop 可行性评估与实施规划</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
+  --accent:#b3541e; --accent-soft:#fff4ec; --code-bg:#f6f8fa; --code-fg:#24292f;
+  --warn:#9a6700; --warn-soft:#fff8e5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --soft:#161b22;
+    --accent:#ff9b63; --accent-soft:#2a1a12; --code-bg:#161b22; --code-fg:#e6edf3;
+    --warn:#e3b341; --warn-soft:#2a2113; }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:15px/1.75 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;}
+.wrap{display:grid;grid-template-columns:1fr;gap:28px;max-width:1500px;margin:0 auto;padding:28px 20px 80px}
+@media(min-width:1180px){ .wrap{grid-template-columns:280px minmax(0,1fr);} .toc{position:sticky;top:24px;align-self:start} }
+header.doc{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:6px}
+header.doc .kicker{color:var(--accent);font-weight:700;letter-spacing:.08em;font-size:12px;text-transform:uppercase}
+main{min-width:0}
+nav.toc{font-size:13.5px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 10px;max-height:calc(100vh - 60px);overflow:auto}
+nav.toc .toc-title{font-weight:700;font-size:12px;letter-spacing:.06em;color:var(--muted);padding:2px 8px 8px;text-transform:uppercase}
+nav.toc a{display:block;text-decoration:none;color:var(--fg);border-radius:6px;padding:3px 8px}
+nav.toc a:hover{background:var(--accent-soft);color:var(--accent)}
+nav.toc a.toc-3{font-size:12.5px;color:var(--muted);padding-left:20px}
+h1{font-size:27px;line-height:1.35;margin:14px 0 10px}
+h2{font-size:20px;margin:36px 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16.5px;margin:24px 0 8px;color:var(--accent)}
+h4{font-size:15px;margin:18px 0 6px}
+h2 a.anchor,h3 a.anchor,h4 a.anchor{opacity:0;margin-left:8px;text-decoration:none;color:var(--muted);font-weight:400}
+h2:hover a.anchor,h3:hover a.anchor,h4:hover a.anchor{opacity:1}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:24px}
+li{margin:5px 0}
+a{color:var(--accent)}
+blockquote{margin:14px 0;padding:10px 16px;background:var(--soft);border-left:3px solid var(--accent);border-radius:0 8px 8px 0;color:var(--fg)}
+blockquote p{margin:6px 0}
+code{font-family:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;
+  background:var(--code-bg);color:var(--code-fg);padding:.15em .38em;border-radius:5px;border:1px solid var(--line)}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:14px 0}
+pre code{background:none;border:0;padding:0;font-size:12.2px;line-height:1.55;white-space:pre}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13.4px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 55%,transparent)}
+hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+strong{font-weight:700}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+@media print{
+  body{font-size:11pt;background:#fff;color:#000}
+  .wrap{display:block;padding:0;max-width:none}
+  nav.toc{display:none}
+  h2{page-break-after:avoid;break-after:avoid}
+  table,pre,blockquote{page-break-inside:avoid;break-inside:avoid}
+  a{color:#000;text-decoration:underline}
+  code{border-color:#bbb}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="目录">
+<div class="toc-title">目录</div>
+<a class="toc-2" href="#h1">0. 结论摘要</a>
+<a class="toc-2" href="#h2">1. 目标与边界</a>
+<a class="toc-3" href="#h3">1.1 必须做到（MVP 范围）</a>
+<a class="toc-3" href="#h4">1.2 明确不做</a>
+<a class="toc-2" href="#h5">2. 技术可行性：现场实测证据</a>
+<a class="toc-3" href="#h6">2.1 实测中发现的、会直接影响设计的细节</a>
+<a class="toc-2" href="#h7">3. 架构设计</a>
+<a class="toc-3" href="#h8">3.1 技术选型</a>
+<a class="toc-3" href="#h9">3.2 执行二进制与环境注入（已定）</a>
+<a class="toc-2" href="#h10">4. 核心模块设计要点</a>
+<a class="toc-3" href="#h11">4.1 配置复用层（只读）</a>
+<a class="toc-3" href="#h12">4.2 模型与供应商列表（三级来源，级联降级）</a>
+<a class="toc-3" href="#h13">4.3 会话与项目管理</a>
+<a class="toc-3" href="#h14">4.4 对话执行引擎</a>
+<a class="toc-3" href="#h15">4.5 权限与审批</a>
+<a class="toc-3" href="#h16">4.6 体验对齐终端 REPL 的清单</a>
+<a class="toc-3" href="#h17">4.7 预检与诊断面板</a>
+<a class="toc-2" href="#h18">5. 界面设计（对齐 ChatGPT Desktop / PI-Desktop 观感）</a>
+<a class="toc-2" href="#h19">6. 里程碑与工期（单人，含自测）</a>
+<a class="toc-2" href="#h20">7. 风险清单与缓解</a>
+<a class="toc-2" href="#h21">8. 测试与验收</a>
+<a class="toc-2" href="#h22">9. 合规与分发</a>
+<a class="toc-2" href="#h23">10. 决策记录（2026-12-18 已拍板）</a>
+<a class="toc-3" href="#h24">10.1 关于 10.3 的结论：方案 C（CLAUDE_CODE_ENTRYPOINT 覆盖）实现双向可见</a>
+<a class="toc-3" href="#h25">10.2 关于 10.4 的命名建议</a>
+<a class="toc-3" href="#h26">10.3 复检：新 entrypoint 方案下模型/供应商仍来自 Claude Code 的 settings.json</a>
+<a class="toc-2" href="#h27">附录 A：实测命令（可复跑）</a>
+<a class="toc-2" href="#h28">附录 B：数据与事件速查</a>
+<a class="toc-2" href="#h29">附录 C：与 PI-Desktop 的架构对照（借鉴点）</a>
+</nav>
+<main>
+<h1>CC Desktop（Claude Code CLI 宿主）—— 可行性评估与实施规划</h1>
+<blockquote>
+<p>版本：v0.1（2026-12-18）　撰写依据：本机 Windows 11 + Claude Code CLI 2.1.348 + <code>@anthropic-ai/claude-agent-sdk@0.3.352</code> 的<strong>实测验证</strong>，以及对本机已安装 PI-Desktop（Electron, <code>app.asar</code>）的架构拆解。
+相关文档：<a href="./PLAN.html">PLAN.html</a>（同内容可读版）</p>
+</blockquote>
+<hr>
+<h2 id="h1">0. 结论摘要<a class="anchor" href="#h1" aria-hidden="true">#</a></h2>
+<p><strong>可行性：高。</strong> 不需要自建网关、不需要复刻 provider 适配层、不需要自己实现会话存储。Claude Code CLI 本身已经暴露了完整的 headless 协议（<code>-p --input-format stream-json --output-format stream-json</code>），官方 <code>@anthropic-ai/claude-agent-sdk</code> 更进一步把「会话列表 / 读取 / 改名 / 分叉 / 删除 / 设置解析 / 权限回传」都做成了正式 API。</p>
+<p>因此本项目的核心思想一句话概括：</p>
+<blockquote>
+<p><strong>桌面端只是 CLI 的一个宿主（host），不是 CLI 的替代品。</strong>
+配置（<code>~/.claude/settings.json</code>、<code>~/.claude.json</code>、项目 <code>.claude/</code>）、认证、模型与供应商、会话 JSONL、技能与 MCP —— 全部由用户本机的 <code>claude</code> 读写，桌面端<strong>只读复用</strong>，写操作仅走官方 API 或用户显式确认的局部文件。</p>
+</blockquote>
+<p>与 PI-Desktop 的关键差异（也就是本项目要解决的问题）：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>PI-Desktop</th>
+<th>官方 Claude Desktop</th>
+<th><strong>CC-Desktop（本项目）</strong></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Agent 内核</td>
+<td>自带 <code>sidecar.js</code>（pi agent runtime）</td>
+<td>闭源内置</td>
+<td>本机 <code>claude</code> CLI（唯一真相源）</td>
+</tr>
+<tr>
+<td>模型/供应商配置</td>
+<td>自己一份 <code>~/.pi/agent/models.json</code></td>
+<td>自己的界面，需 <code>sonnet*</code>/<code>haiku*</code> 前缀</td>
+<td><strong>直接读 <code>~/.claude/settings.json</code></strong></td>
+</tr>
+<tr>
+<td>会话存储</td>
+<td><code>~/.pi/agent/sessions</code>（自有格式）</td>
+<td>云端为主</td>
+<td><strong><code>~/.claude/projects/**.jsonl</code>（与终端共用）</strong></td>
+</tr>
+<tr>
+<td>未登录 Claude 账号</td>
+<td>—</td>
+<td>基本不可用</td>
+<td><strong>完全可用</strong>（走用户自己的 <code>ANTHROPIC_BASE_URL</code> / token / 网关）</td>
+</tr>
+<tr>
+<td>需要本地模型名转换网关</td>
+<td>—</td>
+<td><strong>必须</strong>（否则供应商不认 <code>sonnet</code> 前缀）</td>
+<td><strong>不需要</strong>，模型 id 原样传给 CLI</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h2">1. 目标与边界<a class="anchor" href="#h2" aria-hidden="true">#</a></h2>
+<h3 id="h3">1.1 必须做到（MVP 范围）<a class="anchor" href="#h3" aria-hidden="true">#</a></h3>
+<ol>
+<li><strong>项目与对话管理</strong>：读取 <code>~/.claude/projects/</code> 下全部历史会话，按项目目录分组、搜索、排序；打开任意历史会话继续对话。</li>
+<li><strong>新建 / 继续 / 分叉 / 改名 / 归档 / 删除</strong>会话，全部通过官方 SDK 会话 API。</li>
+<li><strong>模型与供应商零配置复用</strong>：模型下拉直接来自用户 <code>settings.json</code>（<code>modelPicker.options</code>、<code>model</code>、<code>env</code>）+ 可选 <code>/v1/models</code> 探测；不在应用内另存一份模型库。</li>
+<li><strong>流式对话</strong>：思考块、正文、工具调用、工具结果、用量与成本、上下文占用，全部实时渲染。</li>
+<li><strong>权限审批</strong>：<code>canUseTool</code> 回调弹窗（允许一次 / 总是允许 / 拒绝并给理由），与 <code>--permission-mode</code>（default、acceptEdits、plan、auto、bypassPermissions、dontAsk）联动。</li>
+<li><strong>诊断</strong>：CLI 版本、登录状态、<code>ANTHROPIC_BASE_URL</code> 连通性、模型是否被识别、上次错误原文。</li>
+</ol>
+<h3 id="h4">1.2 明确不做<a class="anchor" href="#h4" aria-hidden="true">#</a></h3>
+<ul>
+<li>不实现自己的 LLM 调用层（不直连 Anthropic / OpenAI 兼容接口生成回答）—— 除了<strong>可选的</strong> <code>GET /v1/models</code> 探测，且失败不影响主流程。</li>
+<li>不管理 OAuth 登录流程（交给 <code>claude auth login</code>，桌面端只展示 <code>claude auth status</code> 结果）。</li>
+<li>不复刻 Claude Desktop 的 Artifacts、云端 Projects、Remote MCP 等闭源特性。</li>
+<li>不打包/不修改 Claude Code CLI 二进制（合规，见 §8.9）。</li>
+<li>不实现 composer 里等价于终端 REPL 的全部 slash 命令；只转发 CLI 在 <code>init</code> 事件里自报的 <code>slash_commands</code> 列表（排除 <code>terminal_slash_commands</code>）。</li>
+</ul>
+<hr>
+<h2 id="h5">2. 技术可行性：现场实测证据<a class="anchor" href="#h5" aria-hidden="true">#</a></h2>
+<p>以下均为本机真实执行结果（Windows，<code>claude.exe</code> 2.1.348，网关 <code>http://127.0.0.1:3425</code>，token 模式）。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>验证项</th>
+<th>命令/方式</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>CLI 具备完整 headless 协议</td>
+<td><code>claude --help</code></td>
+<td>确认存在 <code>-p</code>、<code>--input-format stream-json</code>、<code>--output-format stream-json</code>、<code>--include-partial-messages</code>、<code>--include-hook-events</code>、<code>--replay-user-messages</code>、<code>--permission-prompts host</code>、<code>--session-id</code>、<code>--resume</code>、<code>--fork-session</code>、<code>--model</code>、<code>--effort</code>、<code>--permission-mode</code>、<code>--settings</code>、<code>--setting-sources</code>、<code>--mcp-config</code>、<code>--agents</code>、<code>--forward-subagent-text</code>、<code>--prompt-suggestions</code>、<code>--no-session-persistence</code> 等</td>
+</tr>
+<tr>
+<td>2</td>
+<td>流式协议端到端可用</td>
+<td><code>claude -p &quot;...&quot; --output-format stream-json --verbose --include-partial-messages --model deepseek/deepseek-flash[1m]</code></td>
+<td>输出 14 行 JSON：<code>system:init</code> → <code>system:status</code> → 9×<code>stream_event</code> → 2×<code>assistant</code> → <code>result:success</code>，正文返回「可用」</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>init</code> 事件信息量足够撑起 UI</td>
+<td>同上</td>
+<td>含 <code>session_id</code>、<code>model</code>、<code>tools[27]</code>、<code>mcp_servers</code>、<code>permissionMode</code>、<code>slash_commands[50+]</code>、<code>terminal_slash_commands</code>、<code>agents</code>、<code>skills</code>、<code>apiKeySource</code>、<code>claude_code_version</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>result</code> 事件含成本/上下文</td>
+<td>同上</td>
+<td><code>total_cost_usd: 0.074</code>、<code>usage</code>、<code>modelUsage.&lt;model&gt;.contextWindow: 1048576</code>、<code>maxOutputTokens</code>、<code>num_turns</code>、<code>is_error</code>、<code>subtype</code>、<code>ttft_ms</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>会话确实落盘到与终端同一位置</td>
+<td>检查 <code>~/.claude/projects/</code></td>
+<td>生成了 <code>C--Users-Administrator--pi-desktop-scratch-...-smoke2/&lt;uuid&gt;.jsonl</code>（176 KB），<code>entrypoint: &quot;sdk-cli&quot;</code>、<code>cwd</code>、<code>sessionId</code> 齐全</td>
+</tr>
+<tr>
+<td>6</td>
+<td>官方 SDK 会话 API 可用</td>
+<td><code>import { listSessions, getSessionMessages, resolveSettings } from &#39;@anthropic-ai/claude-agent-sdk&#39;</code></td>
+<td><code>listSessions()</code> 返回 12 个项目的会话，字段含 <code>sessionId/summary/customTitle/cwd/lastModified/fileSize/createdAt/archived/tag</code>；<code>getSessionMessages()</code> 正常返回消息；<code>resolveSettings()</code> 返回 <code>effective.model</code>、<code>env</code> 全部键、以及<strong>带文件路径的 provenance</strong></td>
+</tr>
+<tr>
+<td>7</td>
+<td>权限审批可回传宿主机</td>
+<td><code>query({ options: { canUseTool } })</code> 让模型写文件 + 执行 PowerShell</td>
+<td><code>canUseTool</code> 被调用（<code>Write</code>），授权后文件确实写入 <code>proof.txt=ok</code>，<code>result.subtype=success</code>、<code>num_turns=3</code>、文件校验通过</td>
+</tr>
+<tr>
+<td>8</td>
+<td>模型列表可自动发现（可选增强）</td>
+<td><code>GET http://127.0.0.1:3425/v1/models</code></td>
+<td>200，返回 <code>id / display_name / context_window / max_output_tokens / modalities / pricing / reasoning_levels / supported_parameters / native_endpoints</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td>认证状态可机器读取</td>
+<td><code>claude auth status</code></td>
+<td>JSON：<code>loggedIn:true</code>、<code>authMethod:&quot;oauth_token&quot;</code>、<code>apiProvider:&quot;firstParty&quot;</code>、<code>configDirectory</code>、<code>projectsDirectory</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td>用户配置形态（关键前提）</td>
+<td>读 <code>~/.claude/settings.json</code></td>
+<td>含 <code>model</code>、<strong><code>modelPicker.options[]</code>（label/description/model；撰写时 7 项，随后被用户精简为 1 项）</strong>、<code>env.ANTHROPIC_BASE_URL/AUTH_TOKEN/DEFAULT_*_MODEL</code>、<code>CLAUDE_CODE_MODEL_CAPABILITIES</code>（每模型 effort 档位）、<code>maxEffortLevel</code>、<code>autoCompactWindow</code>、<code>statusLine</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td>SDK + 平台二进制可安装</td>
+<td><code>npm i @anthropic-ai/claude-agent-sdk</code></td>
+<td>成功，装到 <code>claude-agent-sdk</code>、<code>claude-agent-sdk-win32-x64</code>（自带原生 CLI 2.1.352）、<code>@anthropic-ai/sdk</code></td>
+</tr>
+<tr>
+<td>12</td>
+<td>构建链在本机可用</td>
+<td><code>npm config get registry</code> → npmmirror；探测 electron 镜像</td>
+<td>200（需设 <code>ELECTRON_MIRROR</code> 走 npmmirror；<code>api.github.com</code> 本机 403）</td>
+</tr>
+<tr>
+<td>13</td>
+<td>PI-Desktop 架构参照</td>
+<td>解析 <code>app.asar</code></td>
+<td>Electron + electron-vite：<code>out/main</code>(10.7 MB) / <code>out/preload</code> / <code>out/renderer</code>（React，含 <code>ChatSurface</code>、<code>WorkPanel</code>、<code>SettingsDestinationContent</code>、<code>PluginsPage</code>、<code>ScheduledPage</code>）+ <code>resources/agent-runtime/sidecar.js</code> + <code>resources/bin/pi-desktop-host-core.exe</code>(Rust)</td>
+</tr>
+<tr>
+<td>14</td>
+<td>会话可见性过滤规则</td>
+<td><code>listSessions({ dir, includeProgrammatic: false })</code></td>
+<td>该目录里 App 建的 <code>sdk-cli</code> 会话被过滤（1 → 0）；<code>true</code> 时可见</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>sdk-cli</code> 会话能否在终端续聊</td>
+<td><code>claude -p --resume &lt;uuid&gt;</code> 与 <code>claude -p --continue</code></td>
+<td>均成功（分别返回「继续」「可」），<code>-c</code> 命中的正是 <code>sdk-cli</code> 会话</td>
+</tr>
+<tr>
+<td>16</td>
+<td>终端 <code>/resume</code> 交互列表</td>
+<td>非 TTY 下运行 <code>claude --resume</code></td>
+<td>被拒（「--resume starts an interactive session…」），需真实终端才能观察列表</td>
+</tr>
+<tr>
+<td>17</td>
+<td>终端 <code>/resume</code> 隐藏规则（源码）</td>
+<td>读 <code>sdk.mjs</code> 的 <code>_K()</code> / <code>Rze()</code> / <code>sK()</code></td>
+<td>仅当 <code>entrypoint ∈ {sdk-cli,sdk-ts,sdk-py}</code>，或 <code>nestedSession:true</code>，或 <code>sessionKind ∈ {daemon,daemon-worker}</code> 时隐藏</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>CLAUDE_CODE_ENTRYPOINT</code> 可控性</td>
+<td><code>--print</code> 搭配不同环境值各跑一次</td>
+<td><code>cc-desktop</code>/<code>claude-desktop</code>/<code>local-agent</code>/<code>mcp</code>/<code>unknown-host-xyz</code> 均被原样记录；<code>cli</code> 被强制改写为 <code>sdk-cli</code></td>
+</tr>
+<tr>
+<td>19</td>
+<td>真终端 <code>/resume</code> picker（PTY 实测）</td>
+<td><code>node-pty</code> 起 <code>claude --resume</code>，同目录一条 <code>sdk-cli</code> + 一条 <code>cc-desktop</code> 会话</td>
+<td>列出 <code>cc-desktop</code> 会话、<strong>不列</strong> <code>sdk-cli</code> 会话；<code>listSessions({includeProgrammatic:false})</code> 一致（1 vs 0）</td>
+</tr>
+<tr>
+<td>20</td>
+<td>entrypoint 对能力面与提示词的副作用</td>
+<td>对比 <code>system:init</code> 与 <code>prompt_snapshot</code></td>
+<td><code>cc-desktop</code>：28 工具（+Artifact×3）/ 6 agents（+claude-code-guide）/ 20 skills / 53 slash / 提示词 +968 字符；<code>sdk-cli</code> 基线 25/5/19/52；<code>local-agent</code> 32/6/<strong>2</strong>/35</td>
+</tr>
+<tr>
+<td>21</td>
+<td>SDK <code>Options.env</code> 语义与宿主标识</td>
+<td>读 <code>sdk.d.ts</code></td>
+<td><code>env</code> <strong>替换</strong>整个子进程环境（非合并）；<code>CLAUDE_AGENT_SDK_CLIENT_APP</code> 用于在 User-Agent 中标识宿主</td>
+</tr>
+<tr>
+<td>22</td>
+<td><strong>新 env 下模型选取仍读 settings.json（用户级）</strong></td>
+<td><code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 且不传 <code>--model</code>，与默认 <code>sdk-cli</code> 对照</td>
+<td>两者 <code>system:init.model</code> 都是 settings.json 的 <code>deepseek/deepseek-flash[1m]</code>；<code>api-request-route=customEndpoint/token</code>（证明 settings 里的 <code>ANTHROPIC_BASE_URL</code>/<code>ANTHROPIC_AUTH_TOKEN</code> 生效）；<code>api-request.params</code> 的 <code>model</code>、<code>output_config.effort</code> 完全一致</td>
+</tr>
+<tr>
+<td>23</td>
+<td>项目级 / 本地级 settings 覆盖仍生效</td>
+<td>造 <code>.claude/settings.json</code>（<code>project-scoped/model-x</code>）与 <code>.claude/settings.local.json</code>（<code>local-scope/model-y</code>）</td>
+<td><code>init.model</code> 依次为 <code>local-scope/model-y</code>（local 胜 project）；同目录换回 <code>sdk-cli</code> 结果相同 → 优先级链未被 entrypoint 影响</td>
+</tr>
+<tr>
+<td>24</td>
+<td><strong>生产路径：SDK <code>query()</code> + <code>options.env</code> 注入</strong></td>
+<td>不传 <code>model</code> 选项，<code>env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: &#39;cc-desktop&#39;, CLAUDE_AGENT_SDK_CLIENT_APP: &#39;cc-desktop/0.1.0&#39; }</code></td>
+<td><code>init.model = deepseek/deepseek-flash[1m]</code>（= settings.json）、<code>tools = 28</code>、<code>result = success</code>、会话 <code>entrypoint = cc-desktop</code></td>
+</tr>
+<tr>
+<td>25</td>
+<td>模型下拉来源与 entrypoint 无关</td>
+<td>读 <code>~/.claude/settings.json</code> 的 <code>modelPicker.options</code></td>
+<td>应用在 host 侧直接读文件，不经过 CLI，也不受注入 env 影响；<code>resolveSettings()</code> 的 provenance 指向同一文件</td>
+</tr>
+</tbody></table>
+<h3 id="h6">2.1 实测中发现的、会直接影响设计的细节<a class="anchor" href="#h6" aria-hidden="true">#</a></h3>
+<ol>
+<li><strong>第三方模型会被 CLI 打上 <code>unrecognized_model</code> 警告</strong>（stderr）：
+<code>[claude-code:unrecognized_model] {&quot;model&quot;:&quot;bailian-token-plan/kimi-k3.1-pro[1m]&quot;,&quot;query_source&quot;:&quot;sdk&quot;}</code>。这是<strong>非致命</strong>警告，不能当作启动失败；UI 应把它收进诊断面板而不是弹错误框。</li>
+<li><strong>上游 429 时 CLI 会静默重试并长时间不退出</strong>：实测配额耗尽（<code>Bailian Token Plan: quota exhausted</code>）后进程持续重试 &gt;2 分钟无输出。桌面端<strong>必须</strong>：把 <code>system:api_error</code> 事件即时显示出来、给出「中断」按钮、并设置可配置的首次响应超时。</li>
+<li><strong>会话 JSONL 的 entry 类型远多于 <code>user/assistant</code></strong>：本机已观察到 <code>api-request-route</code>、<code>queue-operation</code>、<code>attachment</code>（<code>environment/model/deferred_tools_delta/agent_listing_delta/skill_listing/instructions/session_context/date/prompt_snapshot</code>）、<code>atis-latch</code>、<code>api-request-shape</code>、<code>api-request-blob</code>、<code>api-request</code>、<code>last-prompt</code>、<code>system:api_error</code>。渲染层必须<strong>白名单消费 + 未知类型静默跳过</strong>，否则每次 CLI 升级都会白屏。</li>
+<li><strong><code>api-request-blob</code> / <code>api-request-shape</code> 会把完整请求体写进 JSONL</strong>：实测一次极短对话就产出 176 KB 会话文件，历史会话有 2 MB 级。列表与渲染必须增量解析、跳过 blob，否则内存与 IO 会失控。</li>
+<li><strong>同一条 assistant 消息会分多条 entry 落盘</strong>（实测同一 <code>message.id</code> 出现 2 条：一条只有 thinking、一条是正文）。<code>getSessionMessages()</code> 返回里也保留了这些重复，前端<strong>必须按 <code>message.id</code> 合并</strong>。</li>
+<li><strong><code>modelPicker</code> 不在 SDK 的 <code>Settings</code> 类型里</strong>（SDK 侧无此字段），它是 CLI 的 UI 专属配置 → 模型下拉必须<strong>额外直接读 <code>settings.json</code> 原文</strong>。</li>
+<li><strong><code>getSessionMessages()</code> 只返回 user/assistant/system 三类</strong>，attachment 等上下文默认被过滤（可用 <code>includeSystemMessages</code> 调整）——这正好适合聊天视图；但「原始记录」视图需要自己读 JSONL。</li>
+<li><strong>SDK 会把整棵设置树解析出「谁提供的」</strong>（<code>provenance.model → {source:&quot;user&quot;, path:&quot;C:\\Users\\Administrator\\.claude\\settings.json&quot;}</code>）→ 可以直接做一个「当前模型来自哪个文件」的透明视图，这是 PI-Desktop 做不到的。</li>
+<li><code>canUseTool</code> 返回 <code>updatedPermissions: PermissionUpdate[]</code>（<code>addRules</code> + <code>destination: session/project/user</code>）即可实现「总是允许」，<strong>由 CLI 自己落盘</strong>，桌面端不必手写 <code>settings.local.json</code>。</li>
+<li>实测 <code>document</code>/<code>image</code> 属于 <code>SDKUserMessage.message.content</code> 支持的 block 类型（见 <code>sdk.d.ts</code>），图片/文件附件可行。</li>
+<li><strong>终端 <code>/resume</code> 的隐藏规则（源码级确认）</strong>：<code>sdk.mjs</code> 的 <code>_K(head, tail)</code> 只在这三种情况下隐藏会话 —— <code>entrypoint ∈ {sdk-cli, sdk-ts, sdk-py}</code>、<code>nestedSession: true</code>、<code>sessionKind ∈ {daemon, daemon-worker}</code>。因此用 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 起的会话会被终端列表正常显示（已用真 TTY 验证）。</li>
+<li><strong><code>CLAUDE_CODE_ENTRYPOINT</code> 可控但取值要挑</strong>：任何非 <code>sdk-*</code> 值都会多出 Artifact 三件套与一段提示词；<code>local-agent</code> 会把 skills/slash 砍到 2/35（不可用）；<code>cli</code> 会被强制改回 <code>sdk-cli</code>；<code>cc-desktop</code>、<code>mcp</code> 接近基线能力集。详见 §10.1。</li>
+<li><strong><code>Options.env</code> 是整体替换子进程环境</strong>（不是合并），必须自己展开 <code>process.env</code>；SDK 另提供 <code>CLAUDE_AGENT_SDK_CLIENT_APP</code> 供宿主标识自己。</li>
+</ol>
+<hr>
+<h2 id="h7">3. 架构设计<a class="anchor" href="#h7" aria-hidden="true">#</a></h2>
+<pre><code>┌──────────────────────────── Electron 主进程（Node，可信） ─────────────────────────────┐
+│                                                                                        │
+│  SettingsService        ConfigReader(只读)      SessionService        Diagnostics      │
+│  (UI 偏好, 自有目录)     读 ~/.claude/settings   listSessions()        claude auth status│
+│                         ~/.claude.json           getSessionMessages()  /v1/models 探测   │
+│                         .claude/*.json           rename/fork/delete    CLI 版本校验      │
+│                                                  fs.watch 增量索引      stderr 采集       │
+│                                                                                        │
+│  AgentHost（每会话一个活着的 query）                                                    │
+│    ├─ SDK: query({prompt: AsyncIterable, options})                                     │
+│    ├─ canUseTool → IPC 弹窗 → 用户决定 → PermissionResult(+updatedPermissions)          │
+│    ├─ 事件归一化/合并/脱敏 → 批量推给渲染进程                                            │
+│    └─ 进程树监管（超时、崩溃恢复、退出清理）                                             │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+                    │ contextBridge + IPC（preload，白名单通道）
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ 渲染进程（React + TS，无 Node 权限）                                                    │
+│    Sidebar（项目→会话树、搜索、归档） │ ChatSurface（消息/思考/工具卡/diff/子代理）     │
+│    Composer（模型·effort·权限模式·附件·slash 面板） │ WorkPanel（文件/终端/子代理）      │
+│    PermissionDialog │ DiagnosticsPanel │ SettingsDialog（UI 偏好 + 只读配置来源）        │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+                     │ stdio（stream-json）        │ 文件系统（只读 + 官方 API 写）
+              claude CLI（自带二进制或系统 CLI）  ~/.claude/**  ~/.claude.json
+</code></pre>
+<h3 id="h8">3.1 技术选型<a class="anchor" href="#h8" aria-hidden="true">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>选型</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>壳</td>
+<td><strong>Electron + electron-vite + electron-builder（NSIS）</strong></td>
+<td>与 PI-Desktop 同构，可直接借鉴其 <code>main/preload/renderer</code> 分区；本机无 Rust（Tauri 需装工具链）；<code>ELECTRON_MIRROR=https://registry.npmmirror.com/-/binary/electron/</code> 已验证可达</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>React 19 + TypeScript + Tailwind + zustand</td>
+<td>组件化聊天界面最快；PI-Desktop 也是 React</td>
+</tr>
+<tr>
+<td>渲染</td>
+<td>react-markdown + shiki(代码高亮) + KaTeX</td>
+<td>Mermaid/图表（PI-Desktop 打包了 mermaid+cytoscape，体积大）放 M4 可选</td>
+</tr>
+<tr>
+<td>长列表</td>
+<td>虚拟滚动（@tanstack/react-virtual）+ 增量解析</td>
+<td>2 MB 会话必需</td>
+</tr>
+<tr>
+<td>Agent</td>
+<td><strong><code>@anthropic-ai/claude-agent-sdk</code>（推荐）</strong></td>
+<td>需要 <code>canUseTool</code> 交互权限 → 必须用 SDK 的 control 协议；自己实现 stdio control 报文成本与风险都更高。备选：自行驱动 <code>claude -p --permission-prompts host</code> 并手写协议（不推荐）</td>
+</tr>
+<tr>
+<td>持久化</td>
+<td>应用自有目录存 UI 偏好（<code>app.getPath(&#39;userData&#39;)</code>），<strong>不存模型/供应商</strong></td>
+<td>与「配置只认 <code>~/.claude</code>」原则一致</td>
+</tr>
+<tr>
+<td>语言</td>
+<td>TypeScript 端到端</td>
+<td>与 SDK 类型定义（694 KB <code>sdk.d.ts</code>）直接对接</td>
+</tr>
+</tbody></table>
+<h3 id="h9">3.2 执行二进制与环境注入（已定）<a class="anchor" href="#h9" aria-hidden="true">#</a></h3>
+<p>SDK 自带 <code>claude-agent-sdk-win32-x64</code>（CLI 2.1.352），用户系统 CLI 是 2.1.348。</p>
+<ul>
+<li><strong>建议默认</strong>：用 <strong>SDK 自带二进制</strong>（协议与 SDK 版本严格配对，最稳）。设置项提供「跟随系统 <code>claude</code>」开关，走 <code>pathToClaudeCodeExecutable</code>。</li>
+<li>无论哪个二进制，读的都是同一份 <code>~/.claude/**</code>，<strong>配置复用不变</strong>。</li>
+<li>启动时在诊断面板显示两者版本，并提供「系统 CLI 更新了」提示。</li>
+<li>子进程环境（每次 spawn 注入，依据见 §10.1）：<ul>
+<li><code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> → 会话记为 <code>cc-desktop</code>，终端 <code>/resume</code> 可列出；</li>
+<li><code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/&lt;version&gt;</code> → 宿主自我标识（进 User-Agent）；</li>
+<li><code>Options.env</code> 是<strong>整体替换</strong>子进程环境，必须 <code>{ ...process.env, ... }</code>；</li>
+<li>首次会话落盘后校验 JSONL 的 <code>entrypoint</code>，不符则告警并回退默认 <code>sdk-cli</code>。</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2 id="h10">4. 核心模块设计要点<a class="anchor" href="#h10" aria-hidden="true">#</a></h2>
+<h3 id="h11">4.1 配置复用层（只读）<a class="anchor" href="#h11" aria-hidden="true">#</a></h3>
+<ul>
+<li>目录发现：优先 <code>claude auth status</code> 返回的 <code>configDirectory</code> / <code>projectsDirectory</code>（自动尊重 <code>CLAUDE_CONFIG_DIR</code> / 环境差异），回退到 <code>~/.claude</code>。</li>
+<li>读取顺序（与 CLI 一致，低→高）：user → project → local → managed；直接调用 <code>resolveSettings()</code> 拿 <code>effective</code> + <code>provenance</code>，不要自己合并。</li>
+<li>模型相关字段：<code>model</code>、<code>modelPicker.options[]</code>、<code>env.ANTHROPIC_MODEL</code>、<code>env.ANTHROPIC_DEFAULT_{HAIKU,SONNET,OPUS}_MODEL</code>、<code>env.ANTHROPIC_SMALL_FAST_MODEL</code>、<code>env.CLAUDE_CODE_MODEL_CAPABILITIES</code>（解析出每模型可用 effort 档位，直接驱动 effort 选择器）、<code>maxEffortLevel</code>、<code>autoCompactWindow</code>。</li>
+<li>写入策略：<strong>默认全只读</strong>；仅三类允许写，且都要二次确认 + 备份 + 原子写（写临时文件后 <code>rename</code>）：<ol>
+<li>会话改名/打标签/归档/删除 → 只用 SDK 官方函数；</li>
+<li>权限「总是允许」→ 用 <code>canUseTool</code> 返回的 <code>updatedPermissions</code>，由 CLI 落盘；</li>
+<li>极少数用户显式勾选的高级项（如写入 <code>effort</code>）→ 写入 <code>settings.local.json</code> 优先，不碰用户级 <code>settings.json</code>。</li>
+</ol>
+</li>
+</ul>
+<h3 id="h12">4.2 模型与供应商列表（三级来源，级联降级）<a class="anchor" href="#h12" aria-hidden="true">#</a></h3>
+<ol>
+<li><code>modelPicker.options[]</code>（用户已手工整理好 <code>label</code>/<code>description</code>/<code>model</code>，如「DeepSeek-V4.1-Flash 路 DeepSeek」）→ <strong>首选，展示 label + description</strong>；当前 <code>model</code> 高亮为默认项。</li>
+<li>从 <code>env</code> 推导默认模型（<code>ANTHROPIC_MODEL</code>、<code>DEFAULT_SONNET/OPUS/HAIKU</code>、<code>SMALL_FAST</code>）→ 以别名展示（如「默认 / 小快模型」）。</li>
+<li>可选：对 <code>ANTHROPIC_BASE_URL</code> 发 <code>GET /v1/models</code>（带同一 token）→ 若能返回，则补全为更丰富的下拉（<code>display_name</code>、<code>context_window</code>、<code>modalities</code>、<code>pricing</code>、<code>reasoning_levels</code>），并缓存（带 TTL，不落进 <code>~/.claude</code>）。</li>
+<li>始终保留「手动输入模型 id」入口：<code>--model</code> 接受任意字符串。</li>
+<li><strong>供应商</strong>本身不新建实体：下拉里用「分组标题」表示来源（<code>settings.json</code> 的 <code>ANTHROPIC_BASE_URL</code> 主机 / <code>modelPicker</code> 描述里的 &quot;via magpie&quot;）。设置页只读展示 <code>baseURL + 认证方式(oauth/api_key/token) + provenance 文件路径</code>，并提供「验证连通性」按钮。</li>
+</ol>
+<h3 id="h13">4.3 会话与项目管理<a class="anchor" href="#h13" aria-hidden="true">#</a></h3>
+<ul>
+<li>列表：<code>listSessions({ dir?, limit, offset, includeWorktrees })</code>；桌面端作为 SDK 消费者用默认 <code>includeProgrammatic: true</code>（<strong>必须</strong>，否则看不到 App 自己建的 <code>sdk-cli</code> 会话，也看不到别的 headless 会话）。</li>
+<li>按 <code>cwd</code> 分组为「项目」；项目也可来自 <code>~/.claude.json</code> 的 <code>projects</code> 键（含 <code>hasTrustDialogAccepted</code>，用于提示「该目录尚未在终端被信任过，首次权限行为可能与终端不同」）。</li>
+<li>会话条目显示：<code>customTitle ?? summary</code>、<code>lastModified</code> 相对时间、<code>gitBranch</code>、<code>tag</code>、<code>archived</code>、大小。</li>
+<li>首屏免全量扫描：先用 <code>limit</code> 分页（如 100）+ <code>offset</code> 加载更多；对 <code>~/.claude/projects/&lt;encoded&gt;</code> 做 <code>fs.watch</code> 触发<strong>节流后的</strong>列表刷新（重命名/新建时立刻反映）。</li>
+<li>目录名编码规则已实测：<code>C:\Users\Administrator\.pi-desktop\scratch\...\smoke2</code> → <code>C--Users-Administrator--pi-desktop-scratch-...-smoke2</code>（非字母数字一律替换为 <code>-</code>）。仅在兜底直接读目录时使用；主路径走 SDK。</li>
+<li>打开历史会话：<code>getSessionMessages(sessionId, { dir, limit })</code> 拉历史 → 归一化渲染；续聊用 <code>query({ options: { resume: sessionId, cwd } })</code>。</li>
+<li>分叉：「从此处分叉」用 <code>forkSession()</code> 或在 query 上 <code>forkSession: true</code>；新建用 <code>--session-id</code>（SDK <code>sessionId</code> 选项）以支持 UI 先乐观建卡片。</li>
+<li>子代理：<code>listSubagents()</code> / <code>getSubagentMessages()</code> 做可展开的内嵌视图；实时用 <code>--forward-subagent-text</code> 的等价 SDK 选项把子代理事件带 <code>parent_tool_use_id</code> 地转发出来。</li>
+</ul>
+<h3 id="h14">4.4 对话执行引擎<a class="anchor" href="#h14" aria-hidden="true">#</a></h3>
+<ul>
+<li><strong>单会话长驻 query</strong>：<code>prompt</code> 传 <code>AsyncIterable&lt;SDKUserMessage&gt;</code>，从而支持「回合中追加消息 / 排队 / 交互式权限响应」；空闲超过 N 分钟再回收进程（保留 <code>session_id</code>，下次用 <code>resume</code> 重连）。</li>
+<li>事件归一化白名单（实测存在）：<ul>
+<li><code>system:init</code> → 会话元信息（model、tools、slash_commands、agents、skills、version）</li>
+<li><code>stream_event</code> → 增量 delta（文本/思考/工具参数）</li>
+<li><code>assistant</code> → 完整消息块（按 <code>message.id</code> 与 delta 合并，避免重复渲染）</li>
+<li><code>user</code> → 工具结果（<code>parent_tool_use_id</code> 归属到对应工具卡）</li>
+<li><code>system:api_error</code> → 内联错误横幅（含原文）</li>
+<li><code>result</code> → 回合结算（成本、<code>usage</code>、<code>contextWindow</code>、<code>num_turns</code>、<code>is_error</code>、<code>stop_reason</code>）</li>
+<li>其余一律<strong>丢弃并计数</strong>（诊断面板显示「已忽略 N 类未知事件」），不抛错。</li>
+</ul>
+</li>
+<li>中断：<code>Query.interrupt()</code>；硬停用 <code>AbortController</code> + 进程树 kill（Windows：Job Object 或 <code>taskkill /T</code>）。</li>
+<li>首次响应超时可配置（默认 90 s）→ 提示「上游可能在限流/网关无响应」，附「查看 stderr / 中断」。</li>
+</ul>
+<h3 id="h15">4.5 权限与审批<a class="anchor" href="#h15" aria-hidden="true">#</a></h3>
+<ul>
+<li>由 <code>canUseTool(toolName, input, { signal, suggestions })</code> 驱动：<ul>
+<li>弹窗内容：工具名、结构化参数（Bash/PowerShell 显示命令、Edit 显示 diff、Write 显示目标路径与大小）、风险标记；</li>
+<li>三个按钮：<strong>允许一次</strong> / <strong>总是允许（写入 <code>destination</code>：本次会话 / 本项目 / 全局）</strong> / <strong>拒绝并附理由</strong>；</li>
+<li>「总是允许」直接把 SDK 给出的 <code>suggestions</code> 转成 <code>updatedPermissions</code> 回传；</li>
+<li>会话级模式切换：<code>default / acceptEdits / plan / auto / dontAsk / bypassPermissions</code>（后两者需二次确认；<code>bypassPermissions</code> 还需 <code>allowDangerouslySkipPermissions</code>）。</li>
+</ul>
+</li>
+<li>plan 模式：渲染 ExitPlanMode 的审批卡（允许执行 / 继续规划）。</li>
+</ul>
+<h3 id="h16">4.6 体验对齐终端 REPL 的清单<a class="anchor" href="#h16" aria-hidden="true">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>终端能力</th>
+<th>桌面端实现</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/</code> 斜杠命令</td>
+<td>用 <code>init.slash_commands</code> 建面板，剔除 <code>terminal_slash_commands</code></td>
+</tr>
+<tr>
+<td><code>@</code> 文件引用</td>
+<td>本地文件模糊搜索拼进正文（不依赖 CLI）</td>
+</tr>
+<tr>
+<td>图片/文档附件</td>
+<td><code>SDKUserMessage.message.content</code> 里的 <code>image</code>/<code>document</code> block</td>
+</tr>
+<tr>
+<td>effort 档位</td>
+<td>解析 <code>CLAUDE_CODE_MODEL_CAPABILITIES</code> → 映射 <code>--effort</code>/SDK <code>effort</code> 选项</td>
+</tr>
+<tr>
+<td><code>/compact</code></td>
+<td>作为普通消息发送即可（由 CLI 处理）</td>
+</tr>
+<tr>
+<td>上下文/成本</td>
+<td><code>result.modelUsage[model].contextWindow</code> + <code>total_cost_usd</code> → 环形进度 + 累计花费</td>
+</tr>
+<tr>
+<td>statusLine</td>
+<td>可选：M4 再支持把 <code>statusLine.command</code> 的输出显示在底栏</td>
+</tr>
+<tr>
+<td>会话恢复</td>
+<td><code>resume</code> / <code>forkSession</code>；并用「终端继续」按钮生成 <code>claude --resume &lt;id&gt;</code> 的一键复制命令</td>
+</tr>
+</tbody></table>
+<h3 id="h17">4.7 预检与诊断面板<a class="anchor" href="#h17" aria-hidden="true">#</a></h3>
+<ul>
+<li><code>claude auth status</code> → 登录方式、config dir、projects dir（本项目已实测为 JSON）。</li>
+<li><code>claude --version</code> vs SDK 内置版本。</li>
+<li>网关探测：<code>GET {ANTHROPIC_BASE_URL}/v1/models</code>（2 s 超时）→ 通则显示模型数；不通则提示「网关未启动，回答会失败」。</li>
+<li>模型识别：捕获 stderr 的 <code>unrecognized_model</code> → 软提示。</li>
+<li>保留最近 N 条 stderr 与最近一次 <code>system:api_error</code> 原文，支持一键复制上报。</li>
+</ul>
+<hr>
+<h2 id="h18">5. 界面设计（对齐 ChatGPT Desktop / PI-Desktop 观感）<a class="anchor" href="#h18" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>左侧栏</strong>：顶部「新建对话（选项目）→」；项目分组折叠；会话行（标题/时间/分支/tag/归档灰显）；底部「诊断」入口与版本号。</li>
+<li><strong>主区</strong>：<code>ChatSurface</code> —— 用户消息右对齐紧凑气泡；助手消息 Markdown + 折叠思考块；工具调用为可折叠卡片（图标 + 一行摘要 + 展开参数/结果），Edit/Write 显示 diff + 文件路径；错误为红色横幅；回合结算为细灰条（耗时 / 首字 / tokens / 成本）。</li>
+<li><strong>底部 Composer</strong>：左侧模型下拉（label + 描述，当前项打勾）、effort、权限模式徽章（带颜色）；右侧附件、发送/中断（回合中变为 ⏹）。</li>
+<li><strong>右侧 WorkPanel</strong>（沿用 PI-Desktop 概念）：本次会话改动文件列表、命令输出、子代理树。</li>
+<li><strong>权限弹窗</strong>：阻塞式，Enter=允许一次，Esc=拒绝。</li>
+<li><strong>主题</strong>：auto / light / dark；字体与代码块跟随系统。</li>
+<li>中文优先，预留 i18n。</li>
+</ul>
+<hr>
+<h2 id="h19">6. 里程碑与工期（单人，含自测）<a class="anchor" href="#h19" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>里程碑</th>
+<th>内容</th>
+<th>验收标准</th>
+<th>估时</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>M0 骨架与冒烟</strong></td>
+<td>electron-vite + React + TS 工程；主进程 SDK 接入；单会话流式对话；预检面板</td>
+<td>选定目录 → 新建会话 → 看到流式回答与 <code>session_id</code>；会话文件出现在 <code>~/.claude/projects</code></td>
+<td>2–3 天</td>
+</tr>
+<tr>
+<td><strong>M1 会话/项目管理</strong></td>
+<td>侧栏项目树、分页列表、历史加载、续聊、改名/分叉/归档/删除、<code>fs.watch</code> 刷新</td>
+<td>终端里已有的 12 个项目/上百会话全部可见可续；与终端交替使用同一会话不损坏</td>
+<td>4–6 天</td>
+</tr>
+<tr>
+<td><strong>M2 交互完备</strong></td>
+<td>长驻 query + 消息队列、中断、slash 面板、<code>@</code> 引用、图片附件、模型/effort/权限模式切换、上下文与成本</td>
+<td>一个回合中追加消息、切换模型再问、发图、打断均正常</td>
+<td>5–8 天</td>
+</tr>
+<tr>
+<td><strong>M3 权限与工具渲染</strong></td>
+<td><code>canUseTool</code> 弹窗三按钮、<code>updatedPermissions</code>、diff 卡、命令输出卡、子代理内嵌视图、未知事件容错</td>
+<td>覆盖 Write/Edit/Bash-PowerShell/Read/Glob/Grep/Task 的渲染；对未知事件不崩</td>
+<td>5–8 天</td>
+</tr>
+<tr>
+<td><strong>M4 打磨与分发</strong></td>
+<td>主题/快捷键/通知/托盘、诊断中心、NSIS 安装包、自动更新、性能（虚拟化、增量解析）、i18n</td>
+<td>冷启动 &lt;2 s；2 MB 会话滚动 60 fps；安装包可装可卸</td>
+<td>5–7 天</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><strong>合计</strong></td>
+<td><strong>21–32 天</strong>（MVP ≈ M0+M1+精简 M3 ≈ 2 周）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h20">7. 风险清单与缓解<a class="anchor" href="#h20" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>风险</th>
+<th>已观察到的证据</th>
+<th>缓解</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>高</td>
+<td>会话 JSONL / 事件 schema 随 CLI 版本漂移</td>
+<td>已见 <code>atis-latch</code>、<code>api-request-blob</code>、<code>queue-operation</code> 等非标准类型</td>
+<td>归一化层白名单 + 未知类型计数告警 + 集成测试固定样例；锁定 SDK 版本；CI 里对 SDK 类型做编译期检查</td>
+</tr>
+<tr>
+<td>高</td>
+<td>上游限流/配额耗尽时静默重试，UI 像卡死</td>
+<td>实测 429 后 &gt;2 分钟无输出</td>
+<td>展示 <code>system:api_error</code>、首响超时、可中断；把 <code>retry</code> 状态可视化</td>
+</tr>
+<tr>
+<td>中</td>
+<td>SDK(0.3.352) 与系统 CLI(2.1.348) 版本错配</td>
+<td>实测版本差 4 个 patch</td>
+<td>默认用 SDK 自带二进制；「跟随系统 CLI」作为显式开关；启动时比对版本并在诊断面板给出结论</td>
+</tr>
+<tr>
+<td>中</td>
+<td>依赖未公开的 <code>CLAUDE_CODE_ENTRYPOINT</code> 环境变量</td>
+<td>实测 CLI 2.1.348 接受自定义值并原样写入 JSONL（<code>cc-desktop</code>、<code>mcp</code>、<code>unknown-host-xyz</code> 均可）；<code>cli</code> 会被强制改写回 <code>sdk-cli</code></td>
+<td>首次会话落盘后自检 JSONL 的 <code>entrypoint</code>，不符即告警并回退 <code>sdk-cli</code>（兜底：<code>claude --resume &lt;uuid&gt;</code> / <code>claude -c</code>）；设置项可关闭；升级 SDK/CLI 时做回归</td>
+</tr>
+<tr>
+<td>中</td>
+<td>第三方供应商能力差异（thinking / 图片 / 工具调用 / 超长上下文）</td>
+<td>本机模型 <code>modalities.input</code> 含 image、<code>reasoning_levels</code> 各异</td>
+<td>用 <code>/v1/models</code> 元数据做能力提示与降级；不支持时在前端禁用相应控件并说明</td>
+</tr>
+<tr>
+<td>中</td>
+<td>并发共用同一会话（终端 + 桌面同时打开）</td>
+<td>CLI 有多处无锁写入（<code>.claude.json.tmp.&lt;pid&gt;.&lt;hash&gt;</code> 原子写是 CLI 自己的保护）</td>
+<td>会话「运行中」占用标记；检测到外部修改时提示并以 <code>fork</code> 继续</td>
+</tr>
+<tr>
+<td>中</td>
+<td>JSONL 膨胀（<code>api-request-blob</code> 写全量请求体）</td>
+<td>一次极短对话 176 KB；历史会话 2 MB+</td>
+<td>跳过 blob 类型、增量解析、虚拟列表；定期提示「该会话 8 MB」；不复制/不缓存全文</td>
+</tr>
+<tr>
+<td>中</td>
+<td>Windows 子进程树残留（PowerShell/工具子进程）</td>
+<td>实测 claude 会派生多个进程（scoop shim + 真实 exe）</td>
+<td>Job Object 绑定 + 退出时 <code>taskkill /T</code>；崩溃看门狗</td>
+</tr>
+<tr>
+<td>中</td>
+<td>用户 <code>~/.claude</code> 被写坏（影响终端）</td>
+<td><code>~/.claude.json</code> 156 KB，含 12 个项目的信任与 MCP 配置</td>
+<td>默认只读；写前备份（CLI 已有 <code>backup</code> 目录惯例）+ 原子写；设置页可「查看 diff 后再确认」</td>
+</tr>
+<tr>
+<td>低</td>
+<td>受限网络导致 Electron/打包工具下载失败</td>
+<td><code>api.github.com</code> 本机 403；npm 走 npmmirror</td>
+<td>固定 <code>ELECTRON_MIRROR</code> / <code>ELECTRON_BUILDER_BINARIES_MIRROR</code>；离线缓存；文档写明</td>
+</tr>
+<tr>
+<td>低</td>
+<td><code>modelPicker</code> 是 CLI 私有字段，可能变形</td>
+<td>SDK <code>Settings</code> 类型无此键</td>
+<td>解析失败即降级到「env 推导 + <code>/v1/models</code> + 手输」，不崩溃</td>
+</tr>
+<tr>
+<td>低</td>
+<td>打包体积（SDK 平台二进制 + Electron）</td>
+<td>本机 PI-Desktop <code>app.asar</code> 24.8 MB + 26 MB 主程序</td>
+<td>按需拆分，注意别把 19 MB 的 Rust host-core 类比组件带进来</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h21">8. 测试与验收<a class="anchor" href="#h21" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>单元</strong>：事件归一化（用实测样例做 fixture：<code>init</code>/<code>stream_event</code>/<code>assistant</code>/<code>result</code>/<code>api_error</code>；JSONL 的 <code>attachment</code>/<code>api-request-blob</code>/<code>queue-operation</code>）；<code>message.id</code> 合并；设置解析与 provenance；模型来源级联。</li>
+<li><strong>集成</strong>（需要真实网关）：新建会话→流式→权限弹窗→授权→落盘→重连续聊；429 路径；网关未启动路径；<code>--model</code> 无效 id 路径。</li>
+<li><strong>共用性回归</strong>（核心验收）：桌面端建的会话在终端 <code>/resume</code> 列表可见（JSONL <code>entrypoint</code> 应为 <code>cc-desktop</code>，非 <code>sdk-cli</code>）且可续；终端建的会话在桌面端可见/可续；改名后两端一致；同一份 <code>settings.json</code> 改动后两端同时生效。</li>
+<li><strong>性能</strong>：2 MB 会话首屏 &lt;300 ms；流式渲染 60 fps；冷启动 &lt;2 s。</li>
+<li><strong>手工验收清单</strong>：见 §1.1 六条，逐条打勾。</li>
+</ul>
+<hr>
+<h2 id="h22">9. 合规与分发<a class="anchor" href="#h22" aria-hidden="true">#</a></h2>
+<ul>
+<li>Claude Code CLI 是 Anthropic 的<strong>专有软件</strong>（经 npm / <code>claude install</code> 分发），<code>@anthropic-ai/claude-agent-sdk</code> 的许可证为 <code>SEE LICENSE IN README.md</code>（Anthropic 商业条款）。</li>
+<li>建议：<strong>不把 CLI 二进制打进安装包</strong>；安装向导检测本机 <code>claude</code>，缺失时引导用户自行安装并 <code>claude auth login</code>；应用只做本地宿主。</li>
+<li>不绕过计费/配额/遥测；不伪装身份；不逆向协议（本方案全程用官方公开的 stream-json 与官方 SDK 类型）。</li>
+<li>若将来要<strong>公开分发</strong>，需复核 Agent SDK 的再分发条款（很可能不允许把 SDK 内的 CLI 一并再分发）。<strong>自用/团队内部使用无此顾虑。</strong></li>
+</ul>
+<hr>
+<h2 id="h23">10. 决策记录（2026-12-18 已拍板）<a class="anchor" href="#h23" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>议题</th>
+<th>结论</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>10.1</td>
+<td>执行二进制</td>
+<td><strong>按建议</strong>：默认用 SDK 自带二进制（<code>@anthropic-ai/claude-agent-sdk-win32-x64</code>，CLI 2.1.352）；设置项提供「跟随系统 <code>claude</code>」开关（<code>pathToClaudeCodeExecutable</code>）</td>
+<td>两者读同一份 <code>~/.claude/**</code>，配置复用不受影响；诊断面板同时显示两个版本</td>
+</tr>
+<tr>
+<td>10.2</td>
+<td><code>/v1/models</code> 探测</td>
+<td><strong>按建议</strong>：允许向用户配置的 <code>ANTHROPIC_BASE_URL</code> 发只读 <code>GET /v1/models</code>，2 s 超时，设置里可关闭</td>
+<td>只用于补全模型元数据（context_window / modalities / pricing / reasoning_levels）；失败不影响主流程</td>
+</tr>
+<tr>
+<td>10.3</td>
+<td>会话可见性（用户要求双向可见）</td>
+<td><strong>方案 C</strong>：启动 CLI 时注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>（+ <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/0.1.0</code>），会话记为 <code>cc-desktop</code> → 终端 <code>/resume</code> 可见；反向可见无需处理</td>
+<td>真 TTY 验证 picker 列出 <code>cc-desktop</code> 会话、过滤 <code>sdk-cli</code>；详见 §10.1；附带获得与终端一致的工具面</td>
+</tr>
+<tr>
+<td>10.4</td>
+<td>应用命名（用户委托给建议）</td>
+<td>见 §10.2 命名表：<strong>CC Desktop / CC 桌面</strong>，包名 <code>cc-desktop</code>，appId <code>com.ccdesktop.app</code></td>
+<td>若将来公开分发，优先使用不含 Anthropic 商标的名字</td>
+</tr>
+<tr>
+<td>10.5</td>
+<td>终端原文对拍</td>
+<td><strong>采用轻量替代</strong>：① 诊断面板保留最近 N 条原始 stream-json 事件（可一键复制）；② 「在终端续聊」按钮。不做逐行原文抽屉</td>
+<td>需要逐行对拍时，M4 之后再补抽屉即可</td>
+</tr>
+</tbody></table>
+<h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
+<p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>
+<p><strong>隐藏规则（源码级确认）</strong>：SDK 与 CLI 共用的判定函数 <code>_K(head, tail)</code>（<code>sdk.mjs</code> 内）只在以下任一条件成立时才把会话从默认列表中隐藏：</p>
+<ol>
+<li><code>entrypoint ∈ { sdk-cli, sdk-ts, sdk-py }</code>；</li>
+<li>会话带 <code>nestedSession: true</code>（另一个会话的工具启动的子会话）；</li>
+<li><code>sessionKind ∈ { daemon, daemon-worker }</code>。</li>
+</ol>
+<p>只要 entrypoint 不是那三个值，终端 <code>/resume</code> 就会列出该会话。</p>
+<p><strong>方案</strong>：启动 CLI 时向子进程环境注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>，同时设 <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/0.1.0</code>（SDK 文档给出的宿主自报名方式）。实测（CLI 2.1.348）：</p>
+<table>
+<thead>
+<tr>
+<th>注入值</th>
+<th>JSONL 记录值</th>
+<th>终端 <code>/resume</code> 可见</th>
+<th>能力面（tools / agents / skills / slash）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>不设（默认）</td>
+<td><code>sdk-cli</code></td>
+<td>否</td>
+<td>25 / 5 / 19 / 52</td>
+</tr>
+<tr>
+<td><strong><code>cc-desktop</code></strong></td>
+<td><strong><code>cc-desktop</code></strong></td>
+<td><strong>是</strong></td>
+<td>28 / 6 / 20 / 53（多 <code>Artifact</code>、<code>ArtifactComments</code>、<code>ArtifactData</code> 与 <code>claude-code-guide</code> agent，提示词 +≈968 字符）</td>
+</tr>
+<tr>
+<td><code>cli</code></td>
+<td><code>sdk-cli</code>（被 CLI 强制改写）</td>
+<td>否</td>
+<td>同基线</td>
+</tr>
+<tr>
+<td><code>local-agent</code></td>
+<td><code>local-agent</code></td>
+<td>是</td>
+<td>32 / 6 / <strong>2</strong> / 35（能力大幅缩水，不可用）</td>
+</tr>
+<tr>
+<td><code>mcp</code></td>
+<td><code>mcp</code></td>
+<td>是</td>
+<td>25 / 6 / 19 / 52（无 Artifact，接近基线）</td>
+</tr>
+</tbody></table>
+<p><strong>真 TTY 交互式 picker 验证</strong>（<code>node-pty</code> 起 <code>claude --resume</code>，同目录两条会话，一条默认 <code>sdk-cli</code>、一条 <code>cc-desktop</code>）：</p>
+<pre><code>  Resume session
+  ❯ PTYTEST-B 只回复：好  1 minute ago · HEAD · 246.3KB
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+r to rename · esc to close
+</code></pre>
+<p><code>sdk-cli</code> 那条<strong>未出现</strong>，<code>cc-desktop</code> 那条<strong>被列出</strong>；<code>listSessions({ includeProgrammatic: false })</code> 结果一致（1 vs 0）。</p>
+<p><strong>结论与实现要点</strong>：</p>
+<ul>
+<li>采用 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>。反向（终端 <code>cli</code> 会话 → 桌面端可见）本来就通（<code>listSessions</code> 默认 <code>includeProgrammatic: true</code>）。<strong>双向可见达成。</strong></li>
+<li>附带收益：桌面端拿到与终端一致的工具面（Artifact 三件套、<code>claude-code-guide</code> agent、多 1 skill / 1 slash）。</li>
+<li>需要接受的小代价：提示词多一段 Artifact 编辑说明（≈968 字符）+ 3 个 Artifact 工具。Artifact 依赖 Anthropic 云端能力，第三方网关下多为无意义调用 —— UI 上把 Artifact 工具卡片降级渲染即可，不影响主线。</li>
+<li><code>cli</code> 值会被强制改写回 <code>sdk-cli</code>（CLI 不允许 print 模式冒充终端），「记为 cli」这条路不通，也不需要。</li>
+<li><code>Options.env</code> 是<strong>整体替换</strong>子进程环境（<code>sdk.d.ts</code> 原文：it REPLACES the subprocess environment entirely），必须 <code>{ ...process.env, ... }</code>。</li>
+<li>自检：首次会话落盘后读该 JSONL 的 <code>entrypoint</code>；若不是 <code>cc-desktop</code>（未来版本改行为），诊断面板告警并自动回退默认 <code>sdk-cli</code>，此时兜底用 <code>claude --resume &lt;uuid&gt;</code> / <code>claude -c</code>（两者已实测可续）。设置项「让会话在终端 /resume 里可见」可关闭。</li>
+<li>终端 <code>/resume</code> 默认只列<strong>当前目录</strong>的会话（<code>ctrl+a</code> 才展开全部项目）—— 与桌面端「按项目分组」的展示方式一致。</li>
+</ul>
+<h3 id="h25">10.2 关于 10.4 的命名建议<a class="anchor" href="#h25" aria-hidden="true">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>建议值</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>显示名 / 产品名</td>
+<td><strong>CC Desktop</strong>，中文「CC 桌面」，副标题「Claude Code CLI 宿主」</td>
+<td>中性、不冒充 Anthropic 官方；「Claude Code Desktop」最直白但含 Anthropic 商标，仅自用可接受</td>
+</tr>
+<tr>
+<td>npm 包名 / 仓库名</td>
+<td><code>cc-desktop</code></td>
+<td>与可执行文件名一致，便于识别</td>
+</tr>
+<tr>
+<td>electron-builder <code>appId</code></td>
+<td><code>com.ccdesktop.app</code></td>
+<td>反向域名，决定 Windows 任务栏分组与通知身份</td>
+</tr>
+<tr>
+<td>可执行文件名</td>
+<td><code>cc-desktop.exe</code></td>
+<td>安装向导显示「CC Desktop」</td>
+</tr>
+<tr>
+<td>用户数据目录</td>
+<td><code>%APPDATA%\cc-desktop</code>（用 <code>app.setPath(&#39;userData&#39;)</code> 固定）</td>
+<td>与 <code>~/.claude</code> 完全分离，只存 UI 偏好（主题、窗口位置、最近项目）</td>
+</tr>
+<tr>
+<td>版本号</td>
+<td>从 <code>0.1.0</code> 起步</td>
+<td>里程碑 M0 结束时即可出 0.1.0 内测包</td>
+</tr>
+<tr>
+<td>图标</td>
+<td>深色圆角方块（#1F1F1F）+ 橙色终端提示符 <code>&gt;_</code>（#D97757）+ 右下角小对话气泡；导出 16/32/48/64/128/256 的 <code>.ico</code>；托盘图标用单色线稿</td>
+<td>不使用 Anthropic 官方 logo / 「A」字标，避免误导</td>
+</tr>
+<tr>
+<td>备选名</td>
+<td><code>Claude Desk</code>、<code>CC Studio</code></td>
+<td>若将来公开分发，优先用不含 Anthropic 商标的名字</td>
+</tr>
+</tbody></table>
+<h3 id="h26">10.3 复检：新 entrypoint 方案下模型/供应商仍来自 Claude Code 的 settings.json<a class="anchor" href="#h26" aria-hidden="true">#</a></h3>
+<p><strong>结论：完全不受影响。</strong> 注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 只改变会话的 <code>entrypoint</code> 标记与随之而来的能力面，<strong>不改变设置加载</strong>。实测（当前 settings.json：<code>model = deepseek/deepseek-flash[1m]</code>、<code>env.ANTHROPIC_BASE_URL = http://127.0.0.1:3425</code>、<code>env.ANTHROPIC_AUTH_TOKEN = magpie</code>）：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th><code>system:init.model</code></th>
+<th>请求路由</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cc-desktop</code>，不传 <code>--model</code></td>
+<td><code>deepseek/deepseek-flash[1m]</code></td>
+<td><code>customEndpoint/token</code></td>
+<td>与 <code>sdk-cli</code> 对照逐字段一致</td>
+</tr>
+<tr>
+<td><code>sdk-cli</code>（对照），不传 <code>--model</code></td>
+<td><code>deepseek/deepseek-flash[1m]</code></td>
+<td><code>customEndpoint/token</code></td>
+<td>相同</td>
+</tr>
+<tr>
+<td><code>.claude/settings.json</code> 写 <code>project-scoped/model-x</code></td>
+<td><code>project-scoped/model-x</code></td>
+<td>—</td>
+<td>项目级覆盖生效</td>
+</tr>
+<tr>
+<td>再加 <code>.claude/settings.local.json</code> 写 <code>local-scope/model-y</code></td>
+<td><code>local-scope/model-y</code></td>
+<td>—</td>
+<td>local 胜过 project；换 <code>sdk-cli</code> 结果相同</td>
+</tr>
+<tr>
+<td><strong>SDK <code>query()</code> + <code>options.env</code> 注入</strong>（生产路径，不传 <code>model</code>）</td>
+<td><code>deepseek/deepseek-flash[1m]</code></td>
+<td><code>customEndpoint/token</code></td>
+<td><code>tools=28</code>、<code>result=success</code>、会话 <code>entrypoint=cc-desktop</code></td>
+</tr>
+</tbody></table>
+<p>要点：</p>
+<ul>
+<li>CLI 的设置加载顺序（user → project → local → managed）与 <code>--setting-sources</code> 默认值<strong>不随 entrypoint 变化</strong>。</li>
+<li><code>settings.json</code> 的 <code>env</code>（baseURL / token / 默认模型别名 / 能力表）照常注入请求，<code>api-request-route</code> 记录为 <code>customEndpoint/token</code> 即证明走了用户自己的网关而不是 Anthropic 官方端点。</li>
+<li>模型<strong>下拉列表</strong>由应用在 host 侧直接读 <code>~/.claude/settings.json</code> 的 <code>modelPicker.options</code>（另有 <code>env</code> 推导与可选的 <code>GET /v1/models</code>），与 CLI 子进程的 env 注入无关。</li>
+<li>留给 M0 的回归断言：在 <code>cc-desktop</code> 注入下运行 <code>resolveSettings()</code> 与一次真实对话，断言 <code>init.model</code> 等于 <code>effective.model</code>、且 provenance 指向 <code>~/.claude/settings.json</code>。</li>
+</ul>
+<hr>
+<h2 id="h27">附录 A：实测命令（可复跑）<a class="anchor" href="#h27" aria-hidden="true">#</a></h2>
+<pre><code class="language-powershell"># 1) 协议冒烟（把模型换成本机有额度的）
+claude -p &quot;请只回复两个字：可用&quot; --output-format stream-json --verbose --include-partial-messages `
+  --model &quot;deepseek/deepseek-flash[1m]&quot;
+
+# 2) 认证与目录发现
+claude auth status
+
+# 3) 网关模型元数据（可选能力）
+Invoke-WebRequest &quot;http://127.0.0.1:3425/v1/models&quot; -Headers @{Authorization=&quot;Bearer magpie&quot;} | % Content
+
+# 4) 官方 SDK 会话 API
+node -e &quot;import(&#39;@anthropic-ai/claude-agent-sdk&#39;).then(async m=&gt;{console.log((await m.listSessions({limit:5})).map(s=&gt;s.sessionId+&#39; | &#39;+s.summary).join(&#39;\n&#39;)); console.log(JSON.stringify((await m.resolveSettings()).provenance.model))})&quot;
+</code></pre>
+<pre><code class="language-js">// 5) 权限回传 + 流式（最小宿主示例，已实测通过）
+import { query } from &#39;@anthropic-ai/claude-agent-sdk&#39;;
+const q = query({
+  prompt: &#39;写 proof.txt 内容 ok，再执行 echo&#39;,
+  options: {
+    cwd,
+    model: &#39;deepseek/deepseek-flash[1m]&#39;,
+    permissionMode: &#39;default&#39;,
+    canUseTool: async (toolName, input) =&gt; {
+      console.log(&#39;need permission:&#39;, toolName, input);
+      return { behavior: &#39;allow&#39;, updatedInput: input };
+    },
+  },
+});
+for await (const m of q) { /* init / stream_event / assistant / user / result */ }
+</code></pre>
+<h2 id="h28">附录 B：数据与事件速查<a class="anchor" href="#h28" aria-hidden="true">#</a></h2>
+<p><strong>stream-json 输出事件（实测）</strong></p>
+<table>
+<thead>
+<tr>
+<th>事件</th>
+<th>关键字段</th>
+<th>UI 用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>system:init</code></td>
+<td><code>session_id</code>、<code>cwd</code>、<code>model</code>、<code>tools[]</code>、<code>mcp_servers</code>、<code>permissionMode</code>、<code>slash_commands[]</code>、<code>terminal_slash_commands[]</code>、<code>agents[]</code>、<code>skills[]</code>、<code>apiKeySource</code>、<code>claude_code_version</code></td>
+<td>会话元信息、命令面板、工具栏</td>
+</tr>
+<tr>
+<td><code>stream_event</code></td>
+<td>增量 delta（文本/思考/工具入参）</td>
+<td>打字机效果</td>
+</tr>
+<tr>
+<td><code>assistant</code></td>
+<td><code>message{id, model, content[]}</code>、<code>uuid</code>、<code>parent_tool_use_id</code>、<code>thinking_duration_ms</code></td>
+<td>消息块（按 <code>id</code> 合并）</td>
+</tr>
+<tr>
+<td><code>user</code></td>
+<td><code>message.content[]</code>（<code>tool_result</code>）、<code>parent_tool_use_id</code></td>
+<td>工具结果归属</td>
+</tr>
+<tr>
+<td><code>system:api_error</code></td>
+<td><code>error.message</code>（含上游 HTTP 原文）</td>
+<td>错误横幅</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td><code>subtype</code>、<code>is_error</code>、<code>num_turns</code>、<code>total_cost_usd</code>、<code>usage</code>、<code>modelUsage.*.contextWindow</code>、<code>stop_reason</code>、<code>duration_ms</code>、<code>ttft_ms</code></td>
+<td>回合结算</td>
+</tr>
+<tr>
+<td><code>system:status</code>、<code>system:thinking_tokens</code> 等</td>
+<td>进度类</td>
+<td>忽略或做微弱指示</td>
+</tr>
+</tbody></table>
+<p><strong>会话 JSONL entry（实测）</strong></p>
+<p><code>user</code>、<code>assistant</code>、<code>attachment</code>（<code>environment</code>/<code>model</code>/<code>instructions</code>/<code>skill_listing</code>/<code>agent_listing_delta</code>/<code>deferred_tools_delta</code>/<code>session_context</code>/<code>date</code>/<code>prompt_snapshot</code>）、<code>system</code>（含 <code>subtype:&quot;api_error&quot;</code>）、<code>queue-operation</code>、<code>api-request-route</code>、<code>api-request-shape</code>、<code>api-request-blob</code>、<code>api-request</code>、<code>last-prompt</code>、<code>atis-latch</code>、<code>custom-title</code> 等。
+公共字段：<code>parentUuid</code>、<code>isSidechain</code>、<code>uuid</code>、<code>timestamp</code>、<code>cwd</code>、<code>sessionId</code>、<code>version</code>、<code>userType</code>、<code>entrypoint</code>（<code>cli</code> / <code>sdk-cli</code>）。</p>
+<p><strong>目录布局（实测）</strong></p>
+<pre><code>~/.claude/
+  settings.json                 # 用户级：model / modelPicker / env / maxEffortLevel / statusLine ...
+  projects/&lt;encoded-cwd&gt;/
+      &lt;session-uuid&gt;.jsonl      # 主会话记录
+      &lt;session-uuid&gt;/tool-results/... , subagents/...（子代理与工具产物）
+  history.jsonl                 # 提示词历史（含 project/sessionId）
+  sessions/ jobs/ file-history/ plugins/ skills/ ...
+~/.claude.json                  # 全局状态：projects{ }（含信任标记/settings）、mcpServers、onboarding 等
+&lt;project&gt;/.claude/settings.json|settings.local.json   # 项目级模型/权限/MCP
+</code></pre>
+<h2 id="h29">附录 C：与 PI-Desktop 的架构对照（借鉴点）<a class="anchor" href="#h29" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>PI-Desktop 组件</th>
+<th>说明</th>
+<th>本项目对应</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>out/main/index.js</code>（3 MB）</td>
+<td>Electron 主进程，含所有 provider SDK chunk（anthropic-messages / openai-completions / google-* …）</td>
+<td>我们<strong>不要</strong>这一层：调用全部交给 CLI，主进程只做进程与状态编排</td>
+</tr>
+<tr>
+<td><code>resources/agent-runtime/sidecar.js</code>（419 KB）+ <code>bin/pi-desktop-host-core.exe</code>（19 MB，Rust）</td>
+<td>自有 agent 运行时 + 本机 host core</td>
+<td>用 <code>@anthropic-ai/claude-agent-sdk</code> 替代；不再需要 Rust 侧车</td>
+</tr>
+<tr>
+<td><code>resources/models.dev/api.json</code>（6.6 MB）</td>
+<td>内置模型价格/能力库</td>
+<td>不需要内置：模型能力从 <code>settings.json</code> + <code>/v1/models</code> 取</td>
+</tr>
+<tr>
+<td><code>out/renderer/assets/ChatSurface-*.js</code>、<code>WorkPanel-*.js</code>、<code>SettingsDestinationContent-*.js</code>、<code>PluginsPage-*.js</code>、<code>ScheduledPage-*.js</code></td>
+<td>React 界面模块划分</td>
+<td>直接借鉴其界面分区与交互密度</td>
+</tr>
+<tr>
+<td><code>resources/plugins/pi.browser</code>、<code>pi.file-manager</code>、<code>pi.official-enhancements</code></td>
+<td>插件体系</td>
+<td>M5 之后可考虑（Claude Code 侧等价物是 skills/plugins/MCP，已由 CLI 负责）</td>
+</tr>
+</tbody></table>
+
+<footer>本文件由 <code>docs/PLAN.md</code> 生成（marked + 内置样式），请修改 Markdown 源文件后重新生成。</footer>
+</main>
+</div>
+</body>
+</html>

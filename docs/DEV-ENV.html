@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CC Desktop 开发环境清单</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
+  --accent:#b3541e; --accent-soft:#fff4ec; --code-bg:#f6f8fa; --code-fg:#24292f;
+  --warn:#9a6700; --warn-soft:#fff8e5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --soft:#161b22;
+    --accent:#ff9b63; --accent-soft:#2a1a12; --code-bg:#161b22; --code-fg:#e6edf3;
+    --warn:#e3b341; --warn-soft:#2a2113; }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:15px/1.75 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;}
+.wrap{display:grid;grid-template-columns:1fr;gap:28px;max-width:1500px;margin:0 auto;padding:28px 20px 80px}
+@media(min-width:1180px){ .wrap{grid-template-columns:280px minmax(0,1fr);} .toc{position:sticky;top:24px;align-self:start} }
+header.doc{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:6px}
+header.doc .kicker{color:var(--accent);font-weight:700;letter-spacing:.08em;font-size:12px;text-transform:uppercase}
+main{min-width:0}
+nav.toc{font-size:13.5px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 10px;max-height:calc(100vh - 60px);overflow:auto}
+nav.toc .toc-title{font-weight:700;font-size:12px;letter-spacing:.06em;color:var(--muted);padding:2px 8px 8px;text-transform:uppercase}
+nav.toc a{display:block;text-decoration:none;color:var(--fg);border-radius:6px;padding:3px 8px}
+nav.toc a:hover{background:var(--accent-soft);color:var(--accent)}
+nav.toc a.toc-3{font-size:12.5px;color:var(--muted);padding-left:20px}
+h1{font-size:27px;line-height:1.35;margin:14px 0 10px}
+h2{font-size:20px;margin:36px 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16.5px;margin:24px 0 8px;color:var(--accent)}
+h4{font-size:15px;margin:18px 0 6px}
+h2 a.anchor,h3 a.anchor,h4 a.anchor{opacity:0;margin-left:8px;text-decoration:none;color:var(--muted);font-weight:400}
+h2:hover a.anchor,h3:hover a.anchor,h4:hover a.anchor{opacity:1}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:24px}
+li{margin:5px 0}
+a{color:var(--accent)}
+blockquote{margin:14px 0;padding:10px 16px;background:var(--soft);border-left:3px solid var(--accent);border-radius:0 8px 8px 0;color:var(--fg)}
+blockquote p{margin:6px 0}
+code{font-family:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;
+  background:var(--code-bg);color:var(--code-fg);padding:.15em .38em;border-radius:5px;border:1px solid var(--line)}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:14px 0}
+pre code{background:none;border:0;padding:0;font-size:12.2px;line-height:1.55;white-space:pre}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13.4px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 55%,transparent)}
+hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+strong{font-weight:700}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+@media print{
+  body{font-size:11pt;background:#fff;color:#000}
+  .wrap{display:block;padding:0;max-width:none}
+  nav.toc{display:none}
+  h2{page-break-after:avoid;break-after:avoid}
+  table,pre,blockquote{page-break-inside:avoid;break-inside:avoid}
+  a{color:#000;text-decoration:underline}
+  code{border-color:#bbb}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="目录">
+<div class="toc-title">目录</div>
+<a class="toc-2" href="#h1">1. 结论：本机已具备全部硬性依赖，只差 3 件事</a>
+<a class="toc-2" href="#h2">2. 本机已具备</a>
+<a class="toc-2" href="#h3">3. 需要配置（复制即用）</a>
+<a class="toc-2" href="#h4">4. 镜像可达性（2026-12-18 实测全部 200）</a>
+<a class="toc-2" href="#h5">5. 建议钉住的版本矩阵（npm 上当前最新 + 取舍）</a>
+<a class="toc-2" href="#h6">6. 目录与路径（已迁移）</a>
+<a class="toc-3" href="#h7">6.1 仓库内已有内容</a>
+<a class="toc-2" href="#h8">7. 运行期（测试对话）依赖</a>
+<a class="toc-2" href="#h9">8. M0 会写进仓库的环境相关文件</a>
+<a class="toc-2" href="#h10">9. 验收：5 条自检</a>
+</nav>
+<main>
+<h1>CC Desktop 开发环境清单（本机实测，2026-12-18）</h1>
+<blockquote>
+<p>配套文档：<a href="./PLAN.md">PLAN.md</a>（可行性与规划）、<a href="./PLAN.html">PLAN.html</a>。
+本文件的 HTML 版：<a href="./DEV-ENV.html">DEV-ENV.html</a>。</p>
+</blockquote>
+<hr>
+<h2 id="h1">1. 结论：本机已具备全部硬性依赖，只差 3 件事<a class="anchor" href="#h1" aria-hidden="true">#</a></h2>
+<p><strong>需要新增/配置</strong>：</p>
+<ol>
+<li><strong>两个镜像环境变量</strong>（Electron 二进制、electron-builder 的 NSIS / winCodeSign 工具链）—— 本机 <code>api.github.com</code> 403，不设会卡在下载；</li>
+<li><strong>git 提交身份 + <code>core.longpaths</code></strong> —— 现在 <code>git config --global user.name/email</code> 都是空，提交会失败；长路径未开；</li>
+<li>（可选）开启 Windows 长路径、给 Defender 加排除目录提速。</li>
+</ol>
+<p><strong>不需要</strong>：Rust 工具链、MSVC Build Tools / Visual Studio、Python、手动装 NSIS、WSL —— 本项目没有需要编译的原生模块（<code>node-pty</code> 有 win32 预编译包，已实测能直接装上，而且它只用于测试，不进生产依赖）。</p>
+<hr>
+<h2 id="h2">2. 本机已具备<a class="anchor" href="#h2" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>实测版本</th>
+<th>位置</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node.js</td>
+<td><strong>v24.19.0</strong></td>
+<td>已在 PATH</td>
+<td>满足 <code>electron-vite@6</code> 的 <code>^20.19.0 || &gt;=22.12.0</code></td>
+</tr>
+<tr>
+<td>npm</td>
+<td><strong>11.17.0</strong></td>
+<td>已在 PATH</td>
+<td>registry 已设为 <code>https://registry.npmmirror.com</code></td>
+</tr>
+<tr>
+<td>git</td>
+<td><strong>2.56.1.windows.2</strong></td>
+<td>已在 PATH</td>
+<td>尚未配置提交身份；工作区还不是仓库</td>
+</tr>
+<tr>
+<td>VS Code</td>
+<td><strong>1.150.0</strong></td>
+<td><code>C:\Program Files\Microsoft VS Code</code></td>
+<td>编辑器；<code>code</code> 命令可用</td>
+</tr>
+<tr>
+<td>PowerShell</td>
+<td>5.1（默认）/ <strong>pwsh 7.7.0</strong></td>
+<td>已装</td>
+<td>构建脚本用 pwsh 7 更稳</td>
+</tr>
+<tr>
+<td>uv</td>
+<td>0.13.16</td>
+<td>已在 PATH</td>
+<td>本项目基本用不到（无 Python 需求）</td>
+</tr>
+<tr>
+<td>scoop</td>
+<td>v0.6.0</td>
+<td>已装</td>
+<td>装别的东西时的首选；装应用记得用 <code>scoop-install</code></td>
+</tr>
+<tr>
+<td>Claude Code CLI</td>
+<td><strong>2.1.348</strong></td>
+<td><code>scoop\shims\claude.exe</code></td>
+<td>测试与验证用（另有 npm 全局 2.1.332，PATH 里 scoop 优先）</td>
+</tr>
+<tr>
+<td>已登录状态</td>
+<td><code>loggedIn: true</code>（<code>oauth_token</code>）</td>
+<td><code>claude auth status</code></td>
+<td>预检测试用</td>
+</tr>
+<tr>
+<td>C 盘可用空间</td>
+<td><strong>720 GB</strong></td>
+<td>—</td>
+<td>够用（Electron 缓存 + 安装包约 1–2 GB）</td>
+</tr>
+<tr>
+<td>系统</td>
+<td>Windows 10 专业版 19045</td>
+<td>—</td>
+<td>Electron 45 支持 Windows 10 1809+</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h3">3. 需要配置（复制即用）<a class="anchor" href="#h3" aria-hidden="true">#</a></h2>
+<pre><code class="language-powershell"># 3.1 Electron / electron-builder 走 npmmirror 镜像（当前未设置）
+[Environment]::SetEnvironmentVariable(&#39;ELECTRON_MIRROR&#39;, &#39;https://registry.npmmirror.com/-/binary/electron/&#39;, &#39;User&#39;)
+[Environment]::SetEnvironmentVariable(&#39;ELECTRON_BUILDER_BINARIES_MIRROR&#39;, &#39;https://registry.npmmirror.com/-/binary/electron-builder-binaries/&#39;, &#39;User&#39;)
+# 当前会话立即生效
+$env:ELECTRON_MIRROR = &#39;https://registry.npmmirror.com/-/binary/electron/&#39;
+$env:ELECTRON_BUILDER_BINARIES_MIRROR = &#39;https://registry.npmmirror.com/-/binary/electron-builder-binaries/&#39;
+
+# 3.2 git 提交身份（当前为空，不配就提交不了）
+git config --global user.name  &quot;你的名字&quot;
+git config --global user.email &quot;you@example.com&quot;
+git config --global core.longpaths true
+
+# 3.3（可选）Windows 长路径（当前 LongPathsEnabled = 0）
+#     需要管理员 PowerShell：
+#     Set-ItemProperty &#39;HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem&#39; -Name LongPathsEnabled -Value 1
+
+# 3.4（可选）Defender 排除构建目录，明显提速
+#     管理员 PowerShell：
+#     Add-MpPreference -ExclusionPath &quot;$env:USERPROFILE\Documents\cc-desktop&quot;
+#     Add-MpPreference -ExclusionPath &quot;$env:LOCALAPPDATA\electron\Cache&quot;
+#     Add-MpPreference -ExclusionPath &quot;$env:LOCALAPPDATA\electron-builder\Cache&quot;
+</code></pre>
+<blockquote>
+<p>镜像环境变量是<strong>新开的终端/VS Code 才继承</strong>；设置完请重开终端（或至少设置 <code>$env:</code> 的当前会话变量）。</p>
+</blockquote>
+<hr>
+<h2 id="h4">4. 镜像可达性（2026-12-18 实测全部 200）<a class="anchor" href="#h4" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>地址</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>https://registry.npmmirror.com/-/binary/electron/</code></td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>https://registry.npmmirror.com/-/binary/electron/45.8.1/electron-v45.8.1-win32-x64.zip</code></td>
+<td><strong>200 · 151.2 MB</strong></td>
+</tr>
+<tr>
+<td><code>https://registry.npmmirror.com/-/binary/electron/45.8.1/SHASUMS256.txt</code></td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>https://registry.npmmirror.com/-/binary/electron-builder-binaries/</code></td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>https://registry.npmmirror.com/-/binary/electron-builder-binaries/nsis-3.0.4.1/nsis-3.0.4.1.7z</code></td>
+<td><strong>200 · 1.2 MB</strong></td>
+</tr>
+<tr>
+<td><code>https://registry.npmmirror.com/-/binary/electron-builder-binaries/winCodeSign-2.6.0/winCodeSign-2.6.0.7z</code></td>
+<td><strong>200 · 5.4 MB</strong></td>
+</tr>
+<tr>
+<td>注意</td>
+<td>该镜像根目录下没有 <code>/nsis/</code>、<code>/winCodeSign/</code>（会 404）；正确路径是带版本号的子目录，electron-builder 会自己拼</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h5">5. 建议钉住的版本矩阵（npm 上当前最新 + 取舍）<a class="anchor" href="#h5" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>包</th>
+<th>最新</th>
+<th>M0 建议</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>electron</code></td>
+<td>45.8.1</td>
+<td>45.8.1</td>
+<td>win32-x64 镜像已确认可取</td>
+</tr>
+<tr>
+<td><code>electron-vite</code></td>
+<td>6.0.0</td>
+<td>6.0.0</td>
+<td><code>engines.node ^20.19 || &gt;=22.12</code>（本机 24.19 ✅）；peer <code>vite ^6|^7|^8</code>、<code>@swc/core ^1</code></td>
+</tr>
+<tr>
+<td><code>vite</code></td>
+<td>8.4.4</td>
+<td>8.4.4</td>
+<td>与 electron-vite 6 匹配</td>
+</tr>
+<tr>
+<td><code>electron-builder</code></td>
+<td>26.18.0</td>
+<td>26.18.0</td>
+<td><code>engines.node &gt;=14</code>；NSIS + winCodeSign 走上面的镜像</td>
+</tr>
+<tr>
+<td><code>react</code> / <code>react-dom</code></td>
+<td>19.3.1</td>
+<td>19.3.1</td>
+<td>渲染层</td>
+</tr>
+<tr>
+<td><code>typescript</code></td>
+<td>7.1.2</td>
+<td><strong>5.9.3</strong>（或 6.0.3）</td>
+<td>7.x 是原生重写版，工具链兼容性未验证；先钉 5.9.3 降低风险</td>
+</tr>
+<tr>
+<td><code>@anthropic-ai/claude-agent-sdk</code></td>
+<td>0.3.352</td>
+<td>0.3.352</td>
+<td>与 CLI 2.1.352 配对，自带 win32-x64 二进制</td>
+</tr>
+<tr>
+<td><code>vitest</code></td>
+<td>5.1.2</td>
+<td>—</td>
+<td>单测（M0 起可选）</td>
+</tr>
+<tr>
+<td><code>@playwright/test</code></td>
+<td>1.66.1</td>
+<td>—</td>
+<td>E2E（M4 起可选，支持 Electron）</td>
+</tr>
+<tr>
+<td><code>electron-updater</code></td>
+<td>6.8.11</td>
+<td>—</td>
+<td>自动更新（M4 再上）</td>
+</tr>
+<tr>
+<td><code>@quick-start/create-electron</code></td>
+<td>1.0.31</td>
+<td>—</td>
+<td>electron-vite 官方脚手架；M0 可参考但其模板我们会替换</td>
+</tr>
+<tr>
+<td><code>node-pty</code></td>
+<td>1.1.0</td>
+<td>—</td>
+<td>仅测试用（已验证可装）；不进生产依赖</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h6">6. 目录与路径（已迁移）<a class="anchor" href="#h6" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>工程位置</strong>：<code>C:\Users\Administrator\Documents\cc-desktop</code>（纯英文、无空格）。原先的 <code>Documents\Pi Desktop\Claude-desktop\docs</code> 已整体搬到这里，之后所有开发都在新目录进行。</li>
+<li>当前 <code>LongPathsEnabled = 0</code>：<code>node_modules</code> 偶有超 260 字符路径的包，建议按 §3.3 打开，或至少 <code>git config --global core.longpaths true</code>。</li>
+<li>仓库还未 <code>git init</code>，M0 第一步就建仓库（<code>.gitignore</code> 排除 <code>node_modules</code>、<code>out</code>、<code>dist</code>、<code>release</code>）。</li>
+</ul>
+<h3 id="h7">6.1 仓库内已有内容<a class="anchor" href="#h7" aria-hidden="true">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>文件/目录</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>docs/PLAN.md</code> · <code>docs/PLAN.html</code></td>
+<td>可行性评估与实施规划（决策记录在 §10）</td>
+</tr>
+<tr>
+<td><code>docs/DEV-ENV.md</code> · <code>docs/DEV-ENV.html</code></td>
+<td>本文件（开发环境清单）</td>
+</tr>
+<tr>
+<td><code>docs/CONVERSATION.md</code> · <code>docs/CONVERSATION.html</code></td>
+<td>项目立项会话记录（PI-Desktop 会话导出）</td>
+</tr>
+<tr>
+<td><code>tools/export-conversation.mjs</code></td>
+<td>把 PI-Desktop 会话 JSONL 导出为 <code>docs/CONVERSATION.md</code>；零依赖，<code>node tools/export-conversation.mjs [sessionId]</code></td>
+</tr>
+<tr>
+<td><code>tools/md2html.mjs</code></td>
+<td>Markdown → 带样式 HTML（侧栏目录 / 暗色 / 打印）；<code>node tools/md2html.mjs &lt;src.md&gt; &lt;dst.html&gt; &quot;&lt;标题&gt;&quot;</code>，需要 <code>marked</code>（M0 的 devDependency 里加）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h8">7. 运行期（测试对话）依赖<a class="anchor" href="#h8" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>现状</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>本地网关 <code>http://127.0.0.1:3425</code></td>
+<td><strong>需保持运行</strong></td>
+<td>由 <code>settings.json</code> 的 <code>env.ANTHROPIC_BASE_URL</code> 指向；不跑只能开发 UI，无法验证真实对话</td>
+</tr>
+<tr>
+<td><code>~/.claude/settings.json</code></td>
+<td>存在（<code>model=deepseek/deepseek-flash[1m]</code>，<code>modelPicker</code> 1 项）</td>
+<td>模型/供应商唯一来源，应用只读复用</td>
+</tr>
+<tr>
+<td>Claude Code CLI</td>
+<td>2.1.348（scoop）</td>
+<td>测试用；应用默认用 SDK 自带 2.1.352，不冲突（见 PLAN §3.2）</td>
+</tr>
+<tr>
+<td>登录状态</td>
+<td>已登录（<code>oauth_token</code>）</td>
+<td>预检面板读取 <code>claude auth status</code></td>
+</tr>
+<tr>
+<td><code>claude --resume</code> 干扰</td>
+<td>无</td>
+<td>测试产生的会话都在 scratch 目录，不在用户项目里</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h9">8. M0 会写进仓库的环境相关文件<a class="anchor" href="#h9" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>内容要点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>.npmrc</code></td>
+<td><code>registry=https://registry.npmmirror.com</code>、<code>electron_mirror=https://registry.npmmirror.com/-/binary/electron/</code>、<code>electron_builder_binaries_mirror=https://registry.npmmirror.com/-/binary/electron-builder-binaries/</code>（环境变量最可靠，<code>.npmrc</code> 一并写上保证可复现）</td>
+</tr>
+<tr>
+<td><code>electron.vite.config.ts</code></td>
+<td>main / preload / renderer 三段配置</td>
+</tr>
+<tr>
+<td><code>electron-builder.yml</code></td>
+<td><code>appId: com.ccdesktop.app</code>、<code>productName: CC Desktop</code>、<code>artifactName: cc-desktop-${version}-setup.exe</code>、<code>win.target: nsis</code>、<code>directories.output: release</code>；自用可不签名</td>
+</tr>
+<tr>
+<td><code>package.json</code></td>
+<td><code>engines.node &gt;= 22.12</code>、<code>scripts</code>: <code>dev</code> / <code>build</code> / <code>typecheck</code> / <code>test</code> / <code>dist:win</code></td>
+</tr>
+<tr>
+<td><code>.gitignore</code></td>
+<td><code>node_modules/</code>、<code>out/</code>、<code>dist/</code>、<code>release/</code>、<code>.npmrc</code>（若含私有信息则忽略；本项目无）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="h10">9. 验收：5 条自检<a class="anchor" href="#h10" aria-hidden="true">#</a></h2>
+<pre><code class="language-powershell">node -v                                    # 期望 v24.x
+npm config get registry                    # 期望 https://registry.npmmirror.com
+$env:ELECTRON_MIRROR                       # 期望镜像地址（重开终端后）
+git config --global user.name              # 期望非空
+Test-NetConnection 127.0.0.1 -Port 3425    # 期望 TcpTestSucceeded : True
+</code></pre>
+<p>另外 M0 第一天的冒烟目标（对应 PLAN §6「M0」）：<code>npm i electron</code> 能下载到 win32-x64 二进制 → <code>npm run dev</code> 起窗口 → 主进程里 <code>query()</code> 跑通一条对话 → 窗口里看到流式回答。</p>
+
+<footer>本文件由 <code>docs/PLAN.md</code> 生成（marked + 内置样式），请修改 Markdown 源文件后重新生成。</footer>
+</main>
+</div>
+</body>
+</html>

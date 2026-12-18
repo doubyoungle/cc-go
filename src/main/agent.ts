@@ -1,0 +1,318 @@
+/**
+ * M0 会话宿主：包装官方 Agent SDK 的 query()，把 stream-json 事件归一化成
+ * 渲染层可直接消费的 AgentEvent，并把权限提示通过回调交回 UI。
+ */
+import {
+  query,
+  type PermissionMode,
+  type PermissionUpdate,
+  type Query,
+  type SDKUserMessage
+} from '@anthropic-ai/claude-agent-sdk'
+import type { AgentEvent, PermissionDecision, PermissionModeName } from '../shared/types'
+
+export const DEFAULT_APP_VERSION = '0.1.0'
+
+/**
+ * 构造给 CLI 子进程的环境：展开当前进程环境后注入宿主标识。
+ * 注意 SDK 的 options.env 是「整体替换」子进程环境（PLAN §10.1），所以必须自己展开 process.env。
+ */
+export function buildChildEnv(
+  appVersion: string = DEFAULT_APP_VERSION,
+  base: NodeJS.ProcessEnv = process.env
+): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(base)) {
+    if (typeof v === 'string') env[k] = v
+  }
+  env.CLAUDE_CODE_ENTRYPOINT = 'cc-desktop'
+  env.CLAUDE_AGENT_SDK_CLIENT_APP = `cc-desktop/${appVersion}`
+  return env
+}
+
+/** 可暂停/续写的消息队列，作为 query() 的流式输入 */
+class PromptStream implements AsyncIterable<SDKUserMessage> {
+  private readonly items: SDKUserMessage[] = []
+  private readonly waiters: Array<(r: IteratorResult<SDKUserMessage>) => void> = []
+  private closed = false
+
+  push(message: SDKUserMessage): void {
+    if (this.closed) return
+    const waiter = this.waiters.shift()
+    if (waiter) waiter({ value: message, done: false })
+    else this.items.push(message)
+  }
+
+  close(): void {
+    this.closed = true
+    for (const waiter of this.waiters.splice(0)) {
+      waiter({ value: undefined as unknown as SDKUserMessage, done: true })
+    }
+  }
+
+  [Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
+    return {
+      next: (): Promise<IteratorResult<SDKUserMessage>> => {
+        const head = this.items.shift()
+        if (head) return Promise.resolve({ value: head, done: false })
+        if (this.closed) return Promise.resolve({ value: undefined as unknown as SDKUserMessage, done: true })
+        return new Promise((resolve) => this.waiters.push(resolve))
+      },
+      return: (): Promise<IteratorResult<SDKUserMessage>> => {
+        this.close()
+        return Promise.resolve({ value: undefined as unknown as SDKUserMessage, done: true })
+      }
+    }
+  }
+}
+
+export interface PermissionPrompt {
+  toolName: string
+  input: Record<string, unknown>
+  suggestions?: PermissionUpdate[]
+}
+
+export interface AgentHostOptions {
+  cwd: string
+  model?: string
+  permissionMode?: PermissionModeName
+  appVersion?: string
+  /** 指向要使用的 claude 可执行文件；留空用 SDK 自带二进制 */
+  executablePath?: string
+  onEvent: (event: AgentEvent) => void
+  requestPermission: (prompt: PermissionPrompt) => Promise<PermissionDecision>
+}
+
+export class AgentHost {
+  private readonly queue = new PromptStream()
+  private q?: Query
+  private started = false
+  private disposed = false
+  private readonly abort = new AbortController()
+  private readonly unknownTypes = new Set<string>()
+  private sessionId = ''
+
+  constructor(private readonly opts: AgentHostOptions) {}
+
+  getSessionId(): string {
+    return this.sessionId
+  }
+
+  start(): void {
+    if (this.started) throw new Error('AgentHost 已经启动')
+    this.started = true
+    this.q = query({
+      prompt: this.queue,
+      options: {
+        cwd: this.opts.cwd,
+        env: buildChildEnv(this.opts.appVersion),
+        includePartialMessages: true,
+        permissionMode: (this.opts.permissionMode ?? 'default') as PermissionMode,
+        abortController: this.abort,
+        stderr: (data: string) => this.emit({ type: 'stderr', text: data }),
+        ...(this.opts.model ? { model: this.opts.model } : {}),
+        ...(this.opts.executablePath ? { pathToClaudeCodeExecutable: this.opts.executablePath } : {}),
+        canUseTool: async (
+          toolName: string,
+          input: Record<string, unknown>,
+          extra: { suggestions?: PermissionUpdate[] }
+        ) => {
+          try {
+            const decision = await this.opts.requestPermission({
+              toolName,
+              input,
+              suggestions: extra.suggestions
+            })
+            if (decision === 'deny') {
+              return { behavior: 'deny' as const, message: '用户在 CC Desktop 中拒绝了该工具调用。' }
+            }
+            if (decision === 'allow-always' && extra.suggestions?.length) {
+              return {
+                behavior: 'allow' as const,
+                updatedInput: input,
+                updatedPermissions: extra.suggestions
+              }
+            }
+            return { behavior: 'allow' as const, updatedInput: input }
+          } catch (err) {
+            return { behavior: 'deny' as const, message: `权限处理失败：${(err as Error).message}` }
+          }
+        }
+      }
+    })
+    void this.pump()
+  }
+
+  send(text: string): void {
+    if (!this.started || this.disposed) throw new Error('会话尚未启动或已结束')
+    this.queue.push({
+      type: 'user',
+      message: { role: 'user', content: text },
+      parent_tool_use_id: null
+    })
+  }
+
+  async interrupt(): Promise<void> {
+    await this.q?.interrupt()
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return
+    this.disposed = true
+    try {
+      this.queue.close()
+    } catch {
+      /* 忽略 */
+    }
+    try {
+      await this.q?.return(undefined)
+    } catch {
+      /* 忽略 */
+    }
+    try {
+      this.abort.abort()
+    } catch {
+      /* 忽略 */
+    }
+    this.emit({ type: 'closed', reason: 'disposed' })
+  }
+
+  private emit(event: AgentEvent): void {
+    try {
+      this.opts.onEvent(event)
+    } catch {
+      /* 渲染层已销毁时忽略 */
+    }
+  }
+
+  private async pump(): Promise<void> {
+    try {
+      for await (const message of this.q!) this.handle(message)
+    } catch (err) {
+      if (!this.disposed) this.emit({ type: 'notice', level: 'error', text: describe(err) })
+    } finally {
+      this.emit({ type: 'closed', reason: this.disposed ? 'disposed' : 'idle' })
+    }
+  }
+
+  /** 把 SDK 事件归一化成 AgentEvent；未知类型只计数，不抛错（PLAN §2.1 第 3 条） */
+  private handle(raw: unknown): void {
+    const m = raw as Record<string, unknown>
+    const type = String(m?.type ?? '')
+    switch (type) {
+      case 'system': {
+        const subtype = String(m.subtype ?? '')
+        if (subtype === 'init') {
+          this.sessionId = String(m.session_id ?? '')
+          this.emit({
+            type: 'init',
+            sessionId: this.sessionId,
+            model: m.model as string | undefined,
+            cwd: String(m.cwd ?? this.opts.cwd),
+            tools: Array.isArray(m.tools) ? (m.tools as string[]) : [],
+            slashCommands: Array.isArray(m.slash_commands) ? (m.slash_commands as string[]) : [],
+            permissionMode: m.permissionMode as string | undefined,
+            cliVersion: m.claude_code_version as string | undefined,
+            apiKeySource: m.apiKeySource as string | undefined
+          })
+        } else if (subtype === 'api_error') {
+          const error = m.error as { message?: string } | undefined
+          this.emit({ type: 'notice', level: 'error', text: String(error?.message ?? 'api_error') })
+        } else {
+          this.noteUnknown(`system:${subtype}`)
+        }
+        return
+      }
+      case 'stream_event': {
+        const ev = m.event as { type?: string; delta?: Record<string, unknown> } | undefined
+        if (ev?.type === 'content_block_delta') {
+          const delta = ev.delta
+          if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+            this.emit({ type: 'text-delta', text: delta.text })
+          } else if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string') {
+            this.emit({ type: 'thinking-delta', text: delta.thinking })
+          }
+        }
+        return
+      }
+      case 'assistant': {
+        const content = (m.message as { content?: unknown[] } | undefined)?.content
+        if (Array.isArray(content)) {
+          for (const block of content as Array<Record<string, unknown>>) {
+            if (block?.type === 'tool_use') {
+              this.emit({
+                type: 'tool-use',
+                id: String(block.id ?? ''),
+                name: String(block.name ?? 'tool'),
+                input: block.input
+              })
+            }
+          }
+        }
+        return
+      }
+      case 'user': {
+        const content = (m.message as { content?: unknown } | undefined)?.content
+        if (Array.isArray(content)) {
+          for (const block of content as Array<Record<string, unknown>>) {
+            if (block?.type === 'tool_result') {
+              this.emit({
+                type: 'tool-result',
+                id: String(block.tool_use_id ?? ''),
+                ok: !block.is_error,
+                preview: previewOf(block.content)
+              })
+            }
+          }
+        }
+        return
+      }
+      case 'result': {
+        const usage = Object.values(
+          (m.modelUsage as Record<string, { contextWindow?: number }> | undefined) ?? {}
+        )
+        this.emit({
+          type: 'result',
+          subtype: String(m.subtype ?? ''),
+          isError: Boolean(m.is_error),
+          costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
+          durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : undefined,
+          numTurns: typeof m.num_turns === 'number' ? m.num_turns : undefined,
+          contextWindow: usage[0]?.contextWindow,
+          stopReason: m.stop_reason as string | undefined,
+          text: typeof m.result === 'string' ? m.result : undefined
+        })
+        return
+      }
+      default:
+        this.noteUnknown(type || '(empty)')
+    }
+  }
+
+  private noteUnknown(type: string): void {
+    if (this.unknownTypes.has(type)) return
+    this.unknownTypes.add(type)
+    this.emit({
+      type: 'notice',
+      level: 'info',
+      text: `已忽略未知事件类型：${[...this.unknownTypes].join(', ')}`
+    })
+  }
+}
+
+function previewOf(content: unknown): string {
+  let text = ''
+  if (typeof content === 'string') text = content
+  else if (Array.isArray(content)) {
+    text = content
+      .map((c) => (c && typeof c === 'object' && 'text' in (c as object) ? String((c as { text?: unknown }).text ?? '') : ''))
+      .join(' ')
+  } else if (content != null) text = JSON.stringify(content)
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > 400 ? flat.slice(0, 400) + '…' : flat
+}
+
+function describe(err: unknown): string {
+  if (err instanceof Error) return `${err.name}: ${err.message}`
+  return String(err)
+}

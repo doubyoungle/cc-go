@@ -1,0 +1,26 @@
+appId: com.ccdesktop.app
+productName: CC Desktop
+artifactName: cc-desktop-${version}-setup.${ext}
+copyright: CC Desktop
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asarUnpack:
+  - node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/**
+npmRebuild: false
+win:
+  executableName: cc-desktop
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: CC Desktop
+  uninstallDisplayName: CC Desktop

@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CC Desktop 立项会话记录</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
+  --accent:#b3541e; --accent-soft:#fff4ec; --code-bg:#f6f8fa; --code-fg:#24292f;
+  --warn:#9a6700; --warn-soft:#fff8e5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --soft:#161b22;
+    --accent:#ff9b63; --accent-soft:#2a1a12; --code-bg:#161b22; --code-fg:#e6edf3;
+    --warn:#e3b341; --warn-soft:#2a2113; }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:15px/1.75 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;}
+.wrap{display:grid;grid-template-columns:1fr;gap:28px;max-width:1500px;margin:0 auto;padding:28px 20px 80px}
+@media(min-width:1180px){ .wrap{grid-template-columns:280px minmax(0,1fr);} .toc{position:sticky;top:24px;align-self:start} }
+header.doc{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:6px}
+header.doc .kicker{color:var(--accent);font-weight:700;letter-spacing:.08em;font-size:12px;text-transform:uppercase}
+main{min-width:0}
+nav.toc{font-size:13.5px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 10px;max-height:calc(100vh - 60px);overflow:auto}
+nav.toc .toc-title{font-weight:700;font-size:12px;letter-spacing:.06em;color:var(--muted);padding:2px 8px 8px;text-transform:uppercase}
+nav.toc a{display:block;text-decoration:none;color:var(--fg);border-radius:6px;padding:3px 8px}
+nav.toc a:hover{background:var(--accent-soft);color:var(--accent)}
+nav.toc a.toc-3{font-size:12.5px;color:var(--muted);padding-left:20px}
+h1{font-size:27px;line-height:1.35;margin:14px 0 10px}
+h2{font-size:20px;margin:36px 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16.5px;margin:24px 0 8px;color:var(--accent)}
+h4{font-size:15px;margin:18px 0 6px}
+h2 a.anchor,h3 a.anchor,h4 a.anchor{opacity:0;margin-left:8px;text-decoration:none;color:var(--muted);font-weight:400}
+h2:hover a.anchor,h3:hover a.anchor,h4:hover a.anchor{opacity:1}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:24px}
+li{margin:5px 0}
+a{color:var(--accent)}
+blockquote{margin:14px 0;padding:10px 16px;background:var(--soft);border-left:3px solid var(--accent);border-radius:0 8px 8px 0;color:var(--fg)}
+blockquote p{margin:6px 0}
+code{font-family:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:12.8px;
+  background:var(--code-bg);color:var(--code-fg);padding:.15em .38em;border-radius:5px;border:1px solid var(--line)}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:14px 0}
+pre code{background:none;border:0;padding:0;font-size:12.2px;line-height:1.55;white-space:pre}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13.4px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 55%,transparent)}
+hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+strong{font-weight:700}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+@media print{
+  body{font-size:11pt;background:#fff;color:#000}
+  .wrap{display:block;padding:0;max-width:none}
+  nav.toc{display:none}
+  h2{page-break-after:avoid;break-after:avoid}
+  table,pre,blockquote{page-break-inside:avoid;break-inside:avoid}
+  a{color:#000;text-decoration:underline}
+  code{border-color:#bbb}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="目录">
+<div class="toc-title">目录</div>
+<a class="toc-2" href="#h1">第 1 轮</a>
+<a class="toc-3" href="#h2">👤 用户</a>
+<a class="toc-3" href="#h3">🤖 助手</a>
+<a class="toc-3" href="#h4">🤖 助手</a>
+<a class="toc-3" href="#h5">🤖 助手</a>
+<a class="toc-3" href="#h6">🤖 助手</a>
+<a class="toc-3" href="#h7">🤖 助手</a>
+<a class="toc-3" href="#h8">🤖 助手</a>
+<a class="toc-3" href="#h9">🤖 助手</a>
+<a class="toc-3" href="#h10">🤖 助手</a>
+<a class="toc-3" href="#h11">🤖 助手</a>
+<a class="toc-3" href="#h12">🤖 助手</a>
+<a class="toc-3" href="#h13">🤖 助手</a>
+<a class="toc-3" href="#h14">🤖 助手</a>
+<a class="toc-3" href="#h15">🤖 助手</a>
+<a class="toc-3" href="#h16">🤖 助手</a>
+<a class="toc-2" href="#h17">结论：可行性高，无需自建网关或 provider 层</a>
+<a class="toc-2" href="#h18">现场实测发现的 4 个关键问题（已写进方案）</a>
+<a class="toc-2" href="#h19">规划要点</a>
+<a class="toc-2" href="#h20">需要你决定的 5 个事项（文档 §10）</a>
+<a class="toc-2" href="#h21">交付物</a>
+<a class="toc-2" href="#h22">第 2 轮</a>
+<a class="toc-3" href="#h23">👤 用户</a>
+<a class="toc-3" href="#h24">🤖 助手</a>
+<a class="toc-3" href="#h25">🤖 助手</a>
+<a class="toc-3" href="#h26">🤖 助手</a>
+<a class="toc-2" href="#h27">10.3 说的是什么（并已实测）</a>
+<a class="toc-2" href="#h28">10.5 说的是什么</a>
+<a class="toc-2" href="#h29">10.4 命名建议</a>
+<a class="toc-2" href="#h30">已写入文档</a>
+<a class="toc-2" href="#h31">第 3 轮</a>
+<a class="toc-3" href="#h32">👤 用户</a>
+<a class="toc-3" href="#h33">🤖 助手</a>
+<a class="toc-3" href="#h34">🤖 助手</a>
+<a class="toc-3" href="#h35">🤖 助手</a>
+<a class="toc-3" href="#h36">🤖 助手</a>
+<a class="toc-3" href="#h37">🤖 助手</a>
+<a class="toc-3" href="#h38">🤖 助手</a>
+<a class="toc-3" href="#h39">🤖 助手</a>
+<a class="toc-3" href="#h40">🤖 助手</a>
+<a class="toc-3" href="#h41">🤖 助手</a>
+<a class="toc-3" href="#h42">🤖 助手</a>
+<a class="toc-3" href="#h43">🤖 助手</a>
+<a class="toc-2" href="#h44">10.3 已解决：找到了不做替代方案、能实现「双向可见」的办法</a>
+<a class="toc-2" href="#h45">10.4 / 10.5</a>
+<a class="toc-2" href="#h46">文档更新</a>
+<a class="toc-2" href="#h47">第 4 轮</a>
+<a class="toc-3" href="#h48">👤 用户</a>
+<a class="toc-3" href="#h49">🤖 助手</a>
+<a class="toc-3" href="#h50">🤖 助手</a>
+<a class="toc-3" href="#h51">🤖 助手</a>
+<a class="toc-3" href="#h52">🤖 助手</a>
+<a class="toc-2" href="#h53">复检结论：模型与供应商的解析完全不受新 env 影响</a>
+<a class="toc-2" href="#h54">第 5 轮</a>
+<a class="toc-3" href="#h55">👤 用户</a>
+<a class="toc-3" href="#h56">🤖 助手</a>
+<a class="toc-3" href="#h57">🤖 助手</a>
+<a class="toc-3" href="#h58">🤖 助手</a>
+<a class="toc-2" href="#h59">结论：本机已具备全部硬性依赖，只需配置 3 件事</a>
+<a class="toc-3" href="#h60">已具备（实测）</a>
+<a class="toc-3" href="#h61">需要配置</a>
+<a class="toc-3" href="#h62">版本矩阵建议（npm 上当前最新）</a>
+<a class="toc-3" href="#h63">一个和配置无关但值得先处理的点</a>
+<a class="toc-3" href="#h64">到 M0 会写进仓库的环境相关文件</a>
+<a class="toc-2" href="#h65">第 6 轮</a>
+<a class="toc-3" href="#h66">👤 用户</a>
+<a class="toc-3" href="#h67">🤖 助手</a>
+<a class="toc-3" href="#h68">🤖 助手</a>
+<a class="toc-3" href="#h69">🤖 助手</a>
+<a class="toc-3" href="#h70">🤖 助手</a>
+</nav>
+<main>
+<h1>CC Desktop 项目会话记录（PI-Desktop 会话导出）</h1>
+<blockquote>
+<p>会话 ID：<code>34c13173-d567-40ed-a7c6-57dc13c686c9</code>　开始：2026-12-18 08:51:56　导出：2026-12-18 09:48:19
+轮次：6（用户消息）　工具调用：139
+来源：<code>%USERPROFILE%\.pi-desktop\sessions\34c13173-d567-40ed-a7c6-57dc13c686c9.jsonl</code>（PI-Desktop 会话存储）
+导出规则：用户/助手正文为原文；助手内部思考（thinking）与系统提示词不导出；工具调用以折叠块附在所属轮次，参数与结果做了截断。
+重新导出：<code>node tools/export-conversation.mjs</code>（默认取最新会话；支持传 sessionId 或 jsonl 路径）。</p>
+</blockquote>
+<hr>
+<h2 id="h1">第 1 轮<a class="anchor" href="#h1" aria-hidden="true">#</a></h2>
+<h3 id="h2">👤 用户<a class="anchor" href="#h2" aria-hidden="true">#</a></h3>
+<p>我想仿照<a href="https://github.com/vastsa/PI-Desktop%E5%81%9A%E4%B8%80%E7%89%88claude">https://github.com/vastsa/PI-Desktop做一版claude</a> code cli对应版本的desktop app，因为官方的claude desktop在不登录claude账号的前提下使用起来非常不方便，而且不完全和claude code cli共用一份配置文件，claude desktop配置第三方供应商的时候必须提供sonnet*, haiku*之类的前缀，如果供应商没有模型转换就需要搭建本地网关，非常不方便，基于这一点我有了手动构建claude cli desktop的想法，claude的这一点就不如codex和chatgpt desktop，它们是共用同一份配置文件的。pi-desktop有一点不好的是它有自己的模型配置文件，不是直接复用claude code cli的配置文件。我希望可以实现的基础功能是，可以像pi-desktop一样读取claude code的session并新建、继续和管理项目和对话；模型列表和供应商直接复用claude code cli的配置文件，界面风格chatgpt desktop或pi-desktop都很好。 基于上述的思考，帮我评估可行性，并生成一份规划。</p>
+<h3 id="h3">🤖 助手<a class="anchor" href="#h3" aria-hidden="true">#</a></h3>
+<p>我先了解一下当前环境，以及 PI-Desktop 的结构，再判断 Claude Code CLI 的哪些能力可以复用。</p>
+<details>
+<summary>工具调用（2）</summary><ol>
+<li><code>Bash</code> · 2581 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;pwd; echo \&quot;---\&quot;; ls -la; echo \&quot;--- git ---\&quot;; git status 2&gt;&amp;1 | head -20&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;找不到与参数名称“la”匹配的参数。\r\n无法将“head”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。\r\n&quot;, &quot;stdout&quot;: &quot;\r\nPath \r\n---- \r\nC:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\r\n---\r\n--- git ---\r\n\r\n\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 1396 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== claude ==\&quot;; Get-Command claude -ErrorAction SilentlyContinue | Format-List Name,Source; claude --version 2&gt;&amp;1 | Select-Object -First 3; echo \&quot;== node/npm ==\&quot;; node --version 2&gt;&amp;1; npm --version 2…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;无法将“cargo”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。\r\n无法将“rustc”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。\r\n&quot;, &quot;stdout&quot;: &quot;== claude ==\r\n\r\n\r\nName : claude.exe\r\nSource : C:\Users\Administrator\scoop\shi…」</li>
+</ol>
+</details><h3 id="h4">🤖 助手<a class="anchor" href="#h4" aria-hidden="true">#</a></h3>
+<p>这个工作区里是空的。我先查看目录结构、Claude Code 的配置和会话数据存放在哪里，以及有哪些工具链可用。</p>
+<details>
+<summary>工具调用（8）</summary><ol>
+<li><code>Bash</code> · 614 ms — 参数 <code>{&quot;command&quot;:&quot;$p=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\&quot;; Get-ChildItem -Force $p | Select-Object Mode,Length,Name; echo \&quot;== parent ==\&quot;; Get-ChildItem -Force \&quot;C:\\Users\\Administrator\\Docume…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== parent ==\r\n\r\nMode Name \r\n---- ---- \r\nd----- Claude-desktop\r\n\r\n\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 697 ms — 参数 <code>{&quot;command&quot;:&quot;$c=\&quot;$env:USERPROFILE\\.claude\&quot;; if(Test-Path $c){ Get-ChildItem -Force $c | Select-Object Mode,Length,Name; echo \&quot;== json files ==\&quot;; Get-ChildItem -Path $c -Filter *.json -Force | ForEach-Object { $_.Name…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nMode Length Name \r\n---- ------ ---- \r\nd----- backups \r\nd----- cache \r\nd----- daemon \r\nd----- debug \r\nd----- file-history \r\nd----- ide \r\nd----- jobs \r\nd----- plugins \r\nd----- projects \r\nd----- session-env \r\nd---…」</li>
+<li><code>Bash</code> · 1531 ms — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== wsl ==\&quot;; wsl --version 2&gt;&amp;1 | Select-Object -First 3; echo \&quot;== uv ==\&quot;; uv --version 2&gt;&amp;1; echo \&quot;== pi-desktop app ==\&quot;; Get-ChildItem \&quot;$env:USERPROFILE\\.pi\&quot; -ErrorAction SilentlyContinue | Se…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== wsl ==\r\nW\u0000S\u0000L\u0000 \u0000Hr,g:\u0000 \u00003\u0000.\u00000\u0000.\u00005\u0000.\u00000\u0000\r\n\u0000\r\n\u0000�Q8hHr,g:\u0000 \u00006\u0000.\u00001\u00008\u0000.\u00005\u00008\u0000.\u00001\u0000-\u00001\u0000\r\n== uv =…」</li>
+<li><code>Bash</code> · 1130 ms — 参数 <code>{&quot;command&quot;:&quot;cd $env:TEMP; try { $r = Invoke-WebRequest -Uri \&quot;https://api.github.com/repos/vastsa/PI-Desktop\&quot; -TimeoutSec 15 -UseBasicParsing; echo \&quot;OK\&quot;; $r.Content.Substring(0,[Math]::Min(2000,$r.Content.Length)) } c…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;FAIL: 远程服务器返回错误: (403) 已禁止。\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 773 ms — 参数 <code>{&quot;command&quot;:&quot;Get-Content \&quot;$env:USERPROFILE\\.claude\\settings.json\&quot; -Raw&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;{\n &quot;modelPicker&quot;: {\n &quot;options&quot;: [\n {\n &quot;description&quot;: &quot;via magpie&quot;,\n &quot;label&quot;: &quot;DeepSeek-V4.1-Flash 路 DeepSeek&quot;,\n &quot;model&quot;: &quot;deepseek/deepseek-flash[1m]&quot;\n },\n {\n &quot;description&quot;: &quot;via magpie&quot;,\n &quot;label&quot;: &quot;DeepSe…」</li>
+<li><code>Bash</code> · 632 ms — 参数 <code>{&quot;command&quot;:&quot;$p=\&quot;$env:USERPROFILE\\.claude\\projects\&quot;; Get-ChildItem $p | Select-Object -First 10 Name; echo \&quot;== count ==\&quot;; (Get-ChildItem $p).Count; echo \&quot;== one project ==\&quot;; $d=(Get-ChildItem $p | Select-Object -F…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nName \r\n---- \r\nC--Users-Administrator \r\nC--Users-Administrator-Desktop-ai \r\nC--Users-Administrator-Desktop-tsinghua \r\nC--Users-Administrator-Documents-Claude-Desktop-qichiyu \r\nC--Users-Administrator-Documents-Claude-Desktop…」</li>
+<li><code>Bash</code> · 666 ms — 参数 <code>{&quot;command&quot;:&quot;$cands = @(\&quot;$env:LOCALAPPDATA\\Programs\&quot;,\&quot;$env:LOCALAPPDATA\&quot;,\&quot;$env:APPDATA\&quot;,\&quot;$env:USERPROFILE\\scoop\\apps\&quot;); foreach($c in $cands){ if(Test-Path $c){ Get-ChildItem $c -Force -ErrorAction SilentlyCont…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nDir Name \r\n--- ---- \r\nC:\Users\Administrator\AppData\Local\Programs PI-Desktop \r\nC:\Users\Administrator\AppData\Local @pi-desktopdesktop-updater\r\nC:\Users\Administrator\AppData\Roaming PI-Desktop \r\n\r\n\r\n&quot;, &quot;t…」</li>
+<li><code>Bash</code> · 774 ms — 参数 <code>{&quot;command&quot;:&quot;Get-ChildItem \&quot;$env:USERPROFILE\\.pi\\agent\&quot; -Force -ErrorAction SilentlyContinue | Select-Object Name,Length; echo \&quot;== search for pi-desktop dirs ==\&quot;; Get-ChildItem \&quot;$env:APPDATA\&quot; -Force -Directory -Er…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nName Length\r\n---- ------\r\nbin \r\nextensions \r\nnpm \r\npi-web-access \r\nsessions \r\n.models-dev-prices.json 1217 \r\nAGENTS.md 2003 \r\nauth.json 2 \r\nmodels-store.json 2296 \r\nmodels.json 5047 \r\nsettings.json 587 \r\nsett…」</li>
+</ol>
+</details><h3 id="h5">🤖 助手<a class="anchor" href="#h5" aria-hidden="true">#</a></h3>
+<p>PI-Desktop 安装在本机，我可以直接查看它的架构，作为后续仿制的参照。</p>
+<details>
+<summary>工具调用（7）</summary><ol>
+<li><code>Bash</code> · 613 ms — 参数 <code>{&quot;command&quot;:&quot;$p=\&quot;$env:LOCALAPPDATA\\Programs\\PI-Desktop\&quot;; Get-ChildItem -Force $p | Select-Object Mode,Length,Name; echo \&quot;== resources ==\&quot;; Get-ChildItem -Force \&quot;$p\\resources\&quot; -ErrorAction SilentlyContinue | Selec…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nMode Length Name \r\n---- ------ ---- \r\nd----- locales \r\nd----- resources \r\n-a---- 119905 chrome_100_percent.pak \r\n-a---- 197089 chrome_200_percent.pak \r\n-a---- 4741488 d3dcompiler_47.dll \r\n-a---- 25610752 dxcompiler.dll \…」</li>
+<li><code>Bash</code> · 832 ms — 参数 <code>{&quot;command&quot;:&quot;Get-ChildItem \&quot;$env:APPDATA\\PI-Desktop\&quot; -Force -ErrorAction SilentlyContinue | Select-Object Mode,Length,Name&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nMode Length Name \r\n---- ------ ---- \r\nd----- blob_storage \r\nd----- Cache \r\nd----- Code Cache \r\nd----- DawnGraphiteCache\r\nd----- DawnWebGPUCache \r\nd----- GPUCache \r\nd----- Local Storage \r\nd----- Network \r\nd----- Par…」</li>
+<li><code>Bash</code> · 780 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\&quot;; New-Item -ItemType Directory -Force -Path $s | Out-Null; @&#39;\nconst fs=require(&#39;fs&#39;);\nconst p=process.argv[2];\nconst fd=fs.openSync(p,&#39;r&#39;);\nconst b=Buffer.alloc(16); fs.readSync(…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;TOTAL 530\r\n63425150\tnode_modules/@transcribe-cpp\r\n12206337\tout/renderer\r\n10761212\tout/main\r\n1742149\tnode_modules/@picovoice\r\n1049936\tnode_modules/@koromix\r\n412730\tnode_modules/koffi\r\n396662\tnode_modules/js-yaml\r\n194…」</li>
+<li><code>Bash</code> · 628 ms — 参数 <code>{&quot;command&quot;:&quot;$r=\&quot;$env:LOCALAPPDATA\\Programs\\PI-Desktop\\resources\&quot;; foreach($d in @(&#39;agent-runtime&#39;,&#39;bin&#39;,&#39;plugins&#39;,&#39;skills&#39;,&#39;gen-ui&#39;,&#39;models.dev&#39;)){ echo \&quot;=== $d ===\&quot;; Get-ChildItem -Force \&quot;$r\\$d\&quot; -ErrorAction S…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;=== agent-runtime ===\r\n\r\nMode Length Name \r\n---- ------ ---- \r\nd----- chunks \r\n-a---- 23 package.json \r\n-a---- 419036 sidecar.js \r\n=== bin ===\r\n-a---- 19036160 pi-desktop-host-core.exe\r\n=== plugins ===\r\nd----- pi.brows…」</li>
+<li><code>Bash</code> · 936 ms — 参数 <code>{&quot;command&quot;:&quot;claude --help 2&gt;&amp;1 | Out-String -Width 200&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;Usage: claude [options] [command] [prompt]\r\n\r\nClaude Code - starts an interactive session by default, use -p/--print for\r\nnon-interactive output\r\n\r\nArguments:\r\n prompt Your prompt\r\n\r\nOptions:\r\n --add-dir &lt;directories...&gt;…」</li>
+<li><code>Bash</code> · 2518 ms — 参数 <code>{&quot;command&quot;:&quot;Get-ChildItem \&quot;$env:USERPROFILE\&quot; -Filter \&quot;.claude*\&quot; -Force | Select-Object Name,Length; echo \&quot;== npm registry ==\&quot;; npm view @anthropic-ai/claude-agent-sdk version dist-tags --json 2&gt;&amp;1 | Select-Object -…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nName Length\r\n---- ------\r\n.claude \r\n.claude.json 156205\r\n.claude.json.backup 155404\r\n.claude.json.tmp.3492.61d35f5b54d3 155952\r\n== npm registry ==\r\n{\r\n &quot;version&quot;: &quot;0.3.352&quot;,\r\n &quot;dist-tags&quot;: {\r\n &quot;latest&quot;: &quot;0…」</li>
+<li><code>Bash</code> · 777 ms — 参数 <code>{&quot;command&quot;:&quot;@&#39;\nconst fs=require(&#39;fs&#39;);const path=require(&#39;path&#39;);\nconst dir=process.argv[2];\nconst f=fs.readdirSync(dir).filter(x=&gt;x.endsWith(&#39;.jsonl&#39;)).map(x=&gt;path.join(dir,x)).sort((a,b)=&gt;fs.statSync(b).mtimeMs-fs.s…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;FILE C:\Users\Administrator\.claude\projects\C--Users-Administrator\effe1968-d364-4a2d-ba92-82142820b073.jsonl 1457\r\nLINES 8\r\n{\r\n &quot;user&quot;: 1,\r\n &quot;atis-latch&quot;: 1,\r\n &quot;api-request-route&quot;: 2,\r\n &quot;cost-state&quot;: 2,\r\n &quot;m…」</li>
+</ol>
+</details><h3 id="h6">🤖 助手<a class="anchor" href="#h6" aria-hidden="true">#</a></h3>
+<p>本机环境信息已足够充分。现在做最关键的可行性验证：确认 Claude Code 的 headless 流式协议能否通过本地网关处理请求。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 1603 ms — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== port 3425 ==\&quot;; (Test-NetConnection -ComputerName 127.0.0.1 -Port 3425 -InformationLevel Quiet -ErrorAction SilentlyContinue) 2&gt;&amp;1; netstat -ano | Select-String \&quot;127.0.0.1:3425\&quot; | Select-Object -F…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== port 3425 ==\r\nTrue\r\n\r\n TCP 127.0.0.1:3425 0.0.0.0:0 LISTENING 12832\r\n TCP 127.0.0.1:61821 127.0.0.1:3425 TIME_WAIT 0\r\n\r\n\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 848 ms — 参数 <code>{&quot;command&quot;:&quot;@&#39;\nconst fs=require(&#39;fs&#39;);\nconst j=JSON.parse(fs.readFileSync(process.env.USERPROFILE+&#39;/.claude.json&#39;,&#39;utf8&#39;));\nconsole.log(&#39;TOP KEYS:&#39;, Object.keys(j).join(&#39;, &#39;));\nif(j.projects){ const ks=Object.keys(j.…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;TOP KEYS: numStartups, installMethod, autoUpdates, hasSeenTasksHint, tipsHistory, promptQueueUseCount, btwUseCount, cachedFeatureFlags, firstStartTime, firstStartVersion, machineID, opusProMigrationComplete, seenNotifications, hasResetAut…」</li>
+<li><code>Bash</code> · 769 ms — 参数 <code>{&quot;command&quot;:&quot;@&#39;\nconst fs=require(&#39;fs&#39;);\nconst p=process.argv[2];\nconst fd=fs.openSync(p,&#39;r&#39;);\nconst b=Buffer.alloc(16); fs.readSync(fd,b,0,16,0);\nconst jsonSize=b.readUInt32LE(12);\nconst buf=Buffer.alloc(jsonSize); …</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;707\tout/main/chunks/abort-signals-BZdjM9Pl.js\r\n335347\tout/main/chunks/anthropic-messages-CMYjTgIi.js\r\n11651\tout/main/chunks/azure-openai-responses-B0BY2QBb.js\r\n2887\tout/main/chunks/classifier-shared-Dll-N1LF.js\r\n455761\tout/ma…」</li>
+</ol>
+</details><h3 id="h7">🤖 助手<a class="anchor" href="#h7" aria-hidden="true">#</a></h3>
+<p>核心验证：启动 <code>claude -p</code> 的 stream-json 输出流，观察事件结构和会话记录文件的写入。</p>
+<details>
+<summary>工具调用（1）</summary><ol>
+<li><code>Bash</code> · 10035 ms — 参数 <code>{&quot;command&quot;:&quot;$d=\&quot;$env:PI_SCRATCH_DIR\\smoke\&quot;; New-Item -ItemType Directory -Force -Path $d | Out-Null; Set-Content -Encoding UTF8 \&quot;$d\\Probe.txt\&quot; \&quot;hello probe\&quot;; cd $d; $out = claude -p \&quot;请只回复两个字：可用\&quot; --output-format…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;bdddb35d-9c2c-4071-9791-14d7d73b10ad&quot;, &quot;command&quot;: &quot;$d=&quot;$env:PI_SCRATCH_DIR\smoke&quot;; New-Item -ItemType Directory -Force -Path $d | Out-Null; Set-Content -Encoding UTF8 &quot;$d\Probe.txt&quot; &quot;hello probe&quot;; cd $d; $out = claude -p &quot;请只回复两个字：可用&quot; --output-format stream-json --verbose --include-parti…」</li>
+</ol>
+</details><h3 id="h8">🤖 助手<a class="anchor" href="#h8" aria-hidden="true">#</a></h3>
+<p>等待验证结果的同时，继续查看会话记录文件的其他相关目录：子代理记录、history 和 sessions。</p>
+<details>
+<summary>工具调用（7）</summary><ol>
+<li><code>Bash</code> · 758 ms — 参数 <code>{&quot;command&quot;:&quot;$p=\&quot;C:\\Users\\Administrator\\.claude\\projects\\C--Users-Administrator\&quot;; $d=Get-ChildItem $p -Directory | Select-Object -First 1; echo \&quot;DIR: $($d.Name)\&quot;; Get-ChildItem $d.FullName -Recurse -Depth 2 | Sel…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;DIR: a41f540e-6923-4f52-938d-eef2d61aa7d2\r\n\r\nFullName \r\n-------- \r\nC:\Users\Administrator\.claude\projects\C--Users-Administrator\a41f540e-6923-4f52-938d-eef2d61aa7d2\tool-results \r\nC:\Users\Administrator\.claude\proj…」</li>
+<li><code>Bash</code> · 2398 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\&quot;; New-Item -ItemType Directory -Force -Path $s | Out-Null; cd $s; npm pack @anthropic-ai/claude-agent-sdk --silent 2&gt;&amp;1 | Select-Object -Last 3&quot;,&quot;timeout&quot;:180}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;anthropic-ai-claude-agent-sdk-0.3.352.tgz\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 883 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\&quot;; cd $s; tar -xzf anthropic-ai-claude-agent-sdk-0.3.352.tgz; Get-ChildItem package -Force | Select-Object Mode,Length,Name; echo \&quot;== package.json ==\&quot;; Get-Content package…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nMode Length Name \r\n---- ------ ---- \r\n-a---- 25 agentSdkTypes.d.ts \r\n-a---- 19506 bridge.d.ts \r\n-a---- 1150373 bridge.mjs \r\n-a---- 10002 browser-sdk.d.ts \r\n-a---- 951529 browser-sdk.js \r\n-a---- 4287 core-01be8vta.mjs \r\…」</li>
+<li><code>TaskWait</code> · 120015 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;bdddb35d-9c2c-4071-9791-14d7d73b10ad&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:120}</code> → 结果「{&quot;status&quot;:&quot;timeout&quot;,&quot;command&quot;:&quot;$d=&quot;$env:PI_SCRATCH_DIR\smoke&quot;; New-Item -ItemType Directory -Force -Path $d | Out-Null; Set-Content -Encoding UTF8 &quot;$d\Probe.txt&quot; &quot;hello probe&quot;; cd $d; $out = claude -p &quot;请只回复两个字：可用&quot; --output-format stream-json --verbose --include-partial-messages 2&gt;&quot;$d\err.txt&quot;; $out | Set-C…」</li>
+<li><code>Bash</code> · 778 ms — 参数 <code>{&quot;command&quot;:&quot;$d=\&quot;$env:PI_SCRATCH_DIR\\smoke\&quot;; Get-ChildItem $d | Select-Object Name,Length; echo \&quot;== err ==\&quot;; if(Test-Path \&quot;$d\\err.txt\&quot;){ Get-Content \&quot;$d\\err.txt\&quot; -Raw }; echo \&quot;== out ==\&quot;; if(Test-Path \&quot;$d\\o…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nName Length\r\n---- ------\r\nerr.txt 0\r\nProbe.txt 16\r\n== err ==\r\nclaude : [claude-code:unrecognized_model] {&quot;model&quot;:&quot;bailian-token-plan/kimi-k3.1-pro[1m]&quot;,&quot;query_source&quot;:&quot;sdk&quot;}\r\n所在位置 行:1 字符: 414\r\n+ ... $d; $out = cl…」</li>
+<li><code>Bash</code> · 641 ms — 参数 <code>{&quot;command&quot;:&quot;Get-Process claude,node -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,StartTime,CPU,Path | Format-Table -AutoSize | Out-String -Width 200; echo \&quot;== project dirs for smoke ==\&quot;; Get-ChildItem \…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\n Id ProcessName StartTime CPU Path \r\n -- ----------- --------- --- ---- \r\n 7876 claude 2026/12/18 8:52:42 0.03125 C:\Users\Administrator\scoop\shims\claude.exe \r\n21108 claude 2026/12/18 8:52:42 0.90625 C:\Users\Administra…」</li>
+<li><code>Bash</code> · 841 ms — 参数 <code>{&quot;command&quot;:&quot;$d=\&quot;$env:USERPROFILE\\.claude\\projects\\C--Users-Administrator--pi-desktop-scratch-34c13173-d567-40ed-a7c6-57dc13c686c9-smoke\&quot;; Get-ChildItem $d -Recurse | Select-Object FullName,Length,LastWriteTime; echo…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nFullName \r\n-------- \r\nC:\Users\Administrator\.claude\projects\C--Users-Administrator--pi-desktop-scratch-34c13173-d567-40ed-a7c6-57dc13c68...\r\nC:\Users\Administrator\.claude\projects\C--Users-Administrator--pi-desktop-…」</li>
+</ol>
+</details><h3 id="h9">🤖 助手<a class="anchor" href="#h9" aria-hidden="true">#</a></h3>
+<p>验证已经给出关键结论：本地网关能连通，但遇到限流 429，CLI 正在重试。我先停掉它，再从 SDK 类型定义确认协议能力。</p>
+<details>
+<summary>工具调用（5）</summary><ol>
+<li><code>TaskStop</code> · 15 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;bdddb35d-9c2c-4071-9791-14d7d73b10ad&quot;,&quot;kind&quot;:&quot;bash&quot;}}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$d=&quot;$env:PI_SCRATCH_DIR\smoke&quot;; New-Item -ItemType Directory -Force -Path $d | Out-Null; Set-Content -Encoding UTF8 &quot;$d\Probe.txt&quot; &quot;hello probe&quot;; cd $d; $out = claude -p &quot;请只回复两个字：可用&quot; --output-format stream-json --verbose --include-partial-messages 2&gt;&quot;$d\err.txt&quot;; $out | Set…」</li>
+<li><code>Bash</code> · 622 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; Select-String -Path $f -Pattern \&quot;canUseTool|permissionPromptToolName|pathToClaudeCodeExecutable|forkSession|resume\\?|settingSources|includePartialMes…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nLineNumber Line \r\n---------- ---- \r\n 104 permissionMode?: PermissionMode; \r\n 259 export declare type CanUseTool = (toolName: string, input: Record&lt;string, unknown&gt;, options: { \r\n 377 * canUseTool, environment that the process …」</li>
+<li><code>Bash</code> · 731 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; Select-String -Path $f -Pattern \&quot;^export declare (function|const|class) \&quot; | ForEach-Object { $_.Line } | Select-Object -First 60&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;export declare class AbortError extends Error {\r\nexport declare function archiveSession(_sessionId: string, _options?: SessionMutationOptions): Promise<void>;\r\nexport declare const BUILTIN_TOOL_NAMES: readonly [&#39;Agent&#39;, &#39;Artifact&#39;, &#39;A…」</li>
+<li><code>Bash</code> · 2014 ms — 参数 <code>{&quot;command&quot;:&quot;Get-Process claude -ErrorAction SilentlyContinue | ForEach-Object { try{ Stop-Process -Id $_.Id -Force -ErrorAction Stop; \&quot;killed $($_.Id)\&quot; }catch{ \&quot;skip $($_.Id)\&quot; } }; $d=\&quot;$env:PI_SCRATCH_DIR\\smoke2\&quot;;…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;EXIT=\r\n== out lines ==\r\n14\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 700 ms — 参数 <code>{&quot;command&quot;:&quot;$d=\&quot;$env:PI_SCRATCH_DIR\\smoke2\&quot;; $lines = Get-Content \&quot;$d\\out.jsonl\&quot;; echo \&quot;== types ==\&quot;; $lines | ForEach-Object { try{ $o=$_|ConvertFrom-Json; $o.type + $(if($o.subtype){&#39;:&#39;+$o.subtype}) }catch{&#39;ERR…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== types ==\r\n\r\nCount Name \r\n----- ---- \r\n 1 system:init \r\n 1 system:status \r\n 9 stream_event \r\n 2 assistant \r\n 1 result:success\r\n\r\n\r\n\r\n== system:init ==\r\n{&quot;type&quot;:&quot;system&quot;,&quot;subtype&quot;:&quot;init&quot;,&quot;cwd&quot;:&quot;C:\\…」</li>
+</ol>
+</details><h3 id="h10">🤖 助手<a class="anchor" href="#h10" aria-hidden="true">#</a></h3>
+<p>我已用可用的模型完整跑通协议（init、stream_event、assistant、result）。接下来我读一下 SDK 里会话 API 和设置 API 的类型定义，确认管理项目与对话可以走官方接口。</p>
+<details>
+<summary>工具调用（7）</summary><ol>
+<li><code>Bash</code> · 1036 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; $t=Get-Content $f; foreach($pat in @(&#39;export declare type SDKSessionInfo&#39;,&#39;declare type ListSessionsOptions&#39;,&#39;declare type GetSessionMessagesOptions&#39;,&#39;…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;===== export declare type SDKSessionInfo @ 7219 =====\r\nexport declare type SDKSessionInfo = {\r\n /*<em>\r\n * Unique session identifier (UUID).\r\n <em>/\r\n sessionId: string;\r\n /</em></em>\r\n * Display title for the session: custom title, auto-…」</li>
+<li><code>Bash</code> · 1058 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; $t=Get-Content $f; echo \&quot;== Settings: modelPicker/env ==\&quot;; ($t | Select-String -Pattern \&quot;modelPicker|^\\s+env\\?:|^\\s+model\\?:|autoCompactWindow|m…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== Settings: modelPicker/env ==\r\n60: model?: string;\r\n84: autoCompactWindow?: number;\r\n130: model?: string;\r\n222: model?: string;\r\n395: env?: Record&lt;string, string&gt;;\r\n398: model?: string;\r\n1535: env?: Record&lt;string, string&gt;;…」</li>
+<li><code>Bash</code> · 10039 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; New-Item -ItemType Directory -Force -Path $s | Out-Null; cd $s; npm init -y --silent 2&gt;&amp;1 | Out-Null; npm install @anthropic-ai/claude-agent-sdk --no-audit --no-fund --sil…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;0e4a97a4-0ea7-47fa-b673-988368e07766&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest&quot;; New-Item -ItemType Directory -Force -Path $s | Out-Null; cd $s; npm init -y --silent 2&gt;&amp;1 | Out-Null; npm install @anthropic-ai/claude-agent-sdk --no-audit --no-fund --silent 2&gt;&amp;1 | Select-Object -Last 5; echo…」</li>
+<li><code>Bash</code> · 920 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; $t=Get-Content $f; foreach($pat in @(&#39;export declare type PermissionMode&#39;,&#39;export declare type Query =&#39;,&#39;export declare type SDKUserMessage&#39;,&#39;export de…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;===== export declare type PermissionMode @ 2831 =====\r\nexport declare type PermissionMode = &#39;default&#39; | &#39;acceptEdits&#39; | &#39;bypassPermissions&#39; | &#39;plan&#39; | &#39;dontAsk&#39; | &#39;auto&#39;;\r\n\r\nexport declare type PermissionRequestHookInput = BaseHookI…」</li>
+<li><code>Bash</code> · 1131 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;claude auth --help 2&gt;&amp;1 | Out-String -Width 160 | Select-Object -First 1; echo \&quot;=== auth status ===\&quot;; claude auth status 2&gt;&amp;1 | Out-Object -Width 160 2&gt;$null; claude auth status 2&gt;&amp;1 | Select-Object -First …</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;无法将“Out-Object”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。\r\n&quot;, &quot;stdout&quot;: &quot;Usage: claude auth [options] [command]\r\n\r\nManage authentication\r\n\r\nOptions:\r\n -h, --help Display help for command\r\n\r\nCommands:\r\n help [command]…」</li>
+<li><code>Bash</code> · 826 ms — 参数 <code>{&quot;command&quot;:&quot;try { $r=Invoke-WebRequest -Uri \&quot;http://127.0.0.1:3425/v1/models\&quot; -Headers @{Authorization=\&quot;Bearer magpie\&quot;; \&quot;x-api-key\&quot;=\&quot;magpie\&quot;; \&quot;anthropic-version\&quot;=\&quot;2023-06-01\&quot;} -TimeoutSec 10 -UseBasicParsing;…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;STATUS 200\r\n{&quot;data&quot;:[{&quot;context_length&quot;:1048576,&quot;context_window&quot;:1048576,&quot;created&quot;:0,&quot;created_at&quot;:&quot;2025-01-01T00:00:00Z&quot;,&quot;display_name&quot;:&quot;DeepSeek-V4.1-Flash&quot;,&quot;id&quot;:&quot;deepseek/deepseek-flash&quot;,&quot;magpie_label&quot;:&quot;DeepSeek-…」</li>
+<li><code>TaskWait</code> · 2 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;0e4a97a4-0ea7-47fa-b673-988368e07766&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:180}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest&quot;; New-Item -ItemType Directory -Force -Path $s | Out-Null; cd $s; npm init -y --silent 2&gt;&amp;1 | Out-Null; npm install @anthropic-ai/claude-agent-sdk --no-audit --no-fund --silent 2&gt;&amp;1 | Select-Object -Last 5; echo &quot;EXIT=$LASTEXITCODE&quot;; if(Test-Path nod…」</li>
+</ol>
+</details><h3 id="h11">🤖 助手<a class="anchor" href="#h11" aria-hidden="true">#</a></h3>
+<p>SDK 与平台二进制包都已安装好（包含 win32-x64 原生 claude 二进制）。现在实测官方 SDK 的会话管理和设置解析 API。</p>
+<details>
+<summary>工具调用（1）</summary><ol>
+<li><code>Bash</code> · 1046 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; @&#39;\nimport { listSessions, getSessionMessages, resolveSettings } from &#39;@anthropic-ai/claude-agent-sdk&#39;;\n\nconst sessions = await listSessions({ limit: 6 });\nconsole.log(…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;=== listSessions (all projects) ===\r\n{&quot;id&quot;:&quot;38721bb0&quot;,&quot;summary&quot;:&quot;请只回复两个字：可用&quot;,&quot;cwd&quot;:&quot;C:\\Users\\Administrator\\.pi-desktop\\scratch\\34c13173-d567-40ed-a7c6-57dc13c686c9\\smoke2&quot;,&quot;lastModified&quot;:&quot;2026-12-18T00:5…」</li>
+</ol>
+</details><h3 id="h12">🤖 助手<a class="anchor" href="#h12" aria-hidden="true">#</a></h3>
+<p>最后一项关键验证：用 SDK 的 <code>query()</code> 跑一个需要授权的工具调用，确认权限提示能否转交由宿主应用处理。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 5060 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; @&#39;\nimport { query } from &#39;@anthropic-ai/claude-agent-sdk&#39;;\nimport fs from &#39;node:fs&#39;;\nconst cwd = process.argv[2];\nlet asked = [];\nconst q = query({\n prompt: &#39;请在当前目录写…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;other system thinking_tokens\r\nother system thinking_tokens\r\nother system thinking_tokens\r\nother system thinking_tokens\r\nother system thinking_tokens\r\nother system thinking_tokens\r\nother system thinking_tokens\r\nother system t…」</li>
+<li><code>Bash</code> · 3988 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;Test-Path \&quot;$env:PI_SCRATCH_DIR\\permtest\\proof.txt\&quot;; Get-Content \&quot;$env:PI_SCRATCH_DIR\\permtest\\proof.txt\&quot; -ErrorAction SilentlyContinue; echo \&quot;== npm registry ==\&quot;; npm config get registry; echo \&quot;== …</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 2, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;True\r\nok\r\n== npm registry ==\r\nhttps://registry.npmmirror.com\r\n== electron mirror probes ==\r\n200 <a href="https://registry.npmmirror.com/-/binary/electron/%5Cr%5Cn200">https://registry.npmmirror.com/-/binary/electron/\r\n200</a> <a href="https://github.com/electron/electron/releases%5Cr%5Cn200">https://github.com/electron/electron/releases\r\n200</a> <a href="https://npmmirror.com/%E2%80%A6%E3%80%8D">https://npmmirror.com/…」</a></li>
+<li><code>Bash</code> · 749 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; $t=Get-Content $f; $i=($t | Select-String -Pattern \&quot;export declare type PermissionResult\&quot; -SimpleMatch | Select-Object -First 1).LineNumber; $t[($i-1…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;export declare type PermissionResult = {\r\n behavior: &#39;allow&#39;;\r\n /**\r\n * The input to run instead of the input in this request. To run the input in this request, leave this out. Either way, Claude Code can still refuse the call, for …」</li>
+</ol>
+</details><h3 id="h13">🤖 助手<a class="anchor" href="#h13" aria-hidden="true">#</a></h3>
+<p>现场验证全部通过。现在把评估与规划写成文档：Markdown 作为源文档供 Agent 维护，另外生成一份给人阅读的 HTML 版本。</p>
+<details>
+<summary>工具调用（1）</summary><ol>
+<li><code>Write</code> · 1153254 ms — 参数 <code>{&quot;content&quot;:&quot;# Claude Code Desktop（暂名 CC-Desktop）可行性评估与实施规划\n\n&gt; 版本：v0.1（2026-12-18） 撰写依据：本机 Windows 11 + Claude Code CLI 2.1.348 + ˋ@anthropic-ai/claude-agent-sdk@0.3.352ˋ 的**实测验证**，以及对本机已安装 PI-Desktop（Electron, ˋapp.asa…</code> → 结果「{ &quot;bytes&quot;: 34996, &quot;header&quot;: &quot;[docs/PLAN.md#7D16]&quot;, &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 362, &quot;deletions&quot;: 0, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -1,0 +1,362 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;# Claude Code Desktop（暂名 CC-Desktop）可行性评估与实施规划&quot;, &quot;type&quot;: &quot;add&quot; }, { &quot;text&quot;: &quot;&quot;, &quot;type&quot;: &quot;add&quot; }, { &quot;text&quot;: &quot;&gt; 版本：v0.1（2026-12-18） 撰写依…」</li>
+</ol>
+</details><h3 id="h14">🤖 助手<a class="anchor" href="#h14" aria-hidden="true">#</a></h3>
+<p>Markdown 版已写好。现在用 <code>marked</code> 把它转成排版良好、自带样式且可打印的 HTML，保持单一数据源。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 2346 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; npm install marked --no-audit --no-fund --silent 2&gt;&amp;1 | Select-Object -Last 3; node -e \&quot;console.log(require(&#39;marked/package.json&#39;).version)\&quot; 2&gt;&amp;1&quot;,&quot;timeout&quot;:180}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;18.4.2\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Write</code> · 25 ms — 参数 <code>{&quot;content&quot;:&quot;import fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nimport { marked } from &#39;marked&#39;;\n\nconst [, , src, dst, title] = process.argv;\nlet md = fs.readFileSync(src, &#39;utf8&#39;);\n\n// 1) collect headings (h2/…</code> → 结果「{ &quot;bytes&quot;: 5143, &quot;header&quot;: &quot;[C:\Users\Administrator\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\sdktest\md2html.mjs#3963]&quot;, &quot;path&quot;: &quot;C:\Users\Administrator\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\sdktest\md2html.mjs&quot;, &quot;review&quot;: { &quot;additions&quot;: 108, &quot;deletions&quot;: 0, &quot;hunks&quot;: [ {…」</li>
+<li><code>Bash</code> · 1003 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; $src=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot;; $dst=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;OK C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\docs\PLAN.html 39815 bytes, 26 headings\r\n== sanity ==\r\ntables: 8 | code blocks: 4 | h2: 14 | h3: 12 | toc links: 27 | bytes: 42857\r\n\r\nName Length\r\n---- ------\…」</li>
+</ol>
+</details><h3 id="h15">🤖 助手<a class="anchor" href="#h15" aria-hidden="true">#</a></h3>
+<p>文档已生成。接着打开 HTML 做一次快速渲染检查。</p>
+<details>
+<summary>工具调用（6）</summary><ol>
+<li><code>ToolSearch</code> · 0 ms — 参数 <code>{&quot;query&quot;:&quot;BrowserPreview&quot;}</code> → 结果「Activated on-demand tools: BrowserPreview. They are available on the next model turn.」</li>
+<li><code>BrowserPreview</code> · 14 ms · <strong>失败</strong> — 参数 <code>{&quot;path&quot;:&quot;docs/PLAN.html&quot;}</code> → 结果「BrowserPreview: the Browser plugin is disabled. Enable pi.browser in Plugins to preview HTML.」</li>
+<li><code>Bash</code> · 672 ms — 参数 <code>{&quot;command&quot;:&quot;$h=Get-Content \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.html\&quot; -Raw; \&quot;open/close table: $(([regex]::Matches($h,&#39;&lt;table&gt;&#39;)).Count)/$(([regex]::Matches($h,&#39;&lt;/table&gt;&#39;)).Coun…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;open/close table: 8/8\r\nopen/close pre: 4/4\r\nleftover md bold: 3\r\nleftover table sep: 0\r\nleftover fence: 0\r\ntr count: 71\r\norphan pipes in td: 0\r\n== head ==\r\n<!DOCTYPE html>\n&lt;html lang=&quot;zh-CN&quot;&gt;\n<head>\n&lt;meta charset=&quot;ut…」</li>
+<li><code>Bash</code> · 633 ms — 参数 <code>{&quot;command&quot;:&quot;$h=Get-Content \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.html\&quot; -Raw -Encoding UTF8; $ms=[regex]::Matches($h,&#39;.{60}\\*\\*.{60}&#39;); $ms | ForEach-Object { $_.Value -replace \…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 703 ms — 参数 <code>{&quot;command&quot;:&quot;$h=Get-Content \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.html\&quot; -Raw -Encoding UTF8; \&quot;count &#39;**&#39; in html: $(([regex]::Matches($h,&#39;\\*\\*&#39;)).Count)\&quot;; [regex]::Matches($h,&#39;…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;count &#39;<strong>&#39; in html: 3\r\n<td><strong><code>~/.claude/projects/</strong>.jsonl</code>（与终端共用）</strong></td>\r\n claude CLI（自带二进制或系统 CLI） ~/.claude/** <del>/.claude.json\r\n<li>无论哪个二进制，读的都是同一份 <code></del>/.claude/**</code>，<strong>配置复用不变</strong>。</li>\r\n…」</li>
+<li><code>Bash</code> · 647 ms — 参数 <code>{&quot;command&quot;:&quot;$p = Get-Process claude -ErrorAction SilentlyContinue; if($p){ \&quot;still running: $($p.Id -join &#39;, &#39;)\&quot;; $p | Stop-Process -Force; \&quot;cleaned\&quot; } else { \&quot;no claude processes left\&quot; }; echo \&quot;== deliverables ==\…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;no claude processes left\r\n== deliverables ==\r\n\r\nFullName Length\r\n-------- ------\r\nC:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\docs\PLAN.html 52571\r\nC:\Users\Administrator\Documents\Pi Desktop\Claude-…」</li>
+</ol>
+</details><h3 id="h16">🤖 助手<a class="anchor" href="#h16" aria-hidden="true">#</a></h3>
+<h2 id="h17">结论：可行性高，无需自建网关或 provider 层<a class="anchor" href="#h17" aria-hidden="true">#</a></h2>
+<p>我没有只做纸面推演：而是在你本机（CLI 2.1.348 + 网关 <code>127.0.0.1:3425</code>）把整条链路跑通了：</p>
+<table>
+<thead>
+<tr>
+<th>验证项</th>
+<th>实测结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>流式协议</td>
+<td>运行 <code>claude -p --output-format stream-json --verbose --include-partial-messages</code> 后，得到完整的 <code>init → stream_event → assistant → result</code> 事件链，模型返回「可用」</td>
+</tr>
+<tr>
+<td>会话共用</td>
+<td>新会话直接落在 <code>~/.claude/projects/&lt;encoded-cwd&gt;/&lt;uuid&gt;.jsonl</code>，与终端使用同一位置</td>
+</tr>
+<tr>
+<td>官方 SDK</td>
+<td><code>@anthropic-ai/claude-agent-sdk@0.3.352</code> 的 <code>listSessions / getSessionMessages / resolveSettings / forkSession / renameSession</code> 全部可用；<code>resolveSettings()</code> 还会返回 <strong>provenance（当前模型来自哪个文件）</strong></td>
+</tr>
+<tr>
+<td>权限审批</td>
+<td><code>query({ canUseTool })</code> 的回调能够触发；授权后文件确实被写入，<code>result.subtype=success</code></td>
+</tr>
+<tr>
+<td>配置复用</td>
+<td><code>settings.json</code> 中的 <code>model / modelPicker.options[7] / env.ANTHROPIC_* / CLAUDE_CODE_MODEL_CAPABILITIES</code> 可直接驱动模型下拉与 effort</td>
+</tr>
+<tr>
+<td>模型发现（可选）</td>
+<td>你的网关 <code>GET /v1/models</code> 返回 <code>context_window / modalities / pricing / reasoning_levels</code></td>
+</tr>
+</tbody></table>
+<p>核心思路：<strong>桌面端只作为 CLI 的宿主应用，不替代 CLI</strong>。配置、认证、模型、会话、技能和 MCP 都会由你自己启动的 <code>claude</code> 读写，桌面端默认只读复用这些数据。因此，你的核心诉求（未登录 Claude 账号也能用、不用搭建模型名转换网关）都直接成立。</p>
+<h2 id="h18">现场实测发现的 4 个关键问题（已写进方案）<a class="anchor" href="#h18" aria-hidden="true">#</a></h2>
+<ol>
+<li><strong>遇到 429 时 CLI 会静默重试</strong>：配额耗尽后，实测超过 2 分钟没有任何输出。因此 UI 必须显示 <code>system:api_error</code>、允许用户中断，并设置首次响应超时。</li>
+<li><strong>同一消息会被拆成多条记录写入</strong>：实测同一 <code>message.id</code> 出现了两条 assistant 事件（每条分别包含 thinking 和正文）。因此前端必须按该 id 合并这些记录。</li>
+<li><strong>JSONL 已被 <code>api-request-blob</code> 撑大</strong>：一次极短对话就产生了 176 KB，老会话达到了 2 MB。因此必须跳过 blob 类型、使用增量解析和虚拟列表。</li>
+<li><strong><code>unrecognized_model</code> 只是 stderr 警告</strong>：因此不能视为启动失败，应收进诊断面板。</li>
+</ol>
+<h2 id="h19">规划要点<a class="anchor" href="#h19" aria-hidden="true">#</a></h2>
+<ul>
+<li>技术栈：<strong>Electron + electron-vite + React + TS</strong>，与 PI-Desktop 结构类似，可以直接借鉴它的 <code>ChatSurface / WorkPanel / Settings</code> 分区；主进程用官方 SDK 驱动 CLI，不再像 PI-Desktop 那样自带 agent runtime 与 Rust host-core。（本机没有 Rust，采用 Tauri 需要额外安装工具链。）</li>
+<li>里程碑：M0 骨架与快速验证（2–3d）→ M1 会话/项目管理（4–6d）→ M2 交互完备（5–8d）→ M3 权限与工具渲染（5–8d）→ M4 打磨与打包（5–7d），合计 <strong>21–32 人日，MVP 约 2 周</strong>。</li>
+<li>高风险只有两条：事件和 JSONL 的 schema 随 CLI 版本变化（本机已见到 <code>atis-latch</code> 等非标准类型），以及 SDK 0.3.352 与系统 CLI 2.1.348 的版本差异。两者都有明确的缓解方案。</li>
+<li>还有一条需要 M1 实测确认：<code>sdk.d.ts</code> 的注释暗示，终端 <code>/resume</code> 默认会<strong>隐藏</strong> <code>sdk-cli</code> 会话。这可能影响「在桌面端新建的会话，能否在终端选择器里看到」，已作为待决策项列出（可用 <code>claude --resume &lt;uuid&gt;</code> 直连作为兜底）。</li>
+</ul>
+<h2 id="h20">需要你决定的 5 个事项（文档 §10）<a class="anchor" href="#h20" aria-hidden="true">#</a></h2>
+<p>默认使用 SDK 自带二进制还是跟随系统 <code>claude</code>；是否允许应用发起 <code>/v1/models</code> 只读探测；能否接受上述会话可见性取舍；应用命名；是否需要「终端原文对拍」模式。</p>
+<h2 id="h21">交付物<a class="anchor" href="#h21" aria-hidden="true">#</a></h2>
+<ul>
+<li><a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.md">PLAN.md</a> —— 完整评估与规划，作为可维护的源文件（第 0 节是结论，第 2 节是实测证据表，第 3 至 5 节是架构与模块设计，第 6 至 7 节是里程碑与风险，附录 A/B/C 是可复跑命令、事件与目录速查、PI-Desktop 架构对照）</li>
+<li><a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.html">PLAN.html</a> —— 由 Markdown 生成的排版版，包含左侧目录、深色模式与打印样式</li>
+</ul>
+<p>验证情况：已核对 HTML 产物的 8 个表格、4 个代码块以及 26 个标题锚点，结构与 Markdown 一致（<code>BrowserPreview</code> 因 <code>pi.browser</code> 插件已禁用而无法打开，因此只做了结构校验）；测试期间启动的 <code>claude</code> 进程已全部清理，快速验证产生的会话都落在 scratch 目录下，没有修改你的 <code>~/.claude</code> 配置。</p>
+<p>下一步：等你决定 §10 的几项后，我就可以按 M0 开始搭建工程。</p>
+<hr>
+<h2 id="h22">第 2 轮<a class="anchor" href="#h22" aria-hidden="true">#</a></h2>
+<h3 id="h23">👤 用户<a class="anchor" href="#h23" aria-hidden="true">#</a></h3>
+<p>10.1 按建议  10.2 按建议 10.3 没听明白，再解释一下 10.4 你给出建议先 10.5 听明白，解释一下</p>
+<h3 id="h24">🤖 助手<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
+<p>先实测清楚 10.3 的实际行为，再给你解释，避免凭文档猜测。</p>
+<details>
+<summary>工具调用（9）</summary><ol>
+<li><code>Bash</code> · 974 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; @&#39;\nimport { listSessions } from &#39;@anthropic-ai/claude-agent-sdk&#39;;\nconst dir = process.argv[2];\nconst all = await listSessions({ dir, includeProgrammatic: true, includeW…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;dir = C:\Users\Administrator\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\smoke2\r\nincludeProgrammatic:true -&gt; 1 38721bb0(undefined)\r\nincludeProgrammatic:false -&gt; 0 \r\nSDKSessionInfo keys: sessionId, summary, lastMod…」</li>
+<li><code>Bash</code> · 2419 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\smoke2\&quot;; $p = Start-Process -FilePath \&quot;claude\&quot; -ArgumentList &#39;--print&#39;,&#39;--resume&#39;,&#39;38721bb0-8b0a-4513-8658-d8a623710d25&#39;,&#39;只用两个字回答：继续&#39;,&#39;--model&#39;,&#39;deepseek/deepseek-flash[1m]&#39; -Redi…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;EXIT=\r\n== stdout ==\r\n缁х画\n\r\n== stderr ==\r\n[claude-code:unrecognized_model] {&quot;model&quot;:&quot;deepseek/deepseek-flash[1m]&quot;,&quot;query_source&quot;:&quot;sdk&quot;}\n\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 1090 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\smoke2\&quot;; echo \&quot;== A) interactive picker without TTY ==\&quot;; $p = Start-Process -FilePath \&quot;claude\&quot; -ArgumentList &#39;--resume&#39; -RedirectStandardOutput \&quot;$env:PI_SCRATCH_DIR\\pick_out.t…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== A) interactive picker without TTY ==\r\nEXIT=\r\n-- out --\r\n-- err --\r\n--resume starts an interactive session. It stopped here because output isn&#39;t going to a terminal and this folder isn&#39;t trusted, so no prompt could ask you to tr…」</li>
+<li><code>Bash</code> · 2746 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\smoke2\&quot;; $p = Start-Process -FilePath \&quot;claude\&quot; -ArgumentList &#39;--print&#39;,&#39;--continue&#39;,&#39;只回复：可&#39;,&#39;--model&#39;,&#39;deepseek/deepseek-flash[1m]&#39; -RedirectStandardOutput \&quot;$env:PI_SCRATCH_DIR\\…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;EXIT=\r\n-- out --\r\n可\n\r\n-- err --\r\n[claude-code:unrecognized_model] {&quot;model&quot;:&quot;deepseek/deepseek-flash[1m]&quot;,&quot;query_source&quot;:&quot;sdk&quot;}\n\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 719 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot;; Select-String -Path $f -Pattern &#39;^\\| 13 \\||^### 2\\.1|^10\\. 桌面端|^## 10\\.|sdk-cli.*隐藏|^\\| 中 \\| \\*\\*ˋsdk-cliˋ&#39; | Fo…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;68: | 13 | PI-Desktop 架构参照 | 解析 ˋapp.asarˋ | Electron + electron-vite：ˋout/mainˋ(10.7 MB) / ˋo\r\n70: ### 2.1 实测中发现的、会直接影响设计的细节\r\n245: | 中 | <strong>ˋsdk-cliˋ 会话可能在终端 ˋ/resumeˋ 选择器中被默认隐藏</strong> | ˋsdk.d.tsˋ 注释：IDE 选择器传 ˋincludeProgramma\r\n276: ## …」</li>
+<li><code>Bash</code> · 680 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot;; Select-String -Path $f -Pattern &#39;^## 3\\.|^## 11\\.|^\\| 低 \\| 打包体积|^## 附录 A&#39; | ForEach-Object { \&quot;$($_.LineNumber): $($_…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;86: ## 3. 架构设计\r\n253: | 低 | 打包体积（SDK 平台二进制 + Electron） | 本机 PI-Desktop ˋapp.asarˋ 24.8 MB + \r\n286: ## 附录 A：实测命令（可复跑）\r\n== total ==\r\n230\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Read</code> · 21 ms — 参数 <code>{&quot;limit&quot;:12,&quot;offset&quot;:64,&quot;path&quot;:&quot;docs/PLAN.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[docs/PLAN.md#7D16]\n65:| 10 | 用户配置形态（关键前提） | 读 ˋ~/.claude/settings.jsonˋ | 含 ˋmodelˋ、<strong>ˋmodelPicker.options[7]ˋ（label/description/model）</strong>、ˋenv.ANTHROPIC_BASE_URL/AUTH_TOKEN/DEFAULT_*_MODELˋ、ˋCLAUDE_CODE_MODEL_CAPABILITIESˋ（每模型 effort 档位）、ˋmaxEffortLevelˋ、ˋautoCompactWindowˋ、ˋstatusLineˋ |\n66:| 11 | SDK…」</li>
+<li><code>Read</code> · 12 ms — 参数 <code>{&quot;limit&quot;:10,&quot;offset&quot;:80,&quot;path&quot;:&quot;docs/PLAN.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[docs/PLAN.md#7D16]\n81:9. ˋcanUseToolˋ 返回 ˋupdatedPermissions: PermissionUpdate[]ˋ（ˋaddRulesˋ + ˋdestination: session/project/userˋ）即可实现「总是允许」，<strong>由 CLI 自己落盘</strong>，桌面端不必手写 ˋsettings.local.jsonˋ。\n82:10. 实测 ˋdocumentˋ/ˋimageˋ 属于 ˋSDKUserMessage.message.contentˋ 支持的 block 类型（见 ˋsdk.d.tsˋ），图片/文件附件可行。\n83:\n84:---…」</li>
+<li><code>Read</code> · 13 ms — 参数 <code>{&quot;limit&quot;:45,&quot;offset&quot;:243,&quot;path&quot;:&quot;docs/PLAN.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[docs/PLAN.md#7D16]\n244:| 中 | SDK(0.3.352) 与系统 CLI(2.1.348) 版本错配 | 实测版本差 4 个 patch | 默认用 SDK 自带二进制；「跟随系统 CLI」作为显式开关；启动时比对版本并在诊断面板给出结论 |\n245:| 中 | <strong>ˋsdk-cliˋ 会话可能在终端 ˋ/resumeˋ 选择器中被默认隐藏</strong> | ˋsdk.d.tsˋ 注释：IDE 选择器传 ˋincludeProgrammatic:falseˋ「与终端 ˋ/resumeˋ 对齐」 | M1 实测确认；若确认，UI 里给出「用 ˋclaude --resume &lt;uuid…」</li>
+</ol>
+</details><h3 id="h25">🤖 助手<a class="anchor" href="#h25" aria-hidden="true">#</a></h3>
+<p>三项决定已经明确；我先补充实测结论，再把决定写入规划文档。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Edit</code> · 15926 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT 276.=283:\n+## 10. 决策记录（2026-12-18 已拍板）\n+\n+| # | 议题 | 结论 | 说明 |\n+|---|---|---|---|\n+| 10.1 | 执行二进制 | **按建议**：默认用 SDK 自带二进制（ˋ@anthropic-ai/claude-agent-sdk-win32-x64ˋ，CLI 2.1.352）；设置项提供「跟随系统 ˋclaudeˋ」开关（ˋp…</code> → 结果「{ &quot;header&quot;: &quot;[docs/PLAN.md#9D2B]&quot;, &quot;ops&quot;: [ &quot;PUT 276.=283:&quot;, &quot;PUT 245.=245:&quot;, &quot;PUT &gt;82:&quot;, &quot;PUT &gt;68:&quot; ], &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 41, &quot;deletions&quot;: 7, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -66,6 +66,9 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;| 11 | SDK + 平台二进制可安装 | ˋnpm i @anthropic-ai/claude-agent-sdkˋ | 成功，装到 ˋclaude-ag…」</li>
+<li><code>Edit</code> · 25 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT 1.=1:\n+# CC Desktop（Claude Code CLI 宿主）—— 可行性评估与实施规划&quot;,&quot;path&quot;:&quot;docs/PLAN.md&quot;,&quot;tag&quot;:&quot;9D2B&quot;}</code> → 结果「{ &quot;header&quot;: &quot;[docs/PLAN.md#232F]&quot;, &quot;ops&quot;: [ &quot;PUT 1.=1:&quot; ], &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 1, &quot;deletions&quot;: 1, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -1,4 +1,4 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;# Claude Code Desktop（暂名 CC-Desktop）可行性评估与实施规划&quot;, &quot;type&quot;: &quot;del&quot; }, { &quot;text&quot;: &quot;# CC Desktop（Claude Code CLI 宿主）—— 可行性评估与实施规划&quot;, &quot;typ…」</li>
+<li><code>Bash</code> · 894 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; node md2html.mjs \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot; \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;OK C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\docs\PLAN.html 44424 bytes, 28 headings\r\ntables: 11 | pre: 4 | h2: 14 | h3: 14\r\nhas 决策记录: True | has 方案 A: True | has CC Desktop: True\r\n\r\nName Length LastWriteTi…」</li>
+</ol>
+</details><h3 id="h26">🤖 助手<a class="anchor" href="#h26" aria-hidden="true">#</a></h3>
+<p>决定已记录进文档。下面把 10.3 和 10.5 用通俗的语言说清楚。</p>
+<h2 id="h27">10.3 说的是什么（并已实测）<a class="anchor" href="#h27" aria-hidden="true">#</a></h2>
+<p><strong>背景</strong>：每个会话文件里有个字段 <code>entrypoint</code>：</p>
+<ul>
+<li>你在终端敲 <code>claude</code> 开的会话 → 记录为 <code>cli</code></li>
+<li>通过桌面 App 或 SDK 开的会话 → 记录为 <code>sdk-cli</code>；CLI 内部把这类会话叫“程序化会话”。</li>
+</ul>
+<p><strong>问题</strong>：在终端里输入 <code>/resume</code>（或不带 ID 的 <code>claude --resume</code>）会弹出一个可滚动的会话列表供你挑选。SDK 文档写明，IDE 类选择器会传 <code>includeProgrammatic: false</code>，为的是“与终端 <code>/resume</code> 行为对齐”，而这个过滤器会把 <code>sdk-cli</code> 排除。<strong>因此，你在桌面 App 里新建的会话，多半不会出现在那个列表里。</strong></p>
+<p><strong>实测结果</strong>（刚跑完）：</p>
+<table>
+<thead>
+<tr>
+<th>做法</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>用 <code>includeProgrammatic:false</code> 列会话</td>
+<td>App 建的会话被过滤掉（1 → 0）</td>
+</tr>
+<tr>
+<td>用 <code>includeProgrammatic:true</code> 列会话（App 端这样用）</td>
+<td>能看到，并且终端建的会话也能看到</td>
+</tr>
+<tr>
+<td>终端运行 <code>claude --resume &lt;会话ID&gt;</code>（显式给出 ID）</td>
+<td>✅ 续聊成功</td>
+</tr>
+<tr>
+<td>终端运行 <code>claude -c</code>（继续“当前目录最近一次会话”）</td>
+<td>✅ 续聊成功，命中的就是 App 建的那条</td>
+</tr>
+<tr>
+<td>非交互环境下查看 <code>/resume</code> 交互列表</td>
+<td>测不了（没有 TTY 时 CLI 直接拒绝）</td>
+</tr>
+</tbody></table>
+<p><strong>所以</strong>：数据本身完全共用，没有损坏也没有隔离，唯一的区别是那个<strong>交互式列表</strong>不显示 App 建的会话。</p>
+<ul>
+<li><strong>方案 A（我按这个记进文档的）</strong>：接受这一点。App 的会话详情里放一个“在终端续聊”按钮，点击后复制 <code>claude --resume &lt;会话ID&gt;</code> 给你，粘贴到终端就能继续。</li>
+<li><strong>方案 B</strong>：要求 App 建的会话必须出现在终端的 <code>/resume</code> 列表里。这需要让 CLI 把会话记成 <code>cli</code>，但 SDK 没提供这个参数，只能改 JSONL，属于 hack，不建议。</li>
+</ul>
+<p>如果无法接受 A，请告诉我，我会再找别的替代做法。</p>
+<h2 id="h28">10.5 说的是什么<a class="anchor" href="#h28" aria-hidden="true">#</a></h2>
+<p><strong>“终端原文对拍”模式</strong>的意思是：CLI 本身除了 JSON 流之外，还能输出一种“纯文本”（就是你在终端里看到的那种），也就是 <code>--output-format text</code>。这个模式会把这个纯文本再同步显示在 App 底部的一个抽屉里，方便你在怀疑 App 渲染有问题时逐行对照：“终端里显示的是这样，App 里显示的是那样，到底是谁漏了？”</p>
+<p><strong>为什么我说用轻量替代</strong>：多这一个抽屉要多写一套输出管道，价值主要是排障。更省事的等价做法是：</p>
+<ol>
+<li>诊断面板保留最近 N 条<strong>原始 JSON 事件</strong>，可以一键复制（排查时其实比纯文本更有用）；</li>
+<li>“在终端续聊”按钮（点一下直接复制命令，可选直接拉起 Windows Terminal）。</li>
+</ol>
+<p>这样，出问题时你既能看原始流，也能一键切回终端对拍，而不用维护两套渲染。文档里已按轻量替代记录，将来真需要抽屉，在 M4 之后加也不影响架构。</p>
+<h2 id="h29">10.4 命名建议<a class="anchor" href="#h29" aria-hidden="true">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>显示名</td>
+<td><strong>CC Desktop</strong>（中文“CC 桌面”），副标题“Claude Code CLI 宿主”</td>
+</tr>
+<tr>
+<td>包名 / 仓库名</td>
+<td><code>cc-desktop</code></td>
+</tr>
+<tr>
+<td>electron-builder <code>appId</code></td>
+<td><code>com.ccdesktop.app</code></td>
+</tr>
+<tr>
+<td>可执行文件</td>
+<td><code>cc-desktop.exe</code></td>
+</tr>
+<tr>
+<td>用户数据目录</td>
+<td><code>%APPDATA%\cc-desktop</code>（只存主题/窗口/最近项目等 UI 偏好，与 <code>~/.claude</code> 彻底分离）</td>
+</tr>
+<tr>
+<td>版本</td>
+<td>从 <code>0.1.0</code> 起，M0 完成就能出内测包</td>
+</tr>
+<tr>
+<td>图标</td>
+<td>深色圆角方块 + 橙色终端提示符 <code>&gt;_</code>（#D97757）+ 右下角小对话气泡；不用 Anthropic 官方 logo/“A”字标</td>
+</tr>
+<tr>
+<td>备选</td>
+<td><code>Claude Desk</code>、<code>CC Studio</code></td>
+</tr>
+</tbody></table>
+<p>避坑说明：<code>Claude Code Desktop</code> 最直白，但带 Anthropic 商标，自己用没事，将来公开分发有风险，所以我建议主名用 <code>CC Desktop</code>。</p>
+<h2 id="h30">已写入文档<a class="anchor" href="#h30" aria-hidden="true">#</a></h2>
+<p><a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.md">PLAN.md</a> 与 <a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.html">PLAN.html</a>：§2 证据表新增 14–16 行（可见性实测）、§2.1 新增第 11 条、§7 对应风险行改为“已实测确认 + 缓解已定”、§10 整节改写为<strong>决策记录</strong>（10.1、10.2 按建议，10.3 方案 A，10.4 命名表，10.5 轻量替代），标题也改成了 CC Desktop。HTML 已重新生成并核对（11 表格、4 代码块、14 个 h2、14 个 h3 均与源文件一致）。</p>
+<p>确认 10.3 的 A 和 10.4 的命名没问题后，我可以直接开工 M0（工程骨架、SDK 接入、能流式对话、预检面板）。</p>
+<hr>
+<h2 id="h31">第 3 轮<a class="anchor" href="#h31" aria-hidden="true">#</a></h2>
+<h3 id="h32">👤 用户<a class="anchor" href="#h32" aria-hidden="true">#</a></h3>
+<p>10.3我希望的是桌面app和claude code cli的session是互相可见的，你再想想有没有更好的方案 
+10.5采用建议的轻量替代
+10.4命名按你的建议来</p>
+<h3 id="h33">🤖 助手<a class="anchor" href="#h33" aria-hidden="true">#</a></h3>
+<p>明白，10.3 要先做成双向可见才算达标。那我去实际验证终端 <code>/resume</code> 的过滤依据，而不是照文档猜。</p>
+<details>
+<summary>工具调用（4）</summary><ol>
+<li><code>Bash</code> · 1111 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;$sdk=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.mjs\&quot;; echo \&quot;== ENTRYPOINT in sdk.mjs ==\&quot;; (Select-String -Path $sdk -Pattern \&quot;ENTRYPOINT\&quot; -AllMatches | Select-Object -First 6 | ForEach-Object { ($_.Li…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;使用“2”个参数调用“Substring”时发生异常:“索引和长度必须引用该字符串内的位置。\r\n参数名: length”\r\n使用“2”个参数调用“Substring”时发生异常:“索引和长度必须引用该字符串内的位置。\r\n参数名: length”\r\n&quot;, &quot;stdout&quot;: &quot;== ENTRYPOINT in sdk.mjs ==\r\n){return this.#Y}replaceWrapUpOffered(e){this.#Y=e}wrapUpFromPhone(){return…」</li>
+<li><code>Bash</code> · 850 ms — 参数 <code>{&quot;command&quot;:&quot;node -e \&quot;const fs=require(&#39;fs&#39;);const s=fs.readFileSync(process.argv[1],&#39;utf8&#39;);let i=-1,n=0;while((i=s.indexOf(&#39;includeProgrammatic&#39;,i+1))&gt;=0 &amp;&amp; n&lt;6){n++;console.log(&#39;----- hit&#39;,n,&#39;-----&#39;);console.log(s.sli…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;----- hit 1 -----\r\n.map(async(u)=&gt;{if(!u.endsWith(&quot;.jsonl&quot;))return null;let d=at(u.slice(0,-6));if(!d)return null;let p=lg(e,u);if(!t)return{sessionId:d,filePath:p,mtime:0,projectPath:n,ownWorktrees:s};try{let f=await h2e(p);return{se…」</li>
+<li><code>Bash</code> · 728 ms — 参数 <code>{&quot;command&quot;:&quot;node -e \&quot;const fs=require(&#39;fs&#39;);const s=fs.readFileSync(process.argv[1],&#39;utf8&#39;);let i=-1,n=0;while((i=s.indexOf(&#39;sdk-cli&#39;,i+1))&gt;=0&amp;&amp;n&lt;8){n++;console.log(&#39;--- hit&#39;,n,&#39;@&#39;,i,&#39;---&#39;);console.log(s.slice(Math.max(…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;--- hit 1 @ 763140 ---\r\nattachment:{...f,type:&quot;queued_command&quot;,prompt:l,origin:d}}}var zz=200;js();var VBe=/^\p{Cf}<em>?([\u200C\u200D])\p{Cf}</em>$/u,YBe=/[^\s\p{ASCII}]/u;function z_(e){return[...e.trim()].slice(0,zz).join(&quot;&quot;).repl…」</li>
+<li><code>Bash</code> · 1767 ms — 参数 <code>{&quot;command&quot;:&quot;node -e \&quot;const fs=require(&#39;fs&#39;);for(const f of [process.argv[1],process.argv[2]]){const s=fs.readFileSync(f).toString(&#39;latin1&#39;);const re=/CLAUDE_CODE_[A-Z_]*ENTRY[A-Z_]*/g;const set=new Set();let m;while((m=…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;C:\Users\Administrator\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\sdkprobe\package\sdk.mjs -&gt; CLAUDE_CODE_BRIDGE_CHILD_CLI_ENTRYPOINT, CLAUDE_CODE_BRIDGE_CHILD_PROJECTS_ENTRYPOINT, CLAUDE_CODE_ENTRYPOINT, CLAUDE_CODE…」</li>
+</ol>
+</details><h3 id="h34">🤖 助手<a class="anchor" href="#h34" aria-hidden="true">#</a></h3>
+<p>我精确找到了终端 <code>/resume</code> 的隐藏规则：只有当 <code>entrypoint</code> 属于 <code>{sdk-cli, sdk-ts, sdk-py}</code> 时，会话才会被隐藏。CLI 二进制里存在 <code>CLAUDE_CODE_ENTRYPOINT</code> 环境变量，我来试一下能否这样记录。</p>
+<details>
+<summary>工具调用（7）</summary><ol>
+<li><code>Bash</code> · 2274 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;$d=\&quot;$env:PI_SCRATCH_DIR\\epcli\&quot;; New-Item -ItemType Directory -Force -Path $d | Out-Null; cd $d; $env:CLAUDE_CODE_ENTRYPOINT=&#39;cli&#39;; $p = Start-Process -FilePath \&quot;claude\&quot; -ArgumentList &#39;--print&#39;,&#39;只回复：好&#39;,&#39;-…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;[eval]:1\r\nconst fs=require(&#39;fs&#39;);const l=fs.readFileSync(process.argv[1],&#39;utf8&#39;).split(&#39;\n&#39;).filter(Boolean);const o=JSON.parse(l.find(x=&gt;x.includes(&#39;&quot; entrypoint\&#39;))||&#39;{}&#39;);console.log(&#39;entrypoint\r\n ^^^^^^^^^^^^^^^^^^^^\r\nExpected &#39;,&#39;, got &#39;{&#39;…」</li>
+<li><code>Bash</code> · 959 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\ep.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nconst f = process.argv[2];\nconst lines = fs.readFileSync(f, &#39;utf8&#39;).split(&#39;\\n&#39;).filter(Boolean);\nco…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;file: 83d21bde-57cc-466b-9061-4e1a8aa6a57d.jsonl | lines: 28\r\nentrypoint counts: [[&quot;sdk-cli&quot;,13]]\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 720 ms — 参数 <code>{&quot;command&quot;:&quot;node -e \&quot;const fs=require(&#39;fs&#39;);const s=fs.readFileSync(process.argv[1],&#39;utf8&#39;);let i=-1,n=0;while((i=s.indexOf(&#39;CLAUDE_CODE_ENTRYPOINT&#39;,i+1))&gt;=0&amp;&amp;n&lt;5){n++;if(s.slice(i,i+30).includes(&#39;_ON_REQUESTS&#39;))continu…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;--- hit 1 ---\r\nDE_DISABLE_UNCHECKED_ACTIONS_ERROR:()=&gt;Bve,CLAUDE_CODE_DISABLE_WORKING_SYNC:()=&gt;Vve,CLAUDE_CODE_DISABLE_WORKING_SYNC_WATCH:()=&gt;Yve,CLAUDE_CODE_DONT_INHERIT_ENV:()=&gt;qLe,CLAUDE_CODE_DOWNLOAD_DEADLINE_MS_FOR_TESTING:()=&gt;qve,…」</li>
+<li><code>Bash</code> · 777 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\scan.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nconst f = process.argv[2];\nconst s = fs.readFileSync(f).toString(&#39;latin1&#39;);\nlet i = -1, n = 0;\nco…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;node:fs:622\r\n return binding.open(\r\n ^\r\n\r\nError: ENOENT: no such file or directory, open &#39;C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\x&#39;\r\n at Object.openSync (node:fs:622:18)\r\n at Object.readFileSync (node:fs:488:35)\r\…」</li>
+<li><code>Bash</code> · 1154 ms — 参数 <code>{&quot;command&quot;:&quot;node \&quot;$env:PI_SCRATCH_DIR\\sdktest\\scan.mjs\&quot; \&quot;C:\\Users\\Administrator\\scoop\\apps\\claude-code\\current\\claude.exe\&quot;&quot;,&quot;timeout&quot;:180}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;total quoted sdk-cli hits scanned: 0\r\n\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 727 ms — 参数 <code>{&quot;command&quot;:&quot;node -e \&quot;const fs=require(&#39;fs&#39;);const s=fs.readFileSync(process.argv[1],&#39;utf8&#39;);const i=s.indexOf(&#39;Cze=new Set&#39;);console.log(s.slice(i-260,i+1500));\&quot; \&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.mjs\&quot;&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;tion z_(e){return[...e.trim()].slice(0,zz).join(&quot;&quot;).replace(qA,(t,n,r)=&gt;{let o=VBe.exec(t)?.[1],s=r.charAt(n-1)+r.charAt(n+t.length);return o&amp;&amp;YBe.test(s)?o:&quot; &quot;}).trim()}Ct();var bze=/&lt;cross-session-message\b[^&gt;]*&gt;(?:\\n)+(?!&lt;\/)(…」</li>
+<li><code>Bash</code> · 8447 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\envtest.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C:…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;env=(unset) -&gt; exit=0 recorded entrypoint = sdk-cli\r\nenv=cli -&gt; exit=0 recorded entrypoint = sdk-cli\r\nenv=claude-desktop -&gt; exit=0 recorded entrypoint = claude-desktop\r\nenv=local-agent -&gt; exit=0 recorded entrypoint = local-agent\r\n…」</li>
+</ol>
+</details><h3 id="h35">🤖 助手<a class="anchor" href="#h35" aria-hidden="true">#</a></h3>
+<p><code>CLAUDE_CODE_ENTRYPOINT</code> 生效了：设成 <code>cli</code> 会被强制改写回 <code>sdk-cli</code>，但设成 <code>claude-desktop</code> 或 <code>local-agent</code> 就会原样记录。我下一步要试自定义值，并确认它是否会被真实终端列表接受，以及行为是否有差异。</p>
+<details>
+<summary>工具调用（1）</summary><ol>
+<li><code>Bash</code> · 7622 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\envtest2.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nimport { listSes…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\n=== env=cc-desktop ===\r\n exit: 0 | recorded entrypoint: cc-desktop | listSessions(includeProgrammatic:false) count: 1\r\n prompt len: 7526 | head: You are an agent working with the user toward their goals, using your own judgment al…」</li>
+</ol>
+</details><h3 id="h36">🤖 助手<a class="anchor" href="#h36" aria-hidden="true">#</a></h3>
+<p>自定义 entrypoint 生效了，而且终端选择器也能看到这些会话；但系统提示词长度因此多了约 970 个字符。我要看清它多出了什么，这是能否采用这条路径的关键。</p>
+<details>
+<summary>工具调用（1）</summary><ol>
+<li><code>Bash</code> · 807 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\diffprompt.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst enc = (d) =&gt; d.replace(/[^A-Za-z0-9]/g, &#39;-&#39;);\nconst root…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;baseline(sdk-cli) len 6558 lines 45\r\ncc-desktop len 7526 lines 46\r\n\r\n===== ONLY IN cc-desktop (2 lines) =====\r\nYou have a persistent file-based memory at ˋC:\Users\Administrator\.claude\projects\C--Users-Administrator--pi-des…」</li>
+</ol>
+</details><h3 id="h37">🤖 助手<a class="anchor" href="#h37" aria-hidden="true">#</a></h3>
+<p>系统提示词只差一段与 Artifact 相关的说明。我要再确认工具列表是否也变了，因为这决定自定义 entrypoint 会不会带来行为副作用。</p>
+<details>
+<summary>工具调用（4）</summary><ol>
+<li><code>Bash</code> · 3364 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\toolsdiff.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;baseline tools: 25 | cc-desktop tools: 28\r\nonly in cc-desktop: Artifact, ArtifactComments, ArtifactData\r\nonly in baseline : (none)\r\n\r\nbaseline meta: {&quot;agents&quot;:[&quot;claude&quot;,&quot;Explore&quot;,&quot;general-purpose&quot;,&quot;Plan&quot;,&quot;statusline-set…」</li>
+<li><code>Bash</code> · 826 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;$env:PI_SCRATCH_DIR\\sdkprobe\\package\\sdk.d.ts\&quot;; $t=Get-Content $f; $i=($t | Select-String -Pattern &#39;^\\s+env\\?: Record&lt;string, string&gt;;&#39; | Select-Object -First 1).LineNumber; echo \&quot;--- Options.env …</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;--- Options.env doc around 395 ---\r\n /*<em>\r\n * The session&#39;s working directory (required). A relative path resolves\r\n * against this process, as for ˋquery()ˋ; ˋ~/鈥 is expanded by Claude Code.\r\n <em>/\r\n cwd: string;\r\n /</em></em>\r\n * Pe…」</li>
+<li><code>Bash</code> · 2687 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;$d=\&quot;$env:PI_SCRATCH_DIR\\envtest2\\cc-desktop\&quot;; $enc=($d -replace &#39;[^A-Za-z0-9]&#39;,&#39;-&#39;); $sid=(Get-ChildItem \&quot;C:\\Users\\Administrator\\.claude\\projects\\$enc\&quot; -Filter *.jsonl | Select-Object -First 1).Bas…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;node:fs:484\r\n return binding.readFileUtf8(path, stringToFlags(options.flag));\r\n ^\r\n\r\nError: ENOENT: no such file or directory, open &#39;C:\Users\Administrator\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\envtest2\cc-desktop\x&#39;\…」</li>
+<li><code>Bash</code> · 974 ms — 参数 <code>{&quot;command&quot;:&quot;node \&quot;$env:PI_SCRATCH_DIR\\sdktest\\ep.mjs\&quot; (Get-ChildItem \&quot;C:\\Users\\Administrator\\.claude\\projects\\C--Users-Administrator--pi-desktop-scratch-34c13173-d567-40ed-a7c6-57dc13c686c9-envtest2-cc-desktop\…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;file: 6f947eb9-760c-4fe3-9a38-df69b64a69b7.jsonl | lines: 42\r\nentrypoint counts: [[&quot;cc-desktop&quot;,13],[&quot;sdk-cli&quot;,5]]\r\n--- Options.env (query) @ 1873 ---\r\n * When set, this value REPLACES the subprocess environment entirely 鈥?it is…」</li>
+</ol>
+</details><h3 id="h38">🤖 助手<a class="anchor" href="#h38" aria-hidden="true">#</a></h3>
+<p>有两个关键发现：每次 <code>Options.env</code> 会<strong>整体替换</strong>子进程环境，因此必须自己展开 <code>process.env</code>；另外，<code>CLAUDE_AGENT_SDK_CLIENT_APP</code> 是官方提供给宿主标识自身用的环境变量。我再比较几个 entrypoint 的差异，以便选出副作用最小的一个。</p>
+<details>
+<summary>工具调用（1）</summary><ol>
+<li><code>Bash</code> · 7909 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\toolscan.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;(unset) exit=0 tools=25 agents=5 skills=19 slash=52 artifact=false\r\nlocal-agent exit=0 tools=32 agents=6 skills=2 slash=35 artifact=false\r\nmcp exit=0 tools=25 agents=6 skills=19 slash=52 artifact=false\r\nbench exit=0 tools=28 agents=…」</li>
+</ol>
+</details><h3 id="h39">🤖 助手<a class="anchor" href="#h39" aria-hidden="true">#</a></h3>
+<p>再做一次端到端确认：用 PTY 启动真实的交互式 <code>claude --resume</code>，看它显示的可选列表里有没有这些会话。</p>
+<details>
+<summary>工具调用（8）</summary><ol>
+<li><code>Bash</code> · 6166 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; npm install node-pty --no-audit --no-fund --silent 2&gt;&amp;1 | Select-Object -Last 5; echo \&quot;EXIT=$LASTEXITCODE\&quot;; node -e \&quot;try{const p=require(&#39;node-pty&#39;);console.log(&#39;node-p…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;EXIT=0\r\nnode-pty OK spawn,fork,createTerminal,open,native\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 10034 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\ptytest.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;n…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;445a33a5-5066-41ad-b257-6edb8aab1f94&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C:/Users/Ad…」</li>
+<li><code>TaskStop</code> · 25 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;445a33a5-5066-41ad-b257-6edb8aab1f94&quot;,&quot;kind&quot;:&quot;bash&quot;}}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawnSync } from &#39;node:child_process&#39;;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/curren…」</li>
+<li><code>Bash</code> · 10046 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\ptytest2.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/curr…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;e6545ddd-ec0c-48d7-81c1-2bde5aa7da36&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest2.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.exe&#39;;\nconst dir = path.joi…」</li>
+<li><code>TaskWait</code> · 1070 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;e6545ddd-ec0c-48d7-81c1-2bde5aa7da36&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:60}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest2.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.exe&#39;;\nconst dir = path.join(process.env.PI_SCRATCH_DIR, &#39;ptytest&#39;);…」</li>
+<li><code>Bash</code> · 10039 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\ptytest3.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;8e87381c-f973-4abf-af4d-b0f400bd071f&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest3.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.…」</li>
+<li><code>TaskWait</code> · 6697 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;8e87381c-f973-4abf-af4d-b0f400bd071f&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:90}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest3.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.exe&#39;;\nconst dir = path.join(process.env.…」</li>
+<li><code>Bash</code> · 927 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\chk.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nconst p = process.env.USERPROFILE + &#39;\\\\.claude.json&#39;;\nconst j = JSON.parse(fs.readFileSync(p,&#39;utf8…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;size 157264 | projects 14\r\nhas ptytest/scratch entries: C:/Users/Administrator/.pi-desktop/scratch/34c13173-d567-40ed-a7c6-57dc13c686c9/ptytest trusted=true | c:/Users/Administrator/.pi-desktop/scratch/34c13173-d567-40ed-a7c6-57dc13c686…」</li>
+</ol>
+</details><h3 id="h40">🤖 助手<a class="anchor" href="#h40" aria-hidden="true">#</a></h3>
+<p>终端选择器的验证已经给出结论：<code>sdk-cli</code> 会话不可见，<code>cc-desktop</code> 会话可见。我先把测试对 <code>~/.claude.json</code> 产生的副作用清理干净，再重新运行一次并保存证据，这次会确保还原。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 895 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\cleanup.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nconst p = process.env.USERPROFILE + &#39;\\\\.claude.json&#39;;\nconst raw = fs.readFileSync(p, &#39;utf8&#39;);\…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;projects 14 -&gt; 12 | bytes 156207\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 10039 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\ptytest4.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;7048b71f-99a5-417e-abb7-0eebf9fbc22a&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest4.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.…」</li>
+<li><code>TaskWait</code> · 9287 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;7048b71f-99a5-417e-abb7-0eebf9fbc22a&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:90}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\ptytest4.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport pty from &#39;node-pty&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.exe&#39;;\nconst scratch = process.env.PI_SCR…」</li>
+</ol>
+</details><h3 id="h41">🤖 助手<a class="anchor" href="#h41" aria-hidden="true">#</a></h3>
+<p>实测结论明确：真实终端 picker 只列出 <code>cc-desktop</code> 会话，不列出 <code>sdk-cli</code> 会话；并且配置已完整还原。现在把这些写进文档。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 731 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot;; Select-String -Path $f -Pattern &#39;^\\| 16 \\||^11\\. \\*\\*ˋentrypointˋ|^### 3\\.2|^### 4\\.|^### 10\\.|^\\| 10\\.3 \\||^\…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;71: | 16 | 终端 ˋ/resumeˋ 交互列表 | 非 TTY 下运行 ˋclaude --resumeˋ | 被拒（\r\n86: 11. <strong>ˋentrypointˋ 决定会话是否出现在终端选择器里</strong>：终端建的会话 ˋentrypoint: &quot;cl\r\n130: ### 3.2 执行二进制策略（需决策，附建议）\r\n142: ### 4.1 配置复用层（只读）\r\n152: ### 4.2 模型与供应商列表（三级来源，级联降级）\r\n160: #…」</li>
+<li><code>Read</code> · 16 ms — 参数 <code>{&quot;limit&quot;:14,&quot;offset&quot;:128,&quot;path&quot;:&quot;docs/PLAN.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[docs/PLAN.md#232F]\n129:\n130:### 3.2 执行二进制策略（需决策，附建议）\n131:\n132:SDK 自带 ˋclaude-agent-sdk-win32-x64ˋ（CLI 2.1.352），用户系统 CLI 是 2.1.348。\n133:\n134:- <strong>建议默认</strong>：用 <strong>SDK 自带二进制</strong>（协议与 SDK 版本严格配对，最稳）。设置项提供「跟随系统 ˋclaudeˋ」开关，走 ˋpathToClaudeCodeExecutableˋ。\n135:- 无论哪个二进制，读的都是同一份 ˋ~/.claude/**ˋ，<strong>配置复用不变</strong>。\n136:- 启…」</li>
+<li><code>Read</code> · 11 ms — 参数 <code>{&quot;limit&quot;:24,&quot;offset&quot;:284,&quot;path&quot;:&quot;docs/PLAN.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[docs/PLAN.md#232F]\n285:| 10.2 | ˋ/v1/modelsˋ 探测 | <strong>按建议</strong>：允许向用户配置的 ˋANTHROPIC_BASE_URLˋ 发只读 ˋGET /v1/modelsˋ，2 s 超时，设置里可关闭 | 只用于补全模型元数据（context_window / modalities / pricing / reasoning_levels）；失败不影响主流程 |\n286:| 10.3 | 会话可见性取舍 | <strong>采用方案 A</strong>：接受「桌面端建的会话不出现在终端 ˋ/resumeˋ 选择器列表里」，终端续聊走 ˋclaude --resume <uuid>…」</li>
+</ol>
+</details><h3 id="h42">🤖 助手<a class="anchor" href="#h42" aria-hidden="true">#</a></h3>
+<p>全部验证已经完成，现在把方案 C 写进文档，涵盖决策、证据、风险以及实现要点。</p>
+<details>
+<summary>工具调用（5）</summary><ol>
+<li><code>Edit</code> · 25 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT 290.=304:\n+### 10.1 关于 10.3 的结论：方案 C（ˋCLAUDE_CODE_ENTRYPOINTˋ 覆盖）实现双向可见\n+\n+**目标**：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 ˋcliˋ。\n+\n+**隐藏规则（源码级确认）**：SDK 与 CLI 共用的判定函数 ˋ_K(head, tail)ˋ（ˋsdk.mjsˋ 内）只在以下任一条件…</code> → 结果「{ &quot;header&quot;: &quot;[docs/PLAN.md#A241]&quot;, &quot;ops&quot;: [ &quot;PUT 290.=304:&quot;, &quot;PUT 286.=286:&quot;, &quot;PUT 249.=249:&quot;, &quot;PUT 130.=130:&quot;, &quot;PUT &gt;136:&quot;, &quot;PUT 86.=86:&quot;, &quot;PUT &gt;71:&quot; ], &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 53, &quot;deletions&quot;: 15, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -69,6 +69,11 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;| 14 | 会话可见性过滤规则 | ˋlistSessi…」</li>
+<li><code>Bash</code> · 642 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot;; Select-String -Path $f -Pattern &#39;共用性回归|手工验收清单&#39; | ForEach-Object { \&quot;$($_.LineNumber): $($_.Line.Substring(0,[Math]::Min(7…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;277: - <strong>共用性回归</strong>（核心验收）：桌面端建的会话在终端可见/可续（双向）；终端建的会话在桌面端可见/可续；改名后两端一致；同一份 ˋset\r\n279: - <strong>手工验收清单</strong>：见 §1.1 六条，逐条打勾。\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Edit</code> · 21 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT 277.=277:\n+- **共用性回归**（核心验收）：桌面端建的会话在终端 ˋ/resumeˋ 列表可见（JSONL ˋentrypointˋ 应为 ˋcc-desktopˋ，非 ˋsdk-cliˋ）且可续；终端建的会话在桌面端可见/可续；改名后两端一致；同一份 ˋsettings.jsonˋ 改动后两端同时生效。&quot;,&quot;path&quot;:&quot;docs/PLAN.md&quot;,&quot;tag&quot;:&quot;A241&quot;}</code> → 结果「{ &quot;header&quot;: &quot;[docs/PLAN.md#7CD6]&quot;, &quot;ops&quot;: [ &quot;PUT 277.=277:&quot; ], &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 1, &quot;deletions&quot;: 1, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -274,7 +274,7 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;&quot;, &quot;type&quot;: &quot;context&quot; }, { &quot;text&quot;: &quot;- <strong>单元</strong>：事件归一化（用实测样例做 fixture：ˋinitˋ/ˋstream_eventˋ/ˋassistantˋ/ˋresultˋ/ˋapi_errorˋ；J…」</li>
+<li><code>Bash</code> · 1174 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; node md2html.mjs \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot; \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;OK C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\docs\PLAN.html 48924 bytes, 28 headings\r\ntables: 11/11 | pre: 5/5 | h2: 14 | h3: 14\r\nhas 方案 C: True | has CLAUDE_CODE_ENTRYPOINT: True | has PTYTEST-B: True\r\n== co…」</li>
+<li><code>Bash</code> · 668 ms — 参数 <code>{&quot;command&quot;:&quot;$p=Get-Process claude -ErrorAction SilentlyContinue; if($p){ \&quot;killing leftover claude: $($p.Id -join &#39;,&#39;)\&quot;; $p | Stop-Process -Force } else { \&quot;no claude processes\&quot; }; echo \&quot;== temp files ==\&quot;; Get-ChildI…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;no claude processes\r\n== temp files ==\r\n\r\nName Length LastWriteTime \r\n---- ------ ------------- \r\n.claude.json 156207 2026/12/18 9:33:40 \r\n.claude.json.backup 155404 2026/12/8 10:47:44 \r\n.claude.json.tmp.3492.61d35f5b54d3 155…」</li>
+</ol>
+</details><h3 id="h43">🤖 助手<a class="anchor" href="#h43" aria-hidden="true">#</a></h3>
+<h2 id="h44">10.3 已解决：找到了不做替代方案、能实现「双向可见」的办法<a class="anchor" href="#h44" aria-hidden="true">#</a></h2>
+<p>你要的是<strong>桌面 App 和终端互相看得见对方的会话</strong>。我追到了判定逻辑的源头，找到了一个不改任何文件、也不伪造身份的做法。</p>
+<p><strong>隐藏规则（从 SDK/CLI 共用代码里读出来的）</strong>：会话被终端 <code>/resume</code> 隐藏，只有三种情况：</p>
+<ol>
+<li><code>entrypoint</code> 是 <code>sdk-cli</code> / <code>sdk-ts</code> / <code>sdk-py</code> → 就是我们目前会被归的这一类</li>
+<li>被标记 <code>nestedSession: true</code>（别的会话的工具起出来的子会话）</li>
+<li><code>sessionKind</code> 是 <code>daemon</code> / <code>daemon-worker</code></li>
+</ol>
+<p>只要不是这三条，终端就会列出来。</p>
+<p><strong>于是方案 C</strong>：启动 CLI 时给子进程设环境变量 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>（顺带设 SDK 文档里给的宿主自报名 <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/0.1.0</code>）。会话就会被记成 <code>cc-desktop</code>，而不是 <code>sdk-cli</code>。</p>
+<p><strong>实测（真 TTY，用 node-pty 起真 <code>claude --resume</code>，同目录放两条会话）</strong>：</p>
+<pre><code>  Resume session
+  ❯ PTYTEST-B 只回复：好  1 minute ago · HEAD · 246.3KB
+</code></pre>
+<p><code>sdk-cli</code> 那条<strong>没出现</strong>，<code>cc-desktop</code> 那条<strong>出现了</strong>。反向（终端建的会话 → 桌面端列出）本来就通。<strong>双向可见达成。</strong></p>
+<p>其他取值我也试了，顺便说清楚为什么不选：</p>
+<table>
+<thead>
+<tr>
+<th>取值</th>
+<th>终端可见</th>
+<th>能力面（工具/agent/技能/斜杠命令）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>不设（<code>sdk-cli</code>）</td>
+<td>❌</td>
+<td>25 / 5 / 19 / 52（基线）</td>
+</tr>
+<tr>
+<td><strong><code>cc-desktop</code></strong></td>
+<td>✅</td>
+<td>28 / 6 / 20 / 53</td>
+</tr>
+<tr>
+<td><code>cli</code></td>
+<td>❌（被 CLI 强行改回 <code>sdk-cli</code>）</td>
+<td>同基线</td>
+</tr>
+<tr>
+<td><code>local-agent</code></td>
+<td>✅</td>
+<td>32 / 6 / <strong>2</strong> / 35（技能和命令被砍光，不能用）</td>
+</tr>
+<tr>
+<td><code>mcp</code></td>
+<td>✅</td>
+<td>25 / 6 / 19 / 52</td>
+</tr>
+</tbody></table>
+<p><strong>要接受的小代价</strong>：用 <code>cc-desktop</code> 会比纯 SDK 模式多 3 个工具（<code>Artifact</code>、<code>ArtifactComments</code>、<code>ArtifactData</code>）、1 个 <code>claude-code-guide</code> 子代理、1 个技能、1 条斜杠命令，系统提示词多约 968 字符（Artifact 编辑说明）。这其实是好事——相当于桌面端拿到了<strong>和终端一样的完整工具面</strong>；Artifact 走 Anthropic 云端，你的第三方网关下多半用不到，UI 里把这类工具卡片降级渲染就行。</p>
+<p><strong>工程注意点（都写进文档了）</strong>：</p>
+<ul>
+<li><code>Options.env</code> 是<strong>整体替换</strong>子进程环境不是合并，必须写 <code>{ ...process.env, CLAUDE_CODE_ENTRYPOINT: &#39;cc-desktop&#39;, ... }</code>，否则 PATH/HOME 全丢。</li>
+<li>这个 env 没写在公开文档里（只存在于 CLI/SDK 的常量表），所以加<strong>自检</strong>：首个会话落盘后读它的 <code>entrypoint</code>，若不是 <code>cc-desktop</code> 就告警并回退默认 <code>sdk-cli</code>，兜底仍可用 <code>claude --resume &lt;uuid&gt;</code> / <code>claude -c</code>（两者都实测能续）。</li>
+<li>设置项可关闭「让会话在终端 /resume 里可见」。</li>
+</ul>
+<h2 id="h45">10.4 / 10.5<a class="anchor" href="#h45" aria-hidden="true">#</a></h2>
+<ul>
+<li><strong>10.4 命名按建议</strong>：<code>CC Desktop</code>（中文「CC 桌面」）、包名/仓库 <code>cc-desktop</code>、appId <code>com.ccdesktop.app</code>、可执行文件 <code>cc-desktop.exe</code>、数据目录 <code>%APPDATA%\cc-desktop</code>、版本从 0.1.0、图标深色圆角方块 + 橙色 <code>&gt;_</code>。另外从 SDK 文档里还捡到一个官方给的宿主标识 env：<code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/0.1.0</code>（进 User-Agent），已纳入方案。</li>
+<li><strong>10.5 轻量替代</strong>：诊断面板保留最近 N 条原始 stream-json 事件（可复制）+「在终端续聊」按钮，不做逐行原文抽屉。</li>
+</ul>
+<h2 id="h46">文档更新<a class="anchor" href="#h46" aria-hidden="true">#</a></h2>
+<p><a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.md">PLAN.md</a> 与 <a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.html">PLAN.html</a>：</p>
+<ul>
+<li>§2 证据表新增 17–21 行（隐藏规则源码、env 可控性、真 TTY picker、能力面副作用对比、<code>Options.env</code> 语义）</li>
+<li>§2.1 第 11 条改写为源码级规则，新增第 12、13 条</li>
+<li>§3.2 改为「执行二进制与环境注入（已定）」，列出每次 spawn 要注入的 env 与自检</li>
+<li>§7 风险行替换为「依赖未公开的 <code>CLAUDE_CODE_ENTRYPOINT</code>」+ 自检/回退缓解</li>
+<li>§8 共用性回归验收改为「JSONL <code>entrypoint</code> 应为 <code>cc-desktop</code> 且终端 <code>/resume</code> 可见」</li>
+<li>§10 决策表 10.3 改为方案 C，§10.1 整节重写为方案 C 的结论与实现要点</li>
+<li>HTML 已重新生成并核对（11 表格、5 代码块、14 h2 / 14 h3）</li>
+</ul>
+<p>测试副作用已清理：<code>~/.claude.json</code> 回到 12 个 projects、156207 字节，无测试残留项目条目，无遗留 claude 进程。</p>
+<p>10.3 这样就算真正满足了你的要求。确认后我就开工 M0：electron-vite + React + TS 骨架、主进程接入 SDK、注入 env、单会话流式对话、预检面板。</p>
+<hr>
+<h2 id="h47">第 4 轮<a class="anchor" href="#h47" aria-hidden="true">#</a></h2>
+<h3 id="h48">👤 用户<a class="anchor" href="#h48" aria-hidden="true">#</a></h3>
+<p>复检一下按新方案模型的选取上是否还能正确读取claude code cli的setting.json，这个也是必要的目的</p>
+<h3 id="h49">🤖 助手<a class="anchor" href="#h49" aria-hidden="true">#</a></h3>
+<p>你指出的这一点很关键：选模型必须仍然走 <code>settings.json</code>。我会用新注入的 env 实测模型的解析结果。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 10039 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\modelcheck.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawn } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C:/…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;deb6cbc0-049b-4277-8518-c106b6bc134e&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\modelcheck.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawn } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-…」</li>
+<li><code>Bash</code> · 885 ms — 参数 <code>{&quot;command&quot;:&quot;Get-ChildItem \&quot;$env:USERPROFILE\\.claude\\settings.json*\&quot; | Select-Object Name,Length,LastWriteTime; echo \&quot;== content ==\&quot;; Get-Content \&quot;$env:USERPROFILE\\.claude\\settings.json\&quot; -Raw&quot;}</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nName Length LastWriteTime \r\n---- ------ ------------- \r\nsettings.json 1269 2026/12/18 9:34:44 \r\nsettings.json.bak-20261124 22 2026/11/24 17:07:32\r\nsettings.json.bak-before-anthropic-model-20261125 421 2026/11/24 17:33:40\r\nse…」</li>
+<li><code>TaskWait</code> · 22168 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;deb6cbc0-049b-4277-8518-c106b6bc134e&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:120}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\modelcheck.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawn } from &#39;node:child_process&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C:/Users/Administrator/scoop/apps/claude-code/current/claude.exe&#39;;\nconst userSett…」</li>
+</ol>
+</details><h3 id="h50">🤖 助手<a class="anchor" href="#h50" aria-hidden="true">#</a></h3>
+<p>三组对照（cc-desktop / sdk-cli / 手动覆盖）的模型解析结果完全一致。接下来再验证项目级 settings，以及真正生产路径 <code>SDK query() + env</code> 注入。</p>
+<details>
+<summary>工具调用（2）</summary><ol>
+<li><code>Bash</code> · 10038 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\modelcheck2.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawn } from &#39;node:child_process&#39;;\nimport { query } from &#39;./node_modules/@anthropic-ai/claude-agent-sdk/sdk.mj…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;a5b240dd-a49e-44a7-a6b8-b1a52037287c&quot;, &quot;command&quot;: &quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\modelcheck2.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawn } from &#39;node:child_process&#39;;\nimport { query } from &#39;./node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs&#39;;\nimport fs from &#39;node:fs&#39;;\nimport…」</li>
+<li><code>TaskWait</code> · 9609 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;a5b240dd-a49e-44a7-a6b8-b1a52037287c&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:120}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;$s=&quot;$env:PI_SCRATCH_DIR\sdktest\modelcheck2.mjs&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport { spawn } from &#39;node:child_process&#39;;\nimport { query } from &#39;./node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs&#39;;\nimport fs from &#39;node:fs&#39;;\nimport path from &#39;node:path&#39;;\n\nconst exe = &#39;C…」</li>
+</ol>
+</details><h3 id="h51">🤖 助手<a class="anchor" href="#h51" aria-hidden="true">#</a></h3>
+<p>复检全部通过。把结果写进文档，避免以后忘了这条约束。</p>
+<details>
+<summary>工具调用（5）</summary><ol>
+<li><code>Bash</code> · 762 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot;; Select-String -Path $f -Pattern &#39;^\\| 21 \\||^\\| 备选名|^## 附录 A|^### 10\\.2&#39; | ForEach-Object { \&quot;$($_.LineNumber): $($_.L…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;76: | 21 | SDK ˋOptions.envˋ 语义与宿主标识 | 读 ˋsdk.d.tsˋ | ˋenvˋ **替换\r\n344: ### 10.2 关于 10.4 的命名建议\r\n355: | 备选名 | ˋClaude Deskˋ、ˋCC Studioˋ | 若将来公开分发，优先用不含 Anthropic \r\n358: ## 附录 A：实测命令（可复跑）\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Read</code> · 13 ms — 参数 <code>{&quot;limit&quot;:6,&quot;offset&quot;:355,&quot;path&quot;:&quot;docs/PLAN.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[docs/PLAN.md#7CD6]\n356:---\n357:\n358:## 附录 A：实测命令（可复跑）\n359:\n360:ˋˋˋpowershell\n361:# 1) 协议冒烟（把模型换成本机有额度的）&quot;, &quot;fileBytes&quot;: 43534, &quot;lineCount&quot;: 6, &quot;notice&quot;: &quot;434 lines total; next offset is 361&quot;, &quot;offset&quot;: 355, &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;root&quot;: &quot;workspace&quot;, &quot;tag&quot;: &quot;7CD6&quot;, &quot;totalLines&quot;: 434, &quot;truncated&quot;: f…」</li>
+<li><code>Edit</code> · 21 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT &gt;76:\n+| 22 | **新 env 下模型选取仍读 settings.json（用户级）** | ˋCLAUDE_CODE_ENTRYPOINT=cc-desktopˋ 且不传 ˋ--modelˋ，与默认 ˋsdk-cliˋ 对照 | 两者 ˋsystem:init.modelˋ 都是 settings.json 的 ˋdeepseek/deepseek-flash[1m]ˋ；ˋapi-request-r…</code> → 结果「{ &quot;header&quot;: &quot;[docs/PLAN.md#A6ED]&quot;, &quot;ops&quot;: [ &quot;PUT &gt;76:&quot;, &quot;PUT &gt;355:&quot; ], &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 23, &quot;deletions&quot;: 0, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -74,6 +74,10 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;| 19 | 真终端 ˋ/resumeˋ picker（PTY 实测） | ˋnode-ptyˋ 起 ˋclaude --resumeˋ，同目录一条 ˋsdk-cliˋ + 一条 ˋcc-desktopˋ 会话 | 列出 ˋc…」</li>
+<li><code>Edit</code> · 24 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT 65.=65:\n+| 10 | 用户配置形态（关键前提） | 读 ˋ~/.claude/settings.jsonˋ | 含 ˋmodelˋ、**ˋmodelPicker.options[]ˋ（label/description/model；撰写时 7 项，随后被用户精简为 1 项）**、ˋenv.ANTHROPIC_BASE_URL/AUTH_TOKEN/DEFAULT_*_MODELˋ、ˋCLAUDE_CO…</code> → 结果「{ &quot;header&quot;: &quot;[docs/PLAN.md#2559]&quot;, &quot;ops&quot;: [ &quot;PUT 65.=65:&quot; ], &quot;path&quot;: &quot;docs/PLAN.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 1, &quot;deletions&quot;: 1, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -62,7 +62,7 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;| 7 | 权限审批可回传宿主机 | ˋquery({ options: { canUseTool } })ˋ 让模型写文件 + 执行 PowerShell | ˋcanUseToolˋ 被调用（ˋWriteˋ），授权后文件确实写入 ˋproof.t…」</li>
+<li><code>Bash</code> · 1168 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; node md2html.mjs \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\\PLAN.md\&quot; \&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;OK C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\docs\PLAN.html 53013 bytes, 29 headings\r\ntables: 12/12 | pre: 5/5 | h2: 14 | h3: 15\r\nhas 10.3 复检: True | has customEndpoint/token: True\r\ncleanup done\r\n\r\nName L…」</li>
+</ol>
+</details><h3 id="h52">🤖 助手<a class="anchor" href="#h52" aria-hidden="true">#</a></h3>
+<h2 id="h53">复检结论：模型与供应商的解析完全不受新 env 影响<a class="anchor" href="#h53" aria-hidden="true">#</a></h2>
+<p><code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 只改变<strong>会话标记与工具/技能能力集合</strong>，不改变 <code>settings.json</code> 的加载。实测五组：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th><code>system:init.model</code></th>
+<th>请求路由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cc-desktop</code>，不传 <code>--model</code></td>
+<td><code>deepseek/deepseek-flash[1m]</code>（= settings.json 的 <code>model</code>）</td>
+<td><code>customEndpoint/token</code></td>
+</tr>
+<tr>
+<td><code>sdk-cli</code>（对照），不传 <code>--model</code></td>
+<td><code>deepseek/deepseek-flash[1m]</code></td>
+<td><code>customEndpoint/token</code></td>
+</tr>
+<tr>
+<td>项目 <code>.claude/settings.json</code> 写 <code>project-scoped/model-x</code></td>
+<td><code>project-scoped/model-x</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>再加 <code>.claude/settings.local.json</code> 写 <code>local-scope/model-y</code></td>
+<td><code>local-scope/model-y</code>（local 胜过 project；换回 <code>sdk-cli</code> 结果相同）</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>生产路径：SDK <code>query()</code> + <code>options.env</code> 注入</strong>，不传 <code>model</code></td>
+<td><code>deepseek/deepseek-flash[1m]</code>、<code>tools=28</code>、<code>result=success</code>、会话 <code>entrypoint=cc-desktop</code></td>
+<td><code>customEndpoint/token</code></td>
+</tr>
+</tbody></table>
+<p>几个要点：</p>
+<ol>
+<li><strong>用户级、项目级、本地级（<code>.claude/settings.local.json</code>）的配置优先级链没有被 entrypoint 改变</strong>；项目级和本地级覆盖仍然按 local &gt; project &gt; user 的顺序生效。</li>
+<li><strong><code>settings.json</code> 里的 <code>env</code> 照常注入请求</strong>：<code>api-request-route</code> 记录为 <code>customEndpoint/token</code>，说明 <code>ANTHROPIC_BASE_URL=http://127.0.0.1:3425</code> + <code>ANTHROPIC_AUTH_TOKEN</code> 真的生效，走的是你的网关而不是 Anthropic 官方端点。<code>api-request.params</code> 里的 <code>model</code> 与 <code>output_config.effort</code> 在两种 entrypoint 下逐字段一致。</li>
+<li><strong>模型下拉列表的来源与 entrypoint 无关</strong>：它由应用在 host 侧直接读取 <code>~/.claude/settings.json</code> 的 <code>modelPicker.options</code>，不经过 CLI 子进程，所以注入的 env 触碰不到它。</li>
+<li>唯一仍存在的 <code>[claude-code:unrecognized_model]</code> 是 stderr 警告，两种 entrypoint 下都出现，非致命（已被方案接受）。</li>
+</ol>
+<p>一个提醒：你在 9:34 把 <code>settings.json</code> 改成了 <code>model = deepseek/deepseek-flash[1m]</code>、<code>modelPicker</code> 精简到 1 项、<code>CLAUDE_CODE_MAX_OUTPUT_TOKENS</code> 改成 393216、能力表只剩两个模型。我的测试正是在你改完之后的这份配置上跑的（所以这次用小提示能跑通；之前 <code>bailian-token-plan/kimi-k3.1-pro[1m]</code> 配额耗尽，回 429）。文档里那条引用旧 7 项的描述也同步修正为「撰写时 7 项，随后被用户精简为 1 项」。</p>
+<p>文档已更新：§2 证据表新增 22–25 行，新增 <strong>§10.3「复检：新 entrypoint 方案下模型/供应商仍来自 Claude Code 的 settings.json」</strong>，并在末尾留了 M0 的回归断言（在 <code>cc-desktop</code> 注入下断言 <code>init.model == resolveSettings().effective.model</code> 且 provenance 指向 <code>~/.claude/settings.json</code>）。<a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.md">PLAN.md</a> / <a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/PLAN.html">PLAN.html</a> 均已重新生成（12 表格 / 5 代码块 / 14 h2 / 15 h3 校验一致），无遗留 claude 进程。</p>
+<hr>
+<h2 id="h54">第 5 轮<a class="anchor" href="#h54" aria-hidden="true">#</a></h2>
+<h3 id="h55">👤 用户<a class="anchor" href="#h55" aria-hidden="true">#</a></h3>
+<p>好。按照plan开发cc-desktop需要在本机配置什么开发环境？</p>
+<h3 id="h56">🤖 助手<a class="anchor" href="#h56" aria-hidden="true">#</a></h3>
+<p>先查清本机现在有什么、缺什么，再给清单。</p>
+<details>
+<summary>工具调用（10）</summary><ol>
+<li><code>Bash</code> · 3447 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== node/npm/git/pnpm/corepack ==\&quot;; node -v; npm -v; (git --version) 2&gt;&amp;1; (pnpm -v) 2&gt;&amp;1 | Select-Object -First 1; (corepack --version) 2&gt;&amp;1 | Select-Object -First 1; echo \&quot;== python/uv ==\&quot;; (uv --v…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;无法将“pnpm”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。\r\n无法将“python”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。\r\n&quot;, &quot;stdout&quot;: &quot;== node/npm/git/pnpm/corepack ==\r\nv24.19.0\r\n11.17.0\r\ngit version 2.56.1.windows.2\r\…」</li>
+<li><code>Bash</code> · 2410 ms — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== disk ==\&quot;; Get-PSDrive C | Select-Object @{n=&#39;FreeGB&#39;;e={[math]::Round($_.Free/1GB,1)}},@{n=&#39;UsedGB&#39;;e={[math]::Round($_.Used/1GB,1)}}; echo \&quot;== editors ==\&quot;; foreach($c in @(&#39;code&#39;,&#39;cursor&#39;,&#39;code-…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== disk ==\r\n\r\nFreeGB UsedGB\r\n------ ------\r\n 720.7 210.5\r\n== editors ==\r\ncode -&gt; C:\Program Files\Microsoft VS Code\bin\code.cmd\r\n== build tools ==\r\n== npm global ==\r\nC:\Users\Administrator\AppData\Roaming\npm\r…」</li>
+<li><code>Bash</code> · 10027 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:TEMP\&quot;; echo \&quot;== registry versions (npmmirror) ==\&quot;; foreach($p in @(&#39;electron&#39;,&#39;electron-vite&#39;,&#39;electron-builder&#39;,&#39;vite&#39;,&#39;react&#39;,&#39;typescript&#39;,&#39;@anthropic-ai/claude-agent-sdk&#39;,&#39;node-pty&#39;)){ $v = np…</code> → 结果「{ &quot;backgroundTaskId&quot;: &quot;96f4518e-8493-4bda-a84f-349835b6325f&quot;, &quot;command&quot;: &quot;cd &quot;$env:TEMP&quot;; echo &quot;== registry versions (npmmirror) ==&quot;; foreach($p in @(&#39;electron&#39;,&#39;electron-vite&#39;,&#39;electron-builder&#39;,&#39;vite&#39;,&#39;react&#39;,&#39;typescript&#39;,&#39;@anthropic-ai/claude-agent-sdk&#39;,&#39;node-pty&#39;)){ $v = npm view $p version 2&gt;$null; &quot;$p -&gt; $v\…」</li>
+<li><code>TaskWait</code> · 2 ms — 参数 <code>{&quot;job&quot;:{&quot;id&quot;:&quot;96f4518e-8493-4bda-a84f-349835b6325f&quot;,&quot;kind&quot;:&quot;bash&quot;},&quot;timeoutSeconds&quot;:120}</code> → 结果「{&quot;status&quot;:&quot;completed&quot;,&quot;command&quot;:&quot;cd &quot;$env:TEMP&quot;; echo &quot;== registry versions (npmmirror) ==&quot;; foreach($p in @(&#39;electron&#39;,&#39;electron-vite&#39;,&#39;electron-builder&#39;,&#39;vite&#39;,&#39;react&#39;,&#39;typescript&#39;,&#39;@anthropic-ai/claude-agent-sdk&#39;,&#39;node-pty&#39;)){ $v = npm view $p version 2&gt;$null; &quot;$p -&gt; $v&quot; }; echo &quot;== mirrors reachability ==&quot;;…」</li>
+<li><code>Bash</code> · 991 ms — 参数 <code>{&quot;command&quot;:&quot;try { $r=Invoke-WebRequest \&quot;https://registry.npmmirror.com/-/binary/electron-builder-binaries/\&quot; -TimeoutSec 20 -UseBasicParsing; ($r.Content -split \&quot;ˋn\&quot; | Select-String -Pattern &#39;nsis|winCodeSign|7zip&#39; | …</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;[{&quot;id&quot;:&quot;64144e43cce747b5a42e93ff&quot;,&quot;category&quot;:&quot;electron-builder-binaries&quot;,&quot;name&quot;:&quot;0.3.0/&quot;,&quot;date&quot;:&quot;2015-07-23T20:19:51Z&quot;,&quot;type&quot;:&quot;dir&quot;,&quot;url&quot;:&quot;h\r\n&quot;, &quot;truncated&quot;: false }」</li>
+<li><code>Bash</code> · 5866 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:TEMP\&quot;; echo \&quot;== electron-vite pkg ==\&quot;; npm view electron-vite engines peerDependencies --json 2&gt;&amp;1 | Select-Object -First 20; echo \&quot;== electron-builder engines ==\&quot;; npm view electron-builder en…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== electron-vite pkg ==\r\n{\r\n &quot;engines&quot;: {\r\n &quot;node&quot;: &quot;^20.19.0 || &gt;=22.12.0&quot;\r\n },\r\n &quot;peerDependencies&quot;: {\r\n &quot;vite&quot;: &quot;^6.0.0 || ^7.0.0 || ^8.0.0&quot;,\r\n &quot;@swc/core&quot;: &quot;^1.0.0&quot;\r\n }\r\n}\r\n== electron-builder engin…」</li>
+<li><code>Bash</code> · 1632 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== git config ==\&quot;; git config --global user.name 2&gt;&amp;1; git config --global user.email 2&gt;&amp;1; git config --global core.longpaths 2&gt;&amp;1; git config --global http.proxy 2&gt;&amp;1; echo \&quot;== workspace git? ==\&quot;;…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 1, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== git config ==\r\n== workspace git? ==\r\nFalse\r\n== relevant env ==\r\nELECTRON_MIRROR -&gt; user=&#39;&#39; machine=&#39;&#39;\r\nELECTRON_BUILDER_BINARIES_MIRROR -&gt; user=&#39;&#39; machine=&#39;&#39;\r\nnpm_config_registry -&gt; user=&#39;&#39; machine=&#39;&#39;\r\nNODE_ENV -&gt; user=&#39;&#39;…」</li>
+<li><code>Bash</code> · 1564 ms — 参数 <code>{&quot;command&quot;:&quot;foreach($u in @(&#39;https://registry.npmmirror.com/-/binary/electron/45.8.1/electron-v45.8.1-win32-x64.zip&#39;,&#39;https://registry.npmmirror.com/-/binary/electron/45.8.1/SHASUMS256.txt&#39;,&#39;https://registry.npmmirror.co…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;200 151.2MB <a href="https://registry.npmmirror.com/-/binary/electron/45.8.1/electron-v45.8.1-win32-x64.zip%5Cr%5Cn200">https://registry.npmmirror.com/-/binary/electron/45.8.1/electron-v45.8.1-win32-x64.zip\r\n200</a> 0MB <a href="https://registry.npmmirror.com/-/binary/electron/45.8.1/SHASUMS256.txt%5Cr%5Cn200">https://registry.npmmirror.com/-/binary/electron/45.8.1/SHASUMS256.txt\r\n200</a> 1.2MB <a href="https://registry.npmmirror.com/-/binary/elec%E2%80%A6%E3%80%8D">https://registry.npmmirror.com/-/binary/elec…」</a></li>
+<li><code>Bash</code> · 1111 ms · <strong>失败</strong> — 参数 <code>{&quot;command&quot;:&quot;echo \&quot;== vscode cli ==\&quot;; code --version 2&gt;&amp;1 | Select-Object -First 2; echo \&quot;== pwsh ==\&quot;; pwsh -v 2&gt;&amp;1 | Select-Object -First 1; echo \&quot;== claude cli(sccop/npm) ==\&quot;; (Get-Command claude).Source; claude -…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: -1, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== vscode cli ==\r\n1.150.0\r\nc1c08d4bc39acf595a956a93846b9cd257d466af\r\n== pwsh ==\r\nPowerShell 7.7.0\r\n== claude cli(sccop/npm) ==\r\nC:\Users\Administrator\scoop\shims\claude.exe\r\n2.1.348 (Claude Code)\r\n== workspace path …」</li>
+<li><code>Bash</code> · 7287 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:TEMP\&quot;; foreach($p in @(&#39;@quick-start/create-electron&#39;,&#39;electron-builder-notarize&#39;,&#39;playwright&#39;,&#39;@playwright/test&#39;,&#39;vitest&#39;,&#39;electron-updater&#39;)){ $v = npm view $p version 2&gt;$null | Select-Object -La…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;@quick-start/create-electron -&gt; 1.0.31\r\nelectron-builder-notarize -&gt; 1.5.2\r\nplaywright -&gt; 1.66.1\r\n@playwright/test -&gt; 1.66.1\r\nvitest -&gt; 5.1.2\r\nelectron-updater -&gt; 6.8.11\r\n&quot;, &quot;truncated&quot;: false }」</li>
+</ol>
+</details><h3 id="h57">🤖 助手<a class="anchor" href="#h57" aria-hidden="true">#</a></h3>
+<p>信息齐了，本机实际上只差很少的配置。我把它写成一份可复用的文档。</p>
+<details>
+<summary>工具调用（2）</summary><ol>
+<li><code>Write</code> · 27 ms — 参数 <code>{&quot;content&quot;:&quot;# CC Desktop 开发环境清单（本机实测，2026-12-18）\n\n&gt; 配套文档：[PLAN.md](./PLAN.md)（可行性与规划）、[PLAN.html](./PLAN.html)。\n&gt; 本文件的 HTML 版：[DEV-ENV.html](./DEV-ENV.html)。\n\n---\n\n## 1. 结论：本机已具备全部硬性依赖，只差 3 件事\n\n**需要新增/配置**：\n\n1…</code> → 结果「{ &quot;bytes&quot;: 8691, &quot;header&quot;: &quot;[docs/DEV-ENV.md#B5C3]&quot;, &quot;path&quot;: &quot;docs/DEV-ENV.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 144, &quot;deletions&quot;: 0, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -1,0 +1,144 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;# CC Desktop 开发环境清单（本机实测，2026-12-18）&quot;, &quot;type&quot;: &quot;add&quot; }, { &quot;text&quot;: &quot;&quot;, &quot;type&quot;: &quot;add&quot; }, { &quot;text&quot;: &quot;&gt; 配套文档：<a href="./PLAN.md">PLAN.md</a>（可行…」</li>
+<li><code>Bash</code> · 1105 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; $d=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\\docs\&quot;; node md2html.mjs \&quot;$d\\DEV-ENV.md\&quot; \&quot;$d\\DEV-ENV.html\&quot; \&quot;CC Desktop 开发环境清单\&quot;; $h=Get-Conten…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;OK C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop\docs\DEV-ENV.html 14920 bytes, 9 headings\r\ntables: 5/5 | pre: 2/2 | h2: 9\r\nescaped pipes leaked: 0\r\n\r\nName Length\r\n---- ------\r\nDEV-ENV.html 17346\r\nDEV-ENV…」</li>
+</ol>
+</details><h3 id="h58">🤖 助手<a class="anchor" href="#h58" aria-hidden="true">#</a></h3>
+<h2 id="h59">结论：本机已具备全部硬性依赖，只需配置 3 件事<a class="anchor" href="#h59" aria-hidden="true">#</a></h2>
+<p><strong>不需要</strong>安装 Rust（那是 Tauri 才需要的）、MSVC Build Tools、Python 或手动安装 NSIS。本项目没有需要编译的原生模块；<code>node-pty</code> 有 win32 预编译包，已实测能直接装上，而且它只用于测试，不会进入生产依赖。</p>
+<h3 id="h60">已具备（实测）<a class="anchor" href="#h60" aria-hidden="true">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>版本</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node / npm</td>
+<td>v24.19.0 / 11.17.0（满足 <code>electron-vite@6</code> 要求的 <code>^20.19 || &gt;=22.12</code>）</td>
+</tr>
+<tr>
+<td>git</td>
+<td>2.56.1（<strong>提交身份还没配</strong>）</td>
+</tr>
+<tr>
+<td>VS Code / pwsh</td>
+<td>1.150.0 / 7.7.0（另有 PowerShell 5.1）</td>
+</tr>
+<tr>
+<td>Claude Code CLI</td>
+<td>2.1.348（scoop；npm 全局另有 2.1.332，不冲突，应用默认用 SDK 自带的 2.1.352）</td>
+</tr>
+<tr>
+<td>登录状态 / 网关</td>
+<td><code>loggedIn:true</code>；<code>127.0.0.1:3425</code> 正在监听</td>
+</tr>
+<tr>
+<td>磁盘</td>
+<td>C 盘剩 720 GB</td>
+</tr>
+</tbody></table>
+<h3 id="h61">需要配置<a class="anchor" href="#h61" aria-hidden="true">#</a></h3>
+<p><strong>1）两个镜像环境变量</strong>（当前都没有设置，而本机的 <code>api.github.com</code> 返回 403，不设置会卡在下载 Electron 二进制）</p>
+<pre><code class="language-powershell">[Environment]::SetEnvironmentVariable(&#39;ELECTRON_MIRROR&#39;, &#39;https://registry.npmmirror.com/-/binary/electron/&#39;, &#39;User&#39;)
+[Environment]::SetEnvironmentVariable(&#39;ELECTRON_BUILDER_BINARIES_MIRROR&#39;, &#39;https://registry.npmmirror.com/-/binary/electron-builder-binaries/&#39;, &#39;User&#39;)
+</code></pre>
+<p>已逐个验证可下载：<code>electron-v45.8.1-win32-x64.zip</code>（151.2 MB）、<code>nsis-3.0.4.1.7z</code>（1.2 MB）、<code>winCodeSign-2.6.0.7z</code>（5.4 MB），全部返回 200。注意：镜像根目录下没有 <code>/nsis/</code>、<code>/winCodeSign/</code>（访问会返回 404），正确路径是带版本号的子目录，electron-builder 会自己拼接。</p>
+<p><strong>2）git 提交身份 + 长路径</strong>（现在 <code>user.name/email</code> 是空的，不配就提交不了；<code>LongPathsEnabled=0</code>，<code>node_modules</code> 偶尔会有超长路径）</p>
+<pre><code class="language-powershell">git config --global user.name &quot;你的名字&quot;
+git config --global user.email &quot;you@example.com&quot;
+git config --global core.longpaths true
+</code></pre>
+<p><strong>3）可选加速</strong>：管理员权限下打开 Windows 长路径（<code>LongPathsEnabled=1</code>）、给 Defender 加排除 <code>Documents\cc-desktop</code> 和 <code>%LOCALAPPDATA%\electron\Cache</code>。</p>
+<h3 id="h62">版本矩阵建议（npm 上当前最新）<a class="anchor" href="#h62" aria-hidden="true">#</a></h3>
+<p><code>electron 45.8.1</code> / <code>electron-vite 6.0.0</code> / <code>vite 8.4.4</code> / <code>electron-builder 26.18.0</code> / <code>react 19.3.1</code> / <code>@anthropic-ai/claude-agent-sdk 0.3.352</code>（自带 CLI 2.1.352）。
+<strong>TypeScript 建议固定为 5.9.3</strong>：npm 上最新已经是 7.1.2（原生重写版），但我没法先验证工具链兼容性，没必要为了版本新而冒风险。</p>
+<h3 id="h63">一个和配置无关但值得先处理的点<a class="anchor" href="#h63" aria-hidden="true">#</a></h3>
+<p>当前工作区路径<strong>含空格</strong>：<code>C:\Users\Administrator\Documents\Pi Desktop\Claude-desktop</code>。Electron / NSIS 都能处理，但脚本拼接命令行时偶尔会出问题，而且 NSIS 的安装目录也更干净。建议 M0 开工前把工程挪到 <code>C:\Users\Administrator\Documents\cc-desktop</code>（把现有 <code>docs/</code> 一起拷过去即可）。</p>
+<h3 id="h64">到 M0 会写进仓库的环境相关文件<a class="anchor" href="#h64" aria-hidden="true">#</a></h3>
+<p><code>.npmrc</code>（写入 registry 和两个 mirror，保证可复现）、<code>electron.vite.config.ts</code>、<code>electron-builder.yml</code>（<code>appId: com.ccdesktop.app</code>、<code>productName: CC Desktop</code>、<code>win.target: nsis</code>、产物 <code>cc-desktop-${version}-setup.exe</code>）、<code>package.json</code>（<code>engines.node &gt;=22.12</code> + dev/build/test/dist:win 脚本）、<code>.gitignore</code>。</p>
+<p>完整清单与 5 条自检命令已写入 <a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/DEV-ENV.md">DEV-ENV.md</a> 和 <a href="C:/Users/Administrator/Documents/Pi%20Desktop/Claude-desktop/docs/DEV-ENV.html">DEV-ENV.html</a>（5 表格 / 2 代码块 / 9 个 h2 校验一致）。</p>
+<p>我没有动你的系统设置（环境变量和 git 全局配置都只写在文档里）。要我现在把 §3 的镜像变量和 git 身份写进去，再直接把 M0 工程建起来吗？</p>
+<hr>
+<h2 id="h65">第 6 轮<a class="anchor" href="#h65" aria-hidden="true">#</a></h2>
+<h3 id="h66">👤 用户<a class="anchor" href="#h66" aria-hidden="true">#</a></h3>
+<p>把以上对话导出为md文档，我要把整个项目迁移到C:\Users\Administrator\Documents\cc-desktop</p>
+<h3 id="h67">🤖 助手<a class="anchor" href="#h67" aria-hidden="true">#</a></h3>
+<p>先查看 PI-Desktop 保存的会话原始记录；如果能够找到，就能按原文忠实导出，而不是靠我复述。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 715 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:USERPROFILE\\.pi\\agent\\sessions\&quot;; if(Test-Path $s){ Get-ChildItem $s -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 8 FullName,Length,…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nFullName Length LastWriteTime \r\n-------- ------ ------------- \r\nC:\Users\Administrator\.pi\agent\sessions\--C--Users-Administrator-Desktop-spacemit-sw--\2026-12-11T07-15-45-520Z_01a263f5-3af0-759c-8bd7-233acb070380.jsonl 40…」</li>
+<li><code>Bash</code> · 2002 ms — 参数 <code>{&quot;command&quot;:&quot;$since=(Get-Date).AddHours(-6); Get-ChildItem \&quot;$env:USERPROFILE\\.pi\&quot; -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $since } | Sort-Object LastWriteTime -Descendi…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;\r\nFullName Length LastWriteTime \r\n-------- ------ ------------- \r\nC:\Users\Administrator\.pi\agent\models.json 940 2026/12/18 9:34:34\r\nC:\Users\Administrator\.pi\agent\settings.json 496 2026/12/18 9:34:34\r\nC:\Users\A…」</li>
+<li><code>Bash</code> · 1963 ms — 参数 <code>{&quot;command&quot;:&quot;$since=(Get-Date).AddHours(-6); foreach($root in @(\&quot;$env:APPDATA\\PI-Desktop\&quot;,\&quot;$env:LOCALAPPDATA\\PI-Desktop\&quot;,\&quot;$env:USERPROFILE\\.pi-desktop\&quot;)){ if(Test-Path $root){ echo \&quot;=== $root ===\&quot;; Get-ChildIte…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;=== C:\Users\Administrator\AppData\Roaming\PI-Desktop ===\r\n\r\nFullName Length LastWriteTime \r\n-------- ------ ------------- \r\nC:\Users\Administrator\AppData\Roaming\PI-Desktop\Cache\Cache_Data\data_3 4202496 2026/12/18…」</li>
+</ol>
+</details><h3 id="h68">🤖 助手<a class="anchor" href="#h68" aria-hidden="true">#</a></h3>
+<p>我找到了本会话的原始记录（2.0 MB），现在查看其结构，以便忠实导出。</p>
+<details>
+<summary>工具调用（2）</summary><ol>
+<li><code>Bash</code> · 782 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\peek_session.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nconst f = process.argv[2];\nconst lines = fs.readFileSync(f, &#39;utf8&#39;).split(&#39;\\n&#39;).filter(Boo…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;lines: 232\r\nsession=1 message:user=6 message:system=2 message:assistant=95 message:tool=128\r\n\r\n--- keys: type,createdAt,schema,sessionId\r\n{&quot;type&quot;:&quot;session&quot;,&quot;createdAt&quot;:&quot;2026-12-18T00:51:56.434Z&quot;,&quot;schema&quot;:2,&quot;sessionId&quot;:…」</li>
+<li><code>Bash</code> · 814 ms — 参数 <code>{&quot;command&quot;:&quot;$s=\&quot;$env:PI_SCRATCH_DIR\\sdktest\\peek2.mjs\&quot;; Set-Content -Encoding UTF8 $s @&#39;\nimport fs from &#39;node:fs&#39;;\nconst f = process.argv[2];\nconst lines = fs.readFileSync(f, &#39;utf8&#39;).split(&#39;\\n&#39;).filter(Boolean).m…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;block types: text=104 thinking=93 tool_call=129\r\n\r\n-- assistant blocks sample --\r\n[\r\n {\r\n &quot;type&quot;: &quot;thinking&quot;,\r\n &quot;keys&quot;: [\r\n &quot;text&quot;,\r\n &quot;type&quot;\r\n ],\r\n &quot;head&quot;: &quot;{\&quot;text\&quot;:\&quot;The user wants a feasibility a…」</li>
+</ol>
+</details><h3 id="h69">🤖 助手<a class="anchor" href="#h69" aria-hidden="true">#</a></h3>
+<p>按原始会话文件忠实导出，并顺手把环境迁到新目录；先建目录、写导出脚本。</p>
+<details>
+<summary>工具调用（3）</summary><ol>
+<li><code>Bash</code> · 686 ms — 参数 <code>{&quot;command&quot;:&quot;$old=\&quot;C:\\Users\\Administrator\\Documents\\Pi Desktop\\Claude-desktop\&quot;; $new=\&quot;C:\\Users\\Administrator\\Documents\\cc-desktop\&quot;; New-Item -ItemType Directory -Force -Path \&quot;$new\\docs\&quot;,\&quot;$new\\tools\&quot; | O…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;== new tree ==\r\n\r\nFullName Length\r\n-------- ------\r\nC:\Users\Administrator\Documents\cc-desktop\docs\DEV-ENV.html 17346\r\nC:\Users\Administrator\Documents\cc-desktop\docs\DEV-ENV.md 8691\r\nC:\Users\Administrator\D…」</li>
+<li><code>Write</code> · 26 ms — 参数 <code>{&quot;content&quot;:&quot;#!/usr/bin/env node\n/**\n * 把 PI-Desktop 的会话原始记录导出为 Markdown 对话录。\n *\n * 用法：\n * node tools/export-conversation.mjs # 取最新会话\n * node tools/export-conversation.mjs &lt;sessionId|path.jsonl&gt;\n * node tools/expor…</code> → 结果「{ &quot;bytes&quot;: 6400, &quot;header&quot;: &quot;[C:\Users\Administrator\Documents\cc-desktop\tools\export-conversation.mjs#4787]&quot;, &quot;path&quot;: &quot;C:\Users\Administrator\Documents\cc-desktop\tools\export-conversation.mjs&quot;, &quot;review&quot;: { &quot;additions&quot;: 153, &quot;deletions&quot;: 0, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -1,0 +1,153 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;…」</li>
+<li><code>Bash</code> · 867 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;C:\\Users\\Administrator\\Documents\\cc-desktop\&quot;; node tools\\export-conversation.mjs 34c13173-d567-40ed-a7c6-57dc13c686c9; echo \&quot;== head ==\&quot;; Get-Content docs\\CONVERSATION.md -TotalCount 22 -Encodin…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;导出完成: C:\Users\Administrator\Documents\cc-desktop\docs\CONVERSATION.md\r\n轮次 6，工具调用 132，88170 字符\r\n== head ==\r\n# CC Desktop 项目会话记录（PI-Desktop 会话导出）\r\n\r\n&gt; 会话 ID：ˋ34c13173-d567-40ed-a7c6-57dc13c686c9ˋ 开始：2026-12-18 08:51:56 导出：2…」</li>
+</ol>
+</details><h3 id="h70">🤖 助手<a class="anchor" href="#h70" aria-hidden="true">#</a></h3>
+<p>将文档中的路径同步更新，并在 HTML 里重新生成对话录。</p>
+<details>
+<summary>工具调用（6）</summary><ol>
+<li><code>Bash</code> · 606 ms — 参数 <code>{&quot;command&quot;:&quot;$f=\&quot;C:\\Users\\Administrator\\Documents\\cc-desktop\\docs\\DEV-ENV.md\&quot;; Select-String -Path $f -Pattern &#39;Pi Desktop|^## 6\\.|^## 7\\.|cc-desktop&#39; | ForEach-Object { \&quot;$($_.LineNumber): $($_.Line.Substring(0…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;59: # Add-MpPreference -ExclusionPath &quot;$env:USERPROFILE\Documents\cc-desktop&quot;\r\n101: ## 6. 目录与路径建议\r\n103: - <strong>当前工作区路径含空格</strong>：ˋC:\Users\Administrator\Documents\Pi Desktop\Claude-desktopˋ。\r\n104: Electron、electron-builder、NSIS 都能处…」</li>
+<li><code>Edit</code> · 27 ms · <strong>失败</strong> — 参数 <code>{&quot;ops&quot;:&quot;PUT 101.=105:\n+## 6. 目录与路径（已迁移）\n+\n+- **工程位置**：ˋC:\\Users\\Administrator\\Documents\\cc-desktopˋ（纯英文、无空格）。原先的 ˋDocuments\\Pi Desktop\\Claude-desktop\\docsˋ 已整体搬到这里，之后所有开发都在新目录进行。\n+- 当前 ˋLongPathsEnabled = 0ˋ：ˋ…</code> → 结果「{ &quot;code&quot;: &quot;EDIT_TAG_REQUIRED&quot;, &quot;error&quot;: &quot;tag required; pass the 4-hex tag from the latest Read, Grep, Write, or Edit&quot; }」</li>
+<li><code>Read</code> · 40733 ms — 参数 <code>{&quot;limit&quot;:14,&quot;offset&quot;:99,&quot;path&quot;:&quot;C:\\Users\\Administrator\\Documents\\cc-desktop\\docs\\DEV-ENV.md&quot;}</code> → 结果「{ &quot;content&quot;: &quot;[C:\Users\Administrator\Documents\cc-desktop\docs\DEV-ENV.md#B5C3]\n100:\n101:## 6. 目录与路径建议\n102:\n103:- <strong>当前工作区路径含空格</strong>：ˋC:\Users\Administrator\Documents\Pi Desktop\Claude-desktopˋ。\n104: Electron、electron-builder、NSIS 都能处理空格，但某些脚本拼接命令行时会出岔子，且 NSIS 的 ˋappIdˋ/ˋinstallDirectoryˋ 也更干净。**建议 M0 开工前把…」</li>
+<li><code>Edit</code> · 26 ms — 参数 <code>{&quot;ops&quot;:&quot;PUT 101.=106:\n+## 6. 目录与路径（已迁移）\n+\n+- **工程位置**：ˋC:\\Users\\Administrator\\Documents\\cc-desktopˋ（纯英文、无空格）。原先的 ˋDocuments\\Pi Desktop\\Claude-desktop\\docsˋ 已整体搬到这里，之后所有开发都在新目录进行。\n+- 当前 ˋLongPathsEnabled = 0ˋ：ˋ…</code> → 结果「{ &quot;header&quot;: &quot;[C:\Users\Administrator\Documents\cc-desktop\docs\DEV-ENV.md#5D93]&quot;, &quot;ops&quot;: [ &quot;PUT 101.=106:&quot; ], &quot;path&quot;: &quot;C:\Users\Administrator\Documents\cc-desktop\docs\DEV-ENV.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 12, &quot;deletions&quot;: 3, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -98,12 +98,21 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;&quot;, &quot;type&quot;: &quot;co…」</li>
+<li><code>Bash</code> · 1184 ms — 参数 <code>{&quot;command&quot;:&quot;cd \&quot;$env:PI_SCRATCH_DIR\\sdktest\&quot;; $d=\&quot;C:\\Users\\Administrator\\Documents\\cc-desktop\\docs\&quot;; node md2html.mjs \&quot;$d\\PLAN.md\&quot; \&quot;$d\\PLAN.html\&quot; \&quot;CC Desktop 可行性评估与实施规划\&quot;; node md2html.mjs \&quot;$d\\DEV-ENV.…</code> → 结果「{ &quot;commandShellId&quot;: &quot;windows-powershell&quot;, &quot;exitCode&quot;: 0, &quot;stderr&quot;: &quot;&quot;, &quot;stdout&quot;: &quot;OK C:\Users\Administrator\Documents\cc-desktop\docs\PLAN.html 53013 bytes, 29 headings\r\nOK C:\Users\Administrator\Documents\cc-desktop\docs\DEV-ENV.html 15730 bytes, 10 headings\r\nOK C:\Users\Administrator\Documents\cc-…」</li>
+<li><code>Write</code> · 24 ms — 参数 <code>{&quot;content&quot;:&quot;# CC Desktop\n\n把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 ˋ~/.claudeˋ**，不另存一份模型库、不需要本地模型名转换网关。\n\n当前状态：**立项文档阶段**（M0 骨架尚未开工）。决策记录见 ˋdocs/PLAN.mdˋ §10。\n\n## 目录\n\n| 路径 | 内容 |…</code> → 结果「{ &quot;bytes&quot;: 1803, &quot;header&quot;: &quot;[C:\Users\Administrator\Documents\cc-desktop\README.md#0E54]&quot;, &quot;path&quot;: &quot;C:\Users\Administrator\Documents\cc-desktop\README.md&quot;, &quot;review&quot;: { &quot;additions&quot;: 30, &quot;deletions&quot;: 0, &quot;hunks&quot;: [ { &quot;header&quot;: &quot;@@ -1,0 +1,30 @@&quot;, &quot;lines&quot;: [ { &quot;text&quot;: &quot;# CC Desktop&quot;, &quot;type&quot;: &quot;add&quot; }, { &quot;text&quot;: &quot;&quot;…」</li>
+</ol>
+</details><hr>
+<blockquote>
+<p>本文档由 <code>tools/export-conversation.mjs</code> 从 PI-Desktop 会话记录生成（2026-12-18 09:48:19）。若需包含最新一轮，重新运行该脚本即可。</p>
+</blockquote>
+
+<footer>本文件由 <code>docs/PLAN.md</code> 生成（marked + 内置样式），请修改 Markdown 源文件后重新生成。</footer>
+</main>
+</div>
+</body>
+</html>
