@@ -279,6 +279,10 @@ export interface AppSettings {
   archivedProjects: string[]
   /** 项目显示别名：cwd → 名称（只影响本应用显示，不改 ~/.claude） */
   projectAliases: Record<string, string>
+  /** 侧栏是否显示已归档的会话与项目 */
+  showArchived: boolean
+  /** 发送键：enter = Enter 发送（Shift+Enter 换行）；ctrl-enter = Ctrl+Enter 发送（Enter 换行） */
+  sendKey: 'enter' | 'ctrl-enter'
 }
 
 export interface DiagnosticsEntry {

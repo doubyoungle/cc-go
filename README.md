@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.5 已完成**：修掉了高 DPI 下窗口边框右侧 / 底部被裁掉的问题（内容尺寸对齐到整数物理像素），并恢复 Windows 原生窗口阴影（`thickFrame` 默认 true → 同时恢复拖边缩放与窗口动画）。此前 M5.4 加 1px 边框分隔线，M5.3 复刻 PI-Desktop 项目右键菜单，M5.2 KaTeX 数学公式，M5.1 Markdown 渲染，M5 对话界面重排，M4 自绘标题栏 / 主题 / 快捷键 / 托盘 + 通知 / 诊断中心 / 图标 + NSIS。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.6 已完成**：标题栏新增设置按钮（`Ctrl+,`），打开仿 PI-Desktop 的设置浮窗（左 7 个分类导航 + 右内容），可改主题 / 通知 / 关闭到托盘 / 发送键 / 显示已归档，只读展示模型与供应商、路径与数据、快捷键与关于。此前 M5.5 修高 DPI 边框并恢复 Windows 原生阴影，M5.4 加 1px 边框，M5.3 复刻 PI-Desktop 项目右键菜单，M5.2 KaTeX 公式，M5.1 Markdown，M5 对话界面重排，M4 自绘标题栏 / 主题 / 快捷键 / 托盘 + 通知 / 诊断中心 / 图标 + NSIS。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -375,6 +375,38 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 
 改动文件：`src/main/index.ts`（`denom` / `alignDip` / `alignContent`、`useContentSize`、恢复 `thickFrame`、`hasShadow`）。渲染层与样式在 M5.4 已定稿，本次未改。
 
+## M5.6 验证记录（2026-12-18）· 设置按钮与设置浮窗
+
+标题栏右侧新增齿轮按钮（`title="设置 (Ctrl+,)"`），`Ctrl+,` 也能开合；浮窗照 PI-Desktop 的设置窗口：左侧 7 个分类导航 + 右侧内容，`role=dialog`，Esc / 点遮罩关闭，尺寸 820 × 560。
+
+| 分类 | 选项 | 读写位置 |
+|---|---|---|
+| 通用 | 主题（跟随系统 / 深色 / 浅色）、回合结束通知、关闭窗口时最小化到托盘 | 应用设置，即时生效并持久化 |
+| 对话 | 发送键：Enter 发送 / Ctrl+Enter 发送（Enter 换行） | 应用设置 `sendKey`，输入框按此判定（带 IME 组合态保护） |
+| 侧栏与项目 | 显示已归档的会话与项目（持久化，与侧栏按钮同步）；置顶 / 归档 / 别名计数（只读，去项目右键菜单改） | 应用设置 `showArchived` |
+| 快捷键 | 9 条只读参考（Ctrl+N / B / K / . / D / ,、Enter、Shift+Enter、Esc） | — |
+| 模型与供应商 | 设置文件、默认模型、供应商 baseURL、认证方式、模型列表条数、CLI 版本（**全部只读**） | 来自 `~/.claude/settings.json` 的预检快照 |
+| 路径与数据 | 应用设置文件（打开目录）、Claude 配置目录（打开目录）、清空诊断缓冲 | 设置 / 诊断 IPC |
+| 关于 | 版本、Electron / Chromium / Node / 平台、GitHub 仓库链接 | 诊断快照 / 预检 |
+
+刻意没放的几项：
+
+- 界面缩放（`zoomFactor`）：125% 缩放下改缩放会让 CSS 视口重新变成小数，M5.5 刚修好的「右侧 / 底部边框被裁」会复发，得先把 `denom` 对齐改成按 `zoom × scale` 算，不在这版硬塞。
+- 代理 / 网络：要 `session.setProxy`，会影响网关请求，没验证过。
+- i18n / 自动更新 / 自定义快捷键：能力还不存在，不放空开关。
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run check:ui`（dev，40 项） | 新增 4 项通过：标题栏 3 按钮（诊断 / 主题 / 设置）；设置浮窗 `role=dialog` + 左导航 7 分类 + Esc 关闭；通用 tab 开关即时生效并持久化可还原；快捷键表 9 条 + 关于页含 `CC Desktop` / `Electron`；`Ctrl+,` 开合浮窗 |
+| `check:ui`（打包版） | **40/40** |
+| `npm run typecheck` | 0 error |
+| 截图 | `scratch/.../shots/settings-dark.png`（通用页）、`settings-provider-light.png`（模型与供应商页） |
+| 顺带修复 | `check-ui.mjs` 里两处 `replace(/\s+/g, ' ')` 写在模板字符串中被解析成 `/s+/g`（把字母 s 换成空格），改为 `\\s+` |
+
+新增 / 改动：`src/renderer/src/SettingsDialog.tsx`、`settings.css`（新）；`TitleBar.tsx`（齿轮按钮 + `onOpenSettings`）、`App.tsx`（`settingsOpen` / `snapshot`、Ctrl+,、发送键判定、`showArchived` 持久化）、`src/shared/types.ts` 与 `src/main/settings.ts`（`showArchived`、`sendKey`）。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -389,4 +421,5 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - ✅ **M5.3（项目右键菜单）**（2026-12-18）：1:1 复刻 PI-Desktop 的 `project.openActions`——打开文件夹 / 编辑项目 / 置顶·取消置顶 / 归档·恢复 / 复制 ▸ 名称·路径 / 危险操作 ▸ 删除项目（PI 文案确认框，运行中「停止任务并删除」）+ 项目行悬停 ＋ 新建会话；删除项目 = 删 `~/.claude/projects/<项目>`（按 jsonl 的 cwd 校验归属）+ 从 `~/.claude.json` 移除记录（写前备份），不删源码目录；新增 `npm run test:delproj`（9 项），`check:ui` 升至 34 项；未复刻 Git 子菜单（PI-Desktop 的会话 worktree 功能）
 - ✅ **M5.4（窗口边框分隔线）**（2026-12-18）：无边框窗口在纯黑 / 纯白桌面上看不清边界 → 独立浮层 `.window-border`（1px solid；`--window-border` 深 `#3a4354` / 浅 `#c3cad4`；`pointer-events:none` 不挡拖拽；`z-index:200` 压在内容与模态框之上）；`check:ui` 升至 36 项
 - ✅ **M5.5（高 DPI 边框修复 + Windows 原生阴影）**（2026-12-18）：根因是 125% 缩放下 Chromium 把客户区 CSS 像素向上取整、视口比客户区多 1 物理像素，最外圈 1px 边框在右 / 下被裁 → `alignDip` 把内容尺寸对齐到缩放比分母的整数倍（1184×824 → 1480×1030 物理像素）+ `useContentSize` + `ready-to-show`/`resized` 再校；恢复 `thickFrame` 默认 true（`hasShadow: true`）拿到 Windows 原生阴影、窗口动画、拖边缩放，双击标题栏仍可最大化；`check:ui` 36 项不变
+- ✅ **M5.6（设置浮窗）**（2026-12-18）：标题栏齿轮 + `Ctrl+,` 打开仿 PI-Desktop 的设置浮窗（左 7 分类：通用 / 对话 / 侧栏与项目 / 快捷键 / 模型与供应商 / 路径与数据 / 关于）；可写项落应用设置（新增 `showArchived` 持久化、`sendKey` 发送键 Enter / Ctrl+Enter），模型供应商只读展示 `~/.claude` 预检；`check:ui` 升至 40 项（dev 与打包版均过）
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

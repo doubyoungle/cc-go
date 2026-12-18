@@ -70,6 +70,20 @@ function IconAuto(): React.JSX.Element {
   )
 }
 
+function IconGear(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M8 1.7v1.4M8 12.9v1.4M1.7 8h1.4M12.9 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 function IconMinimize(): React.JSX.Element {
   return (
     <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -117,6 +131,7 @@ export interface TitleBarProps {
   onNewSession: () => void
   onCycleTheme: () => void
   onOpenDiagnostics: () => void
+  onOpenSettings: () => void
 }
 
 export function TitleBar({
@@ -126,7 +141,8 @@ export function TitleBar({
   onToggleSidebar,
   onNewSession,
   onCycleTheme,
-  onOpenDiagnostics
+  onOpenDiagnostics,
+  onOpenSettings
 }: TitleBarProps): React.JSX.Element {
   const platform = window.cc.platform
   const [maximized, setMaximized] = useState(false)
@@ -186,6 +202,14 @@ export function TitleBar({
           onClick={onCycleTheme}
         >
           {theme === 'light' ? <IconSun /> : theme === 'dark' ? <IconMoon /> : <IconAuto />}
+        </button>
+        <button
+          className="title-nav-btn title-settings-btn"
+          title="设置 (Ctrl+,)"
+          aria-label="设置"
+          onClick={onOpenSettings}
+        >
+          <IconGear />
         </button>
         {platform !== 'darwin' && (
           <div className="window-controls">

@@ -799,6 +799,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td><strong>根因</strong>：125% 缩放下 Chromium 把客户区物理像素换算成 CSS 像素时向上取整（1477 ÷ 1.25 = 1181.6 → 1182 CSS → 1478 px），视口比客户区多 1 个物理像素，最外圈 1px 边框在右 / 下被裁（<code>GetClientRect</code> 1477×1027 vs 视口 1478×1028）。<strong>修复</strong>：<code>denom</code> = 缩放比的既约分母（125% → 4），<code>alignDip()</code> 把内容尺寸向上取到 denom 的整数倍（1180→1184、820→824 → 1184×1.25=1480 整数物理像素）+ <code>useContentSize:true</code> + <code>ready-to-show</code> / <code>resized</code> 再校。<strong>阴影</strong>：M4 误设 <code>thickFrame:false</code>（Electron 文档：会移除窗口阴影与动画并禁用拖边缩放）→ 恢复默认 <code>thickFrame:true</code> + <code>hasShadow:true</code>，同时恢复拖边缩放、最小化 / 还原动画、Win+方向键贴边</td>
 <td>实测：<code>GWL_STYLE = 0x14C70000</code>（含 <code>WS_THICKFRAME</code>）、客户区 1480×1030 = 视口、屏幕抓取四边均为边框色、窗口外 1..40px 采样到阴影渐变、双击标题栏 <code>IsZoomed</code> False→True；<code>check:ui</code> 36 项不变（DOM 断言）</td>
 </tr>
+<tr>
+<td>10.14</td>
+<td>设置浮窗（对齐 PI-Desktop 设置窗口）</td>
+<td><strong>标题栏齿轮 + <code>Ctrl+,</code> 开关；左侧 7 分类（通用 / 对话 / 侧栏与项目 / 快捷键 / 模型与供应商 / 路径与数据 / 关于）+ 右侧内容，<code>role=dialog</code>、Esc / 遮罩关闭</strong>。可写项全部落应用设置（新增 <code>showArchived</code>、<code>sendKey</code>；主题 / 通知 / 托盘沿用）；「模型与供应商」只读展示 <code>~/.claude/settings.json</code> 预检值；「路径与数据」提供打开目录与清空诊断缓冲；「关于」显示版本并可打开 GitHub 仓库。<strong>刻意未放</strong>：界面缩放（会破坏 §10.13 的物理像素对齐）、代理（需 <code>session.setProxy</code>）、i18n / 自动更新 / 自定义快捷键（能力尚不存在）</td>
+<td>新 <code>SettingsDialog.tsx</code> + <code>settings.css</code>；发送键带 IME 组合态保护；<code>check:ui</code> +4 项（共 40 项，dev 与打包版各跑一遍）；截图 <code>settings-dark.png</code>、<code>settings-provider-light.png</code></td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

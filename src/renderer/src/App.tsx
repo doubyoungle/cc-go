@@ -9,6 +9,7 @@ import type {
   PermissionDestination,
   PermissionModeName,
   PermissionRequestPayload,
+  DiagnosticsSnapshot,
   PreflightSnapshot,
   ProjectGroup,
   SessionListResult,
@@ -21,6 +22,7 @@ import { SessionRow } from './SessionRow'
 import { ProjectRow } from './ProjectRow'
 import { DeleteProjectDialog, EditProjectDialog } from './ProjectDialogs'
 import { Diagnostics } from './Diagnostics'
+import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
 
 type Item = ChatItem
@@ -86,13 +88,17 @@ export function App(): React.JSX.Element {
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [showArchived, setShowArchived] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null)
   const [settings, setSettings] = useState<AppSettings>({
     theme: 'auto',
     notifications: true,
     minimizeToTray: false,
     pinnedProjects: [],
     archivedProjects: [],
-    projectAliases: {}
+    projectAliases: {},
+    showArchived: false,
+    sendKey: 'enter'
   })
   const [systemDark, setSystemDark] = useState(true)
   const [diagOpen, setDiagOpen] = useState(false)
@@ -136,6 +142,19 @@ export function App(): React.JSX.Element {
     setSettings(await window.cc.setSettings({ [key]: !settingsRef.current[key] }))
   }, [])
 
+  const changeSetting = useCallback(async (patch: Partial<AppSettings>): Promise<void> => {
+    setSettings(await window.cc.setSettings(patch))
+  }, [])
+
+  // 打开设置时拉一次诊断快照（版本号 / 设置路径 / claude 目录 / Electron 版本）
+  useEffect(() => {
+    if (!settingsOpen) return
+    void window.cc
+      .getDiagnostics()
+      .then((s) => setSnapshot(s))
+      .catch(() => undefined)
+  }, [settingsOpen])
+
   // M4：全局快捷键（Ctrl+N 新会话 / Ctrl+B 侧栏 / Ctrl+K 聚焦输入 / Ctrl+. 中断 / Ctrl+D 诊断）
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -159,6 +178,10 @@ export function App(): React.JSX.Element {
       } else if (k === 'd') {
         e.preventDefault()
         setDiagOpen((v) => !v)
+      }
+      else if (k === ',') {
+        e.preventDefault()
+        setSettingsOpen((v) => !v)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -312,6 +335,7 @@ export function App(): React.JSX.Element {
     void window.cc.getSettings().then((s) => {
       settingsRef.current = s
       setSettings(s)
+      setShowArchived(s.showArchived)
     })
     const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
     const offPermission = window.cc.onPermissionRequest((req) => {
@@ -757,6 +781,7 @@ export function App(): React.JSX.Element {
         onNewSession={() => void startFreshSession(cwd || undefined)}
         onCycleTheme={() => void cycleTheme()}
         onOpenDiagnostics={() => setDiagOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <main className={`layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
@@ -768,7 +793,11 @@ export function App(): React.JSX.Element {
                 className={`archived-toggle ${showArchived ? 'on' : ''}`}
                 title="显示或隐藏已归档的会话与项目"
                 aria-pressed={showArchived}
-                onClick={() => setShowArchived((v) => !v)}
+                onClick={async () => {
+                  const next = !settingsRef.current.showArchived
+                  setShowArchived(next)
+                  setSettings(await window.cc.setSettings({ showArchived: next }))
+                }}
               >
                 {showArchived ? '隐藏已归档' : '显示已归档'}
               </button>
@@ -1002,9 +1031,14 @@ export function App(): React.JSX.Element {
                         return
                       }
                     }
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      void send()
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      const ctrlSend = (settingsRef.current.sendKey ?? 'enter') === 'ctrl-enter'
+                      const withMod = e.ctrlKey || e.metaKey
+                      const shouldSend = ctrlSend ? withMod : !e.shiftKey
+                      if (shouldSend) {
+                        e.preventDefault()
+                        void send()
+                      }
                     }
                   }}
                   rows={2}
@@ -1219,6 +1253,20 @@ export function App(): React.JSX.Element {
           onCancel={() => setDialog(null)}
         />
       )}
+
+      <SettingsDialog
+        open={settingsOpen}
+        settings={settings}
+        preflight={preflight}
+        snapshot={snapshot}
+        onChange={changeSetting}
+        onOpenPath={(p) => void openProjectFolder(p)}
+        onOpenExternal={(u) => void window.cc.openExternal(u)}
+        onClearDiagnostics={() => {
+          void window.cc.clearDiagnostics().then(() => window.cc.getDiagnostics().then(setSnapshot))
+        }}
+        onClose={() => setSettingsOpen(false)}
+      />
 
       <Diagnostics
         open={diagOpen}

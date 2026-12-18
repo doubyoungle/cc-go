@@ -14,7 +14,9 @@ const DEFAULTS: AppSettings = {
   minimizeToTray: false,
   pinnedProjects: [],
   archivedProjects: [],
-  projectAliases: {}
+  projectAliases: {},
+  showArchived: false,
+  sendKey: 'enter'
 }
 
 export function appSettingsPath(): string {
@@ -44,7 +46,9 @@ function coerce(raw: unknown): AppSettings {
     minimizeToTray: typeof o.minimizeToTray === 'boolean' ? o.minimizeToTray : DEFAULTS.minimizeToTray,
     pinnedProjects: stringList(o.pinnedProjects),
     archivedProjects: stringList(o.archivedProjects),
-    projectAliases: stringRecord(o.projectAliases)
+    projectAliases: stringRecord(o.projectAliases),
+    showArchived: typeof o.showArchived === 'boolean' ? o.showArchived : DEFAULTS.showArchived,
+    sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey
   }
 }
 

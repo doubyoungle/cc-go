@@ -174,7 +174,7 @@ const EXPR = `(async () => {
     const delItem = pm2 && [...pm2.querySelectorAll('.submenu button')].find((b) => b.textContent.includes('删除项目'));
     if (delItem) { delItem.click(); await sleep(250); }
     const dlg = document.querySelector('.project-delete-dialog');
-    out.projectDeleteDialog = dlg ? dlg.textContent.replace(/\s+/g, ' ').trim() : null;
+    out.projectDeleteDialog = dlg ? dlg.textContent.replace(/\\s+/g, ' ').trim() : null;
     out.projectDeleteButtons = dlg ? [...dlg.querySelectorAll('.modal-actions button')].map((b) => b.textContent.trim()) : [];
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await sleep(150);
@@ -278,6 +278,50 @@ const EXPR = `(async () => {
   await sleep(80);
   out.focusedTag = document.activeElement?.tagName ?? null;
   out.focusedIsComposer = document.activeElement?.classList?.contains('composer-textarea') ?? document.activeElement?.tagName === 'TEXTAREA';
+  // --- 设置浮窗（M5.6）---
+  const setBtn = [...document.querySelectorAll('.titlebar-right .title-nav-btn')]
+    .find((b) => (b.getAttribute('aria-label') || '') === '设置');
+  out.hasSettingsBtn = !!setBtn;
+  if (setBtn) {
+    setBtn.click();
+    await sleep(300);
+    const sd = document.querySelector('.settings-dialog');
+    out.settingsOpen = !!sd;
+    out.settingsRole = sd?.getAttribute('role') ?? null;
+    out.settingsTabs = sd ? [...sd.querySelectorAll('.settings-nav-item')].map((b) => b.textContent.trim()) : [];
+    const traySwitch = sd?.querySelector('.switch[aria-label="关闭窗口时最小化到托盘"]');
+    const trayBefore = (await window.cc.getSettings()).minimizeToTray;
+    if (traySwitch) { traySwitch.click(); await sleep(200); }
+    const trayAfter = (await window.cc.getSettings()).minimizeToTray;
+    if (traySwitch) { traySwitch.click(); await sleep(200); }
+    out.settingsToggle = { before: trayBefore, after: trayAfter, restored: (await window.cc.getSettings()).minimizeToTray };
+    if (sd) {
+      const r = sd.getBoundingClientRect();
+      out.settingsSize = [Math.round(r.width), Math.round(r.height)];
+    }
+    const scTab = sd ? [...sd.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === '快捷键') : null;
+    if (scTab) { scTab.click(); await sleep(120); }
+    out.settingsShortcuts = sd ? sd.querySelectorAll('.set-table kbd').length : 0;
+    const aboutTab = sd ? [...sd.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === '关于') : null;
+    if (aboutTab) { aboutTab.click(); await sleep(150); }
+    out.settingsAbout = (sd?.querySelector('.settings-content')?.textContent || '').replace(/\\s+/g, ' ').slice(0, 160);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await sleep(150);
+    out.settingsClosedByEsc = !document.querySelector('.settings-dialog');
+  }
+  // Ctrl+, 打开再关
+  key(',', { ctrlKey: true });
+  await sleep(250);
+  out.settingsOpenByShortcut = !!document.querySelector('.settings-dialog');
+  key(',', { ctrlKey: true });
+  await sleep(150);
+  out.settingsToggledOff = !document.querySelector('.settings-dialog');
+  // 兜底：无论设置浮窗是否开着，确保关干净，避免影响后续断言
+  if (document.querySelector('.settings-dialog')) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await sleep(100);
+  }
+
 
   // --- 通知 / 托盘开关（点击两次恢复）---
   const notifBtn = [...document.querySelectorAll('.sidebar-foot button')].find((b) => b.textContent.trim() === '通知');
@@ -437,7 +481,7 @@ const check = (name, cond, extra = '') => checks.push({ name, ok: !!cond, extra 
 if (parsed && !parsed.error) {
   check('标题栏 46px 且为拖拽区', parsed.hasTitlebar && parsed.titlebarHeight === '46px' && parsed.appRegion === 'drag', `${parsed.titlebarHeight}/${parsed.appRegion}`)
   check('窗口控制 3 按钮', parsed.windowBtns === 3, String(parsed.windowBtns))
-  check('标题栏按钮包含 诊断/主题', (parsed.titleBtns || []).length === 2, JSON.stringify(parsed.titleBtns))
+  check('标题栏按钮包含 诊断/主题/设置', (parsed.titleBtns || []).length === 3 && (parsed.titleBtns || []).some((t) => t.startsWith('设置')), JSON.stringify(parsed.titleBtns))
   check('Ctrl+B 折叠/展开侧栏', String(parsed.collapsedClass).includes('sidebar-collapsed') && parsed.sidebarDisplay === 'none' && !String(parsed.restoredClass).includes('sidebar-collapsed'))
   check('侧栏项目/会话可展开', parsed.projectCount > 0 && parsed.sessionCount > 0, `${parsed.projectCount} 项目 / ${parsed.sessionCount} 会话`)
   check('会话右键菜单与 Esc 关闭', parsed.menuOpen && parsed.menuClosed && (parsed.menuItems || []).includes('从此处分叉'), JSON.stringify(parsed.menuItems))
@@ -461,6 +505,10 @@ if (parsed && !parsed.error) {
   check('诊断中心 Esc 关闭', parsed.diagClosedByEsc === true)
   check('Ctrl+D 开关诊断中心', parsed.diagOpenByShortcut === true && parsed.diagToggledOff === true)
   check('Ctrl+K 聚焦输入框', parsed.focusedTag === 'TEXTAREA', String(parsed.focusedTag))
+  check('设置浮窗：左导航 7 个分类 + role=dialog + Esc 关闭', parsed.hasSettingsBtn === true && parsed.settingsOpen === true && parsed.settingsRole === 'dialog' && JSON.stringify(parsed.settingsTabs) === JSON.stringify(['通用', '对话', '侧栏与项目', '快捷键', '模型与供应商', '路径与数据', '关于']) && parsed.settingsClosedByEsc === true, JSON.stringify(parsed.settingsTabs))
+  check('设置开关即时生效并持久化（通用 tab 的关闭到托盘）', parsed.settingsToggle && parsed.settingsToggle.before !== parsed.settingsToggle.after && parsed.settingsToggle.restored === parsed.settingsToggle.before, JSON.stringify(parsed.settingsToggle))
+  check('设置内容：快捷键表 + 关于页版本信息', (parsed.settingsShortcuts || 0) >= 6 && /CC Desktop/.test(parsed.settingsAbout || '') && /Electron/.test(parsed.settingsAbout || ''), JSON.stringify({ shortcuts: parsed.settingsShortcuts, about: (parsed.settingsAbout || '').slice(0, 80) }))
+  check('Ctrl+, 开关设置浮窗', parsed.settingsOpenByShortcut === true && parsed.settingsToggledOff === true)
   check('通知开关可切换并持久化', parsed.notifToggle && parsed.notifToggle.before !== parsed.notifToggle.after && parsed.notifToggle.persisted === (parsed.notifToggle.after === 'true') && parsed.notifRestored === (parsed.notifToggle.before === 'true'), JSON.stringify(parsed.notifToggle))
   check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === (parsed.trayToggle.before === 'true'), JSON.stringify(parsed.trayToggle))
   check('消息行启用 content-visibility', parsed.contentVisibility === 'auto', String(parsed.contentVisibility))
