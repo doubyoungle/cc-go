@@ -1,4 +1,4 @@
-# CC Desktop 开发环境清单（本机实测，2026-12-18）
+# CC Go 开发环境清单（本机实测，2026-12-18）
 
 > 配套文档：[PLAN.md](./PLAN.md)（可行性与规划）、[PLAN.html](./PLAN.html)。
 > 本文件的 HTML 版：[DEV-ENV.html](./DEV-ENV.html)。
@@ -56,7 +56,7 @@ git config --global core.longpaths true
 
 # 3.4（可选）Defender 排除构建目录，明显提速
 #     管理员 PowerShell：
-#     Add-MpPreference -ExclusionPath "$env:USERPROFILE\Documents\cc-desktop"
+#     Add-MpPreference -ExclusionPath "$env:USERPROFILE\Documents\cc-go"
 #     Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\electron\Cache"
 #     Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\electron-builder\Cache"
 ```
@@ -100,7 +100,7 @@ git config --global core.longpaths true
 
 ## 6. 目录与路径（已迁移）
 
-- **工程位置**：`C:\Users\Administrator\Documents\cc-desktop`（纯英文、无空格）。原先的 `Documents\Pi Desktop\Claude-desktop\docs` 已整体搬到这里，之后所有开发都在新目录进行。
+- **工程位置**：`C:\Users\Administrator\Documents\cc-go`（纯英文、无空格）。原先的 `Documents\Pi Desktop\Claude-desktop\docs` 已整体搬到这里，之后所有开发都在新目录进行。
 - 当前 `LongPathsEnabled = 0`：`node_modules` 偶有超 260 字符路径的包，建议按 §3.3 打开，或至少 `git config --global core.longpaths true`。
 - 仓库还未 `git init`，M0 第一步就建仓库（`.gitignore` 排除 `node_modules`、`out`、`dist`、`release`）。
 
@@ -134,7 +134,7 @@ git config --global core.longpaths true
 |---|---|
 | `.npmrc` | `registry=https://registry.npmmirror.com`、`electron_mirror=https://registry.npmmirror.com/-/binary/electron/`、`electron_builder_binaries_mirror=https://registry.npmmirror.com/-/binary/electron-builder-binaries/`（环境变量最可靠，`.npmrc` 一并写上保证可复现） |
 | `electron.vite.config.ts` | main / preload / renderer 三段配置 |
-| `electron-builder.yml` | `appId: com.ccdesktop.app`、`productName: CC Desktop`、`artifactName: cc-desktop-${version}-setup.exe`、`win.target: nsis`、`directories.output: release`；自用可不签名 |
+| `electron-builder.yml` | `appId: com.ccgo.app`、`productName: CC Go`、`artifactName: cc-go-${version}-setup.exe`、`win.target: nsis`、`directories.output: release`；自用可不签名 |
 | `package.json` | `engines.node >= 22.12`、`scripts`: `dev` / `build` / `typecheck` / `test` / `dist:win` |
 | `.gitignore` | `node_modules/`、`out/`、`dist/`、`release/`、`.npmrc`（若含私有信息则忽略；本项目无） |
 

@@ -82,9 +82,9 @@ function createTray(): void {
     const img = nativeImage.createFromPath(trayIconPath())
     if (img.isEmpty()) return
     tray = new Tray(process.platform === 'win32' ? img.resize({ width: 16, height: 16 }) : img)
-    tray.setToolTip('CC Desktop')
+    tray.setToolTip('CC Go')
     const items: MenuItemConstructorOptions[] = [
-      { label: '显示 CC Desktop', click: () => showMainWindow() },
+      { label: '显示 CC Go', click: () => showMainWindow() },
       {
         label: '新会话',
         click: () => {
@@ -146,7 +146,7 @@ function createWindow(): void {
     height: alignDip(820),
     minWidth: alignDip(920),
     minHeight: alignDip(620),
-    title: 'CC Desktop',
+    title: 'CC Go',
     backgroundColor: '#0f1115',
     show: false,
     // 仿 PI-Desktop：无系统标题栏，标题栏由渲染层自绘（含拖拽区与窗口按钮）
@@ -512,7 +512,7 @@ function registerIpc(): void {
 }
 
 /**
- * 单实例限制：打包版只允许运行一个 CC Desktop。
+ * 单实例限制：打包版只允许运行一个 CC Go。
  * 第二个进程拿不到锁 → 立即退出（不创建窗口/托盘/IPC）；已有实例收到 second-instance 后把窗口抬到前台。
  * 开发模式（`npm run dev` / 直接用 electron 跑源码）不加锁，免得挡住自动化自检。
  */

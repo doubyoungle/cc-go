@@ -71,7 +71,7 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps): React.JSX.
         <p className="pd-kept">磁盘上的文件夹不会被删除。</p>
         <p className="hint">
           同时会从 <code>~/.claude.json</code> 中移除该项目的记录（原文件已备份到
-          <code>%APPDATA%\cc-desktop\backups</code>）。
+          <code>%APPDATA%\cc-go\backups</code>）。
         </p>
         <div className="modal-actions">
           <button type="button" onClick={onCancel} disabled={busy}>

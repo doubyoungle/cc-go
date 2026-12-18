@@ -493,7 +493,7 @@ async function removeRegisteredProject(
     }
   }
   for (const k of keys) delete map[k]
-  const tmp = `${file}.cc-desktop.tmp`
+  const tmp = `${file}.cc-go.tmp`
   await writeFile(tmp, JSON.stringify(j, null, 2), 'utf8')
   await rename(tmp, file)
   return { removed: true, backup }

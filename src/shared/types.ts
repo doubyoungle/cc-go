@@ -62,9 +62,9 @@ export interface PreflightSnapshot {
   gateway: GatewaySnapshot
   cli: CliSnapshot
   models: ModelOption[]
-  /** 桌面应用版本（CC Desktop，不是 CLI） */
+  /** 桌面应用版本（CC Go，不是 CLI） */
   appVersion: string
-  /** 应用 userData 目录（%APPDATA%\cc-desktop）：backups / settings.json 都在这里 */
+  /** 应用 userData 目录（%APPDATA%\cc-go）：backups / settings.json 都在这里 */
   userData: string
 }
 
@@ -315,7 +315,7 @@ export type WindowControlAction = 'getState' | 'minimize' | 'toggleMaximize' | '
 
 export type ThemeMode = 'auto' | 'light' | 'dark'
 
-/** 应用自身设置（%APPDATA%/cc-desktop/settings.json；不写 ~/.claude） */
+/** 应用自身设置（%APPDATA%/cc-go/settings.json；不写 ~/.claude） */
 export interface AppSettings {
   /** 主题：auto 跟随系统 / light / dark */
   theme: ThemeMode

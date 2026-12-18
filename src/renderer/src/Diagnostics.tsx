@@ -20,9 +20,9 @@ type Tab = 'events' | 'stderr' | 'errors' | 'preflight'
 
 function buildReport(s: DiagnosticsSnapshot, resumeId: string): string {
   const lines: string[] = []
-  lines.push('## CC Desktop 诊断报告')
+  lines.push('## CC Go 诊断报告')
   lines.push(`时间: ${s.at}`)
-  lines.push(`版本: CC Desktop ${s.appVersion} · Electron ${s.electron} · Chrome ${s.chrome} · Node ${s.node}`)
+  lines.push(`版本: CC Go ${s.appVersion} · Electron ${s.electron} · Chrome ${s.chrome} · Node ${s.node}`)
   lines.push(`平台: ${s.platform}`)
   lines.push(`claude 目录: ${s.claudeHome || '(未知)'}`)
   lines.push(`应用设置文件: ${s.settingsPath}`)
@@ -128,7 +128,7 @@ export function Diagnostics({
             <dl className="kv diag-kv">
               <dt>版本</dt>
               <dd className="mono">
-                CC Desktop {snap.appVersion} · Electron {snap.electron} · Chrome {snap.chrome} · Node {snap.node}
+                CC Go {snap.appVersion} · Electron {snap.electron} · Chrome {snap.chrome} · Node {snap.node}
               </dd>
               <dt>平台</dt>
               <dd className="mono">{snap.platform}</dd>

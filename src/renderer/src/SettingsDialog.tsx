@@ -100,7 +100,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
             </button>
           ))}
           <div className="settings-nav-foot">
-            {preflight?.appVersion ? `CC Desktop v${preflight.appVersion}` : 'CC Desktop'}
+            {preflight?.appVersion ? `CC Go v${preflight.appVersion}` : 'CC Go'}
           </div>
         </aside>
 
@@ -330,7 +330,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                 <div className="set-kv">
                   <div>
                     <span>应用</span>
-                    <code>CC Desktop {preflight?.appVersion ?? snapshot?.appVersion ?? '—'}</code>
+                    <code>CC Go {preflight?.appVersion ?? snapshot?.appVersion ?? '—'}</code>
                   </div>
                   <div>
                     <span>Electron</span>
@@ -350,10 +350,10 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                   </div>
                 </div>
                 <p className="set-hint">
-                  CC Desktop 把 Claude Code CLI（官方 Agent SDK）包成桌面 App：配置、认证、模型与供应商、会话全部直接复用{' '}
+                  CC Go 把 Claude Code CLI（官方 Agent SDK）包成桌面 App：配置、认证、模型与供应商、会话全部直接复用{' '}
                   <code>~/.claude</code>，不另存模型库。
                 </p>
-                <button onClick={() => props.onOpenExternal('https://github.com/doubyoungle/cc-desktop')}>
+                <button onClick={() => props.onOpenExternal('https://github.com/doubyoungle/cc-go')}>
                   打开 GitHub 仓库
                 </button>
               </>

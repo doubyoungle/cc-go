@@ -40,7 +40,7 @@ const sessions = await import(pathToFileURL(path.join(outDir, 'sessions.mjs')).h
 
 const workdir = path.join(outDir, 'm1-work')
 fs.mkdirSync(workdir, { recursive: true })
-fs.writeFileSync(path.join(workdir, 'README.txt'), 'cc-desktop M1 smoke\n', 'utf8')
+fs.writeFileSync(path.join(workdir, 'README.txt'), 'cc-go M1 smoke\n', 'utf8')
 
 const failures = []
 const check = (name, ok, detail = '') => {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CC Desktop 开发环境清单</title>
+<title>CC Go 开发环境清单</title>
 <style>
 :root{
   --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
@@ -79,7 +79,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <a class="toc-2" href="#h10">9. 验收：5 条自检</a>
 </nav>
 <main>
-<h1>CC Desktop 开发环境清单（本机实测，2026-12-18）</h1>
+<h1>CC Go 开发环境清单（本机实测，2026-12-18）</h1>
 <blockquote>
 <p>配套文档：<a href="./PLAN.md">PLAN.md</a>（可行性与规划）、<a href="./PLAN.html">PLAN.html</a>。
 本文件的 HTML 版：<a href="./DEV-ENV.html">DEV-ENV.html</a>。</p>
@@ -191,7 +191,7 @@ git config --global core.longpaths true
 
 # 3.4（可选）Defender 排除构建目录，明显提速
 #     管理员 PowerShell：
-#     Add-MpPreference -ExclusionPath &quot;$env:USERPROFILE\Documents\cc-desktop&quot;
+#     Add-MpPreference -ExclusionPath &quot;$env:USERPROFILE\Documents\cc-go&quot;
 #     Add-MpPreference -ExclusionPath &quot;$env:LOCALAPPDATA\electron\Cache&quot;
 #     Add-MpPreference -ExclusionPath &quot;$env:LOCALAPPDATA\electron-builder\Cache&quot;
 </code></pre>
@@ -323,7 +323,7 @@ git config --global core.longpaths true
 <hr>
 <h2 id="h6">6. 目录与路径（已迁移）<a class="anchor" href="#h6" aria-hidden="true">#</a></h2>
 <ul>
-<li><strong>工程位置</strong>：<code>C:\Users\Administrator\Documents\cc-desktop</code>（纯英文、无空格）。原先的 <code>Documents\Pi Desktop\Claude-desktop\docs</code> 已整体搬到这里，之后所有开发都在新目录进行。</li>
+<li><strong>工程位置</strong>：<code>C:\Users\Administrator\Documents\cc-go</code>（纯英文、无空格）。原先的 <code>Documents\Pi Desktop\Claude-desktop\docs</code> 已整体搬到这里，之后所有开发都在新目录进行。</li>
 <li>当前 <code>LongPathsEnabled = 0</code>：<code>node_modules</code> 偶有超 260 字符路径的包，建议按 §3.3 打开，或至少 <code>git config --global core.longpaths true</code>。</li>
 <li>仓库还未 <code>git init</code>，M0 第一步就建仓库（<code>.gitignore</code> 排除 <code>node_modules</code>、<code>out</code>、<code>dist</code>、<code>release</code>）。</li>
 </ul>
@@ -411,7 +411,7 @@ git config --global core.longpaths true
 </tr>
 <tr>
 <td><code>electron-builder.yml</code></td>
-<td><code>appId: com.ccdesktop.app</code>、<code>productName: CC Desktop</code>、<code>artifactName: cc-desktop-${version}-setup.exe</code>、<code>win.target: nsis</code>、<code>directories.output: release</code>；自用可不签名</td>
+<td><code>appId: com.ccgo.app</code>、<code>productName: CC Go</code>、<code>artifactName: cc-go-${version}-setup.exe</code>、<code>win.target: nsis</code>、<code>directories.output: release</code>；自用可不签名</td>
 </tr>
 <tr>
 <td><code>package.json</code></td>

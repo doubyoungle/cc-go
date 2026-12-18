@@ -118,7 +118,7 @@ const toolCount = turns.reduce((n, t) => n + t.parts.reduce((k, p) => k + (p.kin
 const now = new Date();
 
 let md = '';
-md += '# CC Desktop 项目会话记录（PI-Desktop 会话导出）\n\n';
+md += '# CC Go 项目会话记录（PI-Desktop 会话导出）\n\n';
 md += `> 会话 ID：\`${header.sessionId ?? '(unknown)'}\`　开始：${header.createdAt ? fmtDate(header.createdAt) : '?'}　导出：${fmtDate(now)}\n`;
 md += `> 轮次：${turns.length}（用户消息）　工具调用：${toolCount}\n`;
 md += `> 来源：\`${file.replace(os.homedir(), '%USERPROFILE%')}\`（PI-Desktop 会话存储）\n`;

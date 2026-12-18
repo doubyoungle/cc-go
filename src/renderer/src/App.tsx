@@ -114,7 +114,7 @@ export function App(): React.JSX.Element {
   const [thinkingTokens, setThinkingTokens] = useState(0)
   const [promptSuggestion, setPromptSuggestion] = useState('')
   const settingsRef = useRef(settings)
-  const titleRef = useRef('CC Desktop')
+  const titleRef = useRef('CC Go')
   const stickRef = useRef(true)
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const startedRef = useRef(false)
@@ -332,7 +332,7 @@ export function App(): React.JSX.Element {
           setPending((n) => Math.max(0, n - 1))
           if (!ev.local && settingsRef.current.notifications && !document.hasFocus()) {
             void window.cc.notify({
-              title: `CC Desktop · ${titleRef.current}`,
+              title: `CC Go · ${titleRef.current}`,
               body: ev.isError ? '回合出错，回到窗口查看' : '回合已完成'
             })
           }
@@ -846,7 +846,7 @@ export function App(): React.JSX.Element {
   }, [settings.projectAliases])
 
   useEffect(() => {
-    titleRef.current = activeSummary?.title ?? 'CC Desktop'
+    titleRef.current = activeSummary?.title ?? 'CC Go'
   }, [activeSummary])
 
   /* ---------- 输入建议：Claude Code 自带的「下一句提示」（prompt_suggestion） ---------- */
@@ -902,7 +902,7 @@ export function App(): React.JSX.Element {
   return (
     <div className="app">
       <TitleBar
-        title={activeSummary?.title ?? 'CC Desktop'}
+        title={activeSummary?.title ?? 'CC Go'}
         sidebarOpen={sidebarOpen}
         theme={settings.theme}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}

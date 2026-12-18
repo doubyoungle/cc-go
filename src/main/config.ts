@@ -15,7 +15,7 @@ import type {
 } from '../shared/types'
 
 /** 应用注入给 CLI 子进程的 entrypoint 标识（见 docs/PLAN.md §10.1） */
-export const APP_ENTRYPOINT = 'cc-desktop'
+export const APP_ENTRYPOINT = 'cc-go'
 
 export interface RunResult {
   ok: boolean

@@ -1,6 +1,6 @@
 /**
  * M4：桌面应用自身设置。
- * 存在 Electron 的 userData 目录（%APPDATA%/cc-desktop/settings.json），
+ * 存在 Electron 的 userData 目录（%APPDATA%/cc-go/settings.json），
  * 只放窗口/主题/通知这类「桌面端偏好」，**不写** `~/.claude` 里的任何配置。
  */
 import { app, nativeTheme } from 'electron'

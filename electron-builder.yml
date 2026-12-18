@@ -1,7 +1,7 @@
-appId: com.ccdesktop.app
-productName: CC Desktop
-artifactName: cc-desktop-${version}-setup.${ext}
-copyright: CC Desktop
+appId: com.ccgo.app
+productName: CC Go
+artifactName: cc-go-${version}-setup.${ext}
+copyright: CC Go
 directories:
   output: release
   buildResources: build
@@ -16,7 +16,7 @@ extraResources:
     to: tray.png
 npmRebuild: false
 win:
-  executableName: cc-desktop
+  executableName: cc-go
   icon: build/icon.ico
   target:
     - target: nsis
@@ -26,5 +26,5 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  shortcutName: CC Desktop
-  uninstallDisplayName: CC Desktop
+  shortcutName: CC Go
+  uninstallDisplayName: CC Go

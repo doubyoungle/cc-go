@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CC Desktop 开发计划</title>
+<title>CC Go 开发计划</title>
 <style>
 :root{
   --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
@@ -98,7 +98,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <a class="toc-2" href="#h29">附录 C：与 PI-Desktop 的架构对照（借鉴点）</a>
 </nav>
 <main>
-<h1>CC Desktop（Claude Code CLI 宿主）—— 可行性评估与实施规划</h1>
+<h1>CC Go（Claude Code CLI 宿主）—— 可行性评估与实施规划</h1>
 <blockquote>
 <p>版本：v0.1（2026-12-18）　撰写依据：本机 Windows 11 + Claude Code CLI 2.1.348 + <code>@anthropic-ai/claude-agent-sdk@0.3.352</code> 的<strong>实测验证</strong>，以及对本机已安装 PI-Desktop（Electron, <code>app.asar</code>）的架构拆解。
 相关文档：<a href="./PLAN.html">PLAN.html</a>（同内容可读版）</p>
@@ -118,7 +118,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <th></th>
 <th>PI-Desktop</th>
 <th>官方 Claude Desktop</th>
-<th><strong>CC-Desktop（本项目）</strong></th>
+<th><strong>CC Go（本项目）</strong></th>
 </tr>
 </thead>
 <tbody><tr>
@@ -289,19 +289,19 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>18</td>
 <td><code>CLAUDE_CODE_ENTRYPOINT</code> 可控性</td>
 <td><code>--print</code> 搭配不同环境值各跑一次</td>
-<td><code>cc-desktop</code>/<code>claude-desktop</code>/<code>local-agent</code>/<code>mcp</code>/<code>unknown-host-xyz</code> 均被原样记录；<code>cli</code> 被强制改写为 <code>sdk-cli</code></td>
+<td><code>cc-go</code>/<code>claude-desktop</code>/<code>local-agent</code>/<code>mcp</code>/<code>unknown-host-xyz</code> 均被原样记录；<code>cli</code> 被强制改写为 <code>sdk-cli</code></td>
 </tr>
 <tr>
 <td>19</td>
 <td>真终端 <code>/resume</code> picker（PTY 实测）</td>
-<td><code>node-pty</code> 起 <code>claude --resume</code>，同目录一条 <code>sdk-cli</code> + 一条 <code>cc-desktop</code> 会话</td>
-<td>列出 <code>cc-desktop</code> 会话、<strong>不列</strong> <code>sdk-cli</code> 会话；<code>listSessions({includeProgrammatic:false})</code> 一致（1 vs 0）</td>
+<td><code>node-pty</code> 起 <code>claude --resume</code>，同目录一条 <code>sdk-cli</code> + 一条 <code>cc-go</code> 会话</td>
+<td>列出 <code>cc-go</code> 会话、<strong>不列</strong> <code>sdk-cli</code> 会话；<code>listSessions({includeProgrammatic:false})</code> 一致（1 vs 0）</td>
 </tr>
 <tr>
 <td>20</td>
 <td>entrypoint 对能力面与提示词的副作用</td>
 <td>对比 <code>system:init</code> 与 <code>prompt_snapshot</code></td>
-<td><code>cc-desktop</code>：28 工具（+Artifact×3）/ 6 agents（+claude-code-guide）/ 20 skills / 53 slash / 提示词 +968 字符；<code>sdk-cli</code> 基线 25/5/19/52；<code>local-agent</code> 32/6/<strong>2</strong>/35</td>
+<td><code>cc-go</code>：28 工具（+Artifact×3）/ 6 agents（+claude-code-guide）/ 20 skills / 53 slash / 提示词 +968 字符；<code>sdk-cli</code> 基线 25/5/19/52；<code>local-agent</code> 32/6/<strong>2</strong>/35</td>
 </tr>
 <tr>
 <td>21</td>
@@ -312,7 +312,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>22</td>
 <td><strong>新 env 下模型选取仍读 settings.json（用户级）</strong></td>
-<td><code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 且不传 <code>--model</code>，与默认 <code>sdk-cli</code> 对照</td>
+<td><code>CLAUDE_CODE_ENTRYPOINT=cc-go</code> 且不传 <code>--model</code>，与默认 <code>sdk-cli</code> 对照</td>
 <td>两者 <code>system:init.model</code> 都是 settings.json 的 <code>deepseek/deepseek-flash[1m]</code>；<code>api-request-route=customEndpoint/token</code>（证明 settings 里的 <code>ANTHROPIC_BASE_URL</code>/<code>ANTHROPIC_AUTH_TOKEN</code> 生效）；<code>api-request.params</code> 的 <code>model</code>、<code>output_config.effort</code> 完全一致</td>
 </tr>
 <tr>
@@ -324,8 +324,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>24</td>
 <td><strong>生产路径：SDK <code>query()</code> + <code>options.env</code> 注入</strong></td>
-<td>不传 <code>model</code> 选项，<code>env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: &#39;cc-desktop&#39;, CLAUDE_AGENT_SDK_CLIENT_APP: &#39;cc-desktop/0.1.0&#39; }</code></td>
-<td><code>init.model = deepseek/deepseek-flash[1m]</code>（= settings.json）、<code>tools = 28</code>、<code>result = success</code>、会话 <code>entrypoint = cc-desktop</code></td>
+<td>不传 <code>model</code> 选项，<code>env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: &#39;cc-go&#39;, CLAUDE_AGENT_SDK_CLIENT_APP: &#39;cc-go/0.1.0&#39; }</code></td>
+<td><code>init.model = deepseek/deepseek-flash[1m]</code>（= settings.json）、<code>tools = 28</code>、<code>result = success</code>、会话 <code>entrypoint = cc-go</code></td>
 </tr>
 <tr>
 <td>25</td>
@@ -347,8 +347,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <li><strong>SDK 会把整棵设置树解析出「谁提供的」</strong>（<code>provenance.model → {source:&quot;user&quot;, path:&quot;C:\\Users\\Administrator\\.claude\\settings.json&quot;}</code>）→ 可以直接做一个「当前模型来自哪个文件」的透明视图，这是 PI-Desktop 做不到的。</li>
 <li><code>canUseTool</code> 返回 <code>updatedPermissions: PermissionUpdate[]</code>（<code>addRules</code> + <code>destination: session/project/user</code>）即可实现「总是允许」，<strong>由 CLI 自己落盘</strong>，桌面端不必手写 <code>settings.local.json</code>。</li>
 <li>实测 <code>document</code>/<code>image</code> 属于 <code>SDKUserMessage.message.content</code> 支持的 block 类型（见 <code>sdk.d.ts</code>），图片/文件附件可行。</li>
-<li><strong>终端 <code>/resume</code> 的隐藏规则（源码级确认）</strong>：<code>sdk.mjs</code> 的 <code>_K(head, tail)</code> 只在这三种情况下隐藏会话 —— <code>entrypoint ∈ {sdk-cli, sdk-ts, sdk-py}</code>、<code>nestedSession: true</code>、<code>sessionKind ∈ {daemon, daemon-worker}</code>。因此用 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 起的会话会被终端列表正常显示（已用真 TTY 验证）。</li>
-<li><strong><code>CLAUDE_CODE_ENTRYPOINT</code> 可控但取值要挑</strong>：任何非 <code>sdk-*</code> 值都会多出 Artifact 三件套与一段提示词；<code>local-agent</code> 会把 skills/slash 砍到 2/35（不可用）；<code>cli</code> 会被强制改回 <code>sdk-cli</code>；<code>cc-desktop</code>、<code>mcp</code> 接近基线能力集。详见 §10.1。</li>
+<li><strong>终端 <code>/resume</code> 的隐藏规则（源码级确认）</strong>：<code>sdk.mjs</code> 的 <code>_K(head, tail)</code> 只在这三种情况下隐藏会话 —— <code>entrypoint ∈ {sdk-cli, sdk-ts, sdk-py}</code>、<code>nestedSession: true</code>、<code>sessionKind ∈ {daemon, daemon-worker}</code>。因此用 <code>CLAUDE_CODE_ENTRYPOINT=cc-go</code> 起的会话会被终端列表正常显示（已用真 TTY 验证）。</li>
+<li><strong><code>CLAUDE_CODE_ENTRYPOINT</code> 可控但取值要挑</strong>：任何非 <code>sdk-*</code> 值都会多出 Artifact 三件套与一段提示词；<code>local-agent</code> 会把 skills/slash 砍到 2/35（不可用）；<code>cli</code> 会被强制改回 <code>sdk-cli</code>；<code>cc-go</code>、<code>mcp</code> 接近基线能力集。详见 §10.1。</li>
 <li><strong><code>Options.env</code> 是整体替换子进程环境</strong>（不是合并），必须自己展开 <code>process.env</code>；SDK 另提供 <code>CLAUDE_AGENT_SDK_CLIENT_APP</code> 供宿主标识自己。</li>
 <li><strong>每发一条用户消息，CLI 都会重新发一次 <code>system:init</code></strong>（实测 <code>init</code> 次数 = 轮数，session id 不变）。因此 UI 不能假设 init 只出现一次；<code>slash_commands</code> / <code>terminal_slash_commands</code> 取最新一次即可。</li>
 <li><strong>运行时切换能力</strong>：<code>Query.setPermissionMode()</code>、<code>Query.setModel()</code>、<code>Query.applyFlagSettings({ effortLevel })</code> 都是 SDK 控制请求，<strong>只在流式输入（长驻）模式下可用</strong>；<code>effort</code> 也可以在 <code>query()</code> 的 options 里给初值。已接入 M2。</li>
@@ -433,8 +433,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <li>无论哪个二进制，读的都是同一份 <code>~/.claude/**</code>，<strong>配置复用不变</strong>。</li>
 <li>启动时在诊断面板显示两者版本，并提供「系统 CLI 更新了」提示。</li>
 <li>子进程环境（每次 spawn 注入，依据见 §10.1）：<ul>
-<li><code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> → 会话记为 <code>cc-desktop</code>，终端 <code>/resume</code> 可列出；</li>
-<li><code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/&lt;version&gt;</code> → 宿主自我标识（进 User-Agent）；</li>
+<li><code>CLAUDE_CODE_ENTRYPOINT=cc-go</code> → 会话记为 <code>cc-go</code>，终端 <code>/resume</code> 可列出；</li>
+<li><code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/&lt;version&gt;</code> → 宿主自我标识（进 User-Agent）；</li>
 <li><code>Options.env</code> 是<strong>整体替换</strong>子进程环境，必须 <code>{ ...process.env, ... }</code>；</li>
 <li>首次会话落盘后校验 JSONL 的 <code>entrypoint</code>，不符则告警并回退默认 <code>sdk-cli</code>。</li>
 </ul>
@@ -641,7 +641,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>中</td>
 <td>依赖未公开的 <code>CLAUDE_CODE_ENTRYPOINT</code> 环境变量</td>
-<td>实测 CLI 2.1.348 接受自定义值并原样写入 JSONL（<code>cc-desktop</code>、<code>mcp</code>、<code>unknown-host-xyz</code> 均可）；<code>cli</code> 会被强制改写回 <code>sdk-cli</code></td>
+<td>实测 CLI 2.1.348 接受自定义值并原样写入 JSONL（<code>cc-go</code>、<code>mcp</code>、<code>unknown-host-xyz</code> 均可）；<code>cli</code> 会被强制改写回 <code>sdk-cli</code></td>
 <td>首次会话落盘后自检 JSONL 的 <code>entrypoint</code>，不符即告警并回退 <code>sdk-cli</code>（兜底：<code>claude --resume &lt;uuid&gt;</code> / <code>claude -c</code>）；设置项可关闭；升级 SDK/CLI 时做回归</td>
 </tr>
 <tr>
@@ -698,7 +698,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <ul>
 <li><strong>单元</strong>：事件归一化（用实测样例做 fixture：<code>init</code>/<code>stream_event</code>/<code>assistant</code>/<code>result</code>/<code>api_error</code>；JSONL 的 <code>attachment</code>/<code>api-request-blob</code>/<code>queue-operation</code>）；<code>message.id</code> 合并；设置解析与 provenance；模型来源级联。</li>
 <li><strong>集成</strong>（需要真实网关）：新建会话→流式→权限弹窗→授权→落盘→重连续聊；429 路径；网关未启动路径；<code>--model</code> 无效 id 路径。</li>
-<li><strong>共用性回归</strong>（核心验收）：桌面端建的会话在终端 <code>/resume</code> 列表可见（JSONL <code>entrypoint</code> 应为 <code>cc-desktop</code>，非 <code>sdk-cli</code>）且可续；终端建的会话在桌面端可见/可续；改名后两端一致；同一份 <code>settings.json</code> 改动后两端同时生效。</li>
+<li><strong>共用性回归</strong>（核心验收）：桌面端建的会话在终端 <code>/resume</code> 列表可见（JSONL <code>entrypoint</code> 应为 <code>cc-go</code>，非 <code>sdk-cli</code>）且可续；终端建的会话在桌面端可见/可续；改名后两端一致；同一份 <code>settings.json</code> 改动后两端同时生效。</li>
 <li><strong>性能</strong>：2 MB 会话首屏 &lt;300 ms；流式渲染 60 fps；冷启动 &lt;2 s。</li>
 <li><strong>手工验收清单</strong>：见 §1.1 六条，逐条打勾。</li>
 </ul>
@@ -736,13 +736,13 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>10.3</td>
 <td>会话可见性（用户要求双向可见）</td>
-<td><strong>方案 C</strong>：启动 CLI 时注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>（+ <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/0.1.0</code>），会话记为 <code>cc-desktop</code> → 终端 <code>/resume</code> 可见；反向可见无需处理</td>
-<td>真 TTY 验证 picker 列出 <code>cc-desktop</code> 会话、过滤 <code>sdk-cli</code>；详见 §10.1；附带获得与终端一致的工具面</td>
+<td><strong>方案 C</strong>：启动 CLI 时注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-go</code>（+ <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/0.1.0</code>），会话记为 <code>cc-go</code> → 终端 <code>/resume</code> 可见；反向可见无需处理</td>
+<td>真 TTY 验证 picker 列出 <code>cc-go</code> 会话、过滤 <code>sdk-cli</code>；详见 §10.1；附带获得与终端一致的工具面</td>
 </tr>
 <tr>
 <td>10.4</td>
 <td>应用命名（用户委托给建议）</td>
-<td>见 §10.2 命名表：<strong>CC Desktop / CC 桌面</strong>，包名 <code>cc-desktop</code>，appId <code>com.ccdesktop.app</code></td>
+<td>见 §10.2 命名表：<strong>CC Go / CC 桌面</strong>，包名 <code>cc-go</code>，appId <code>com.ccgo.app</code></td>
 <td>若将来公开分发，优先使用不含 Anthropic 商标的名字</td>
 </tr>
 <tr>
@@ -760,8 +760,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>10.7</td>
 <td>M4 交付范围</td>
-<td><strong>已完成</strong>：应用自身设置 <code>%APPDATA%\\cc-desktop\\settings.json</code>（theme/notifications/minimizeToTray，不写 <code>~/.claude</code>）；主题 auto/light/dark（<code>data-theme</code> + CSS 变量）；全局快捷键 Ctrl+N/B/K/./D；托盘（显示/新会话/诊断/退出）；回合结束未聚焦时系统通知；诊断中心（200 事件 / 60 stderr / 20 API 错误环形缓冲 + 复制报告 + <code>claude --resume</code>）；性能（<code>memo</code> + <code>content-visibility</code> + 智能自动滚动）；零依赖图标脚本 + NSIS 安装包。<strong>未做</strong>：自动更新（electron-updater 需发布源）、i18n、真正虚拟列表、代码签名</td>
-<td>启动时 <code>applyThemeSource(getSettings())</code>；设置只写 userData；<code>check:ui</code> 作为回归门槛（dev 与打包版各 19 项）；<code>release/cc-desktop-0.1.0-setup.exe</code> 为未签名产物</td>
+<td><strong>已完成</strong>：应用自身设置 <code>%APPDATA%\\cc-go\\settings.json</code>（theme/notifications/minimizeToTray，不写 <code>~/.claude</code>）；主题 auto/light/dark（<code>data-theme</code> + CSS 变量）；全局快捷键 Ctrl+N/B/K/./D；托盘（显示/新会话/诊断/退出）；回合结束未聚焦时系统通知；诊断中心（200 事件 / 60 stderr / 20 API 错误环形缓冲 + 复制报告 + <code>claude --resume</code>）；性能（<code>memo</code> + <code>content-visibility</code> + 智能自动滚动）；零依赖图标脚本 + NSIS 安装包。<strong>未做</strong>：自动更新（electron-updater 需发布源）、i18n、真正虚拟列表、代码签名</td>
+<td>启动时 <code>applyThemeSource(getSettings())</code>；设置只写 userData；<code>check:ui</code> 作为回归门槛（dev 与打包版各 19 项）；<code>release/cc-go-0.1.0-setup.exe</code> 为未签名产物</td>
 </tr>
 <tr>
 <td>10.8</td>
@@ -784,8 +784,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>10.11</td>
 <td>项目右键菜单（对齐 PI-Desktop）</td>
-<td><strong>1:1 复刻 PI-Desktop 的 <code>project.openActions</code></strong>：打开文件夹（<code>shell.openPath</code>）/ 编辑项目（显示名称别名 + 项目路径）/ 置顶项目·取消置顶 / 归档项目·恢复项目（应用设置 <code>archivedProjects</code>，由侧栏「显示已归档」控制显隐）/ 复制 ▸ 复制项目名称·复制项目路径（<code>clipboard.writeText</code>）/ 危险操作 ▸ 删除项目（PI 原文案确认框 + 运行中「停止任务并删除」）；项目行悬停 ＋ = 在项目中新建会话（对应 <code>projectNewTask</code>）。<strong>未复刻</strong>：Git 子菜单（PI-Desktop 的会话 worktree 机制，CC Desktop 没有）</td>
-<td>删除项目 = 删 <code>~/.claude/projects/&lt;项目&gt;</code> 目录（归属按 jsonl 里的 <code>cwd</code> 校验，不靠目录名猜；只允许删 projects 之内的路径）+ 从 <code>~/.claude.json</code> 的 <code>projects</code> 移除该项目（先备份到 <code>%APPDATA%\\cc-desktop\\backups</code>，临时文件 + 原子 rename，保持 2 空格缩进），<strong>不删</strong>源码目录；新 IPC <code>sessions:deleteProject</code> / <code>app:openPath</code> / <code>app:copyText</code>；<code>test:delproj</code> 9 项 + <code>check:ui</code> +4 项（共 34 项）</td>
+<td><strong>1:1 复刻 PI-Desktop 的 <code>project.openActions</code></strong>：打开文件夹（<code>shell.openPath</code>）/ 编辑项目（显示名称别名 + 项目路径）/ 置顶项目·取消置顶 / 归档项目·恢复项目（应用设置 <code>archivedProjects</code>，由侧栏「显示已归档」控制显隐）/ 复制 ▸ 复制项目名称·复制项目路径（<code>clipboard.writeText</code>）/ 危险操作 ▸ 删除项目（PI 原文案确认框 + 运行中「停止任务并删除」）；项目行悬停 ＋ = 在项目中新建会话（对应 <code>projectNewTask</code>）。<strong>未复刻</strong>：Git 子菜单（PI-Desktop 的会话 worktree 机制，CC Go 没有）</td>
+<td>删除项目 = 删 <code>~/.claude/projects/&lt;项目&gt;</code> 目录（归属按 jsonl 里的 <code>cwd</code> 校验，不靠目录名猜；只允许删 projects 之内的路径）+ 从 <code>~/.claude.json</code> 的 <code>projects</code> 移除该项目（先备份到 <code>%APPDATA%\\cc-go\\backups</code>，临时文件 + 原子 rename，保持 2 空格缩进），<strong>不删</strong>源码目录；新 IPC <code>sessions:deleteProject</code> / <code>app:openPath</code> / <code>app:copyText</code>；<code>test:delproj</code> 9 项 + <code>check:ui</code> +4 项（共 34 项）</td>
 </tr>
 <tr>
 <td>10.12</td>
@@ -815,13 +815,13 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>10.15a</td>
 <td>模型面板点选模型后不自动关闭</td>
 <td>点选模型后面板保持打开（焦点回到筛选框），方便接着调思考强度；点面板外或按 <code>Esc</code> 才关闭。</td>
-<td><a href="C:/Users/Administrator/Documents/cc-desktop/src/renderer/src/ComposerControls.tsx">ComposerControls.tsx</a> 模型选项 <code>onClick</code> 去掉 <code>setOpen(false)</code> 并回焦筛选框；<code>check:ui</code> 新增 1 项（共 52 项）：点选后仍开 → <code>Esc</code> 关 → 点外部关。</td>
+<td><a href="C:/Users/Administrator/Documents/cc-go/src/renderer/src/ComposerControls.tsx">ComposerControls.tsx</a> 模型选项 <code>onClick</code> 去掉 <code>setOpen(false)</code> 并回焦筛选框；<code>check:ui</code> 新增 1 项（共 52 项）：点选后仍开 → <code>Esc</code> 关 → 点外部关。</td>
 </tr>
 <tr>
 <td>10.16</td>
 <td>fix(packaging)：打包版无法启动 claude 原生二进制</td>
 <td>打包版发消息时报 <code>Claude Code native binary at ...\app.asar\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe exists but failed to launch</code>：SDK 在 asar 内 <code>require.resolve</code> 得到的是 asar 虚拟路径，文件“存在”但无法 spawn（<code>asarUnpack</code> 已把二进制解到 <code>app.asar.unpacked</code>）。</td>
-<td>新增 <code>src/main/binary.ts</code> 的 <code>resolveClaudeExecutable(appPath, resourcesPath)</code>：<code>CC_DESKTOP_CLAUDE_PATH</code> 覆盖 → <code>resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe</code>（打包）→ <code>&lt;appPath&gt;/node_modules/...</code>（开发）；<code>index.ts</code> 的 <code>agent:start</code> 以 <code>pathToClaudeCodeExecutable</code> 传给 SDK。实测：打包版（<code>electron-builder --dir</code> + NSIS 安装到 <code>%LOCALAPPDATA%\Programs\cc-desktop</code>）发消息成功拿到回复。</td>
+<td>新增 <code>src/main/binary.ts</code> 的 <code>resolveClaudeExecutable(appPath, resourcesPath)</code>：<code>CC_GO_CLAUDE_PATH</code> 覆盖 → <code>resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe</code>（打包）→ <code>&lt;appPath&gt;/node_modules/...</code>（开发）；<code>index.ts</code> 的 <code>agent:start</code> 以 <code>pathToClaudeCodeExecutable</code> 传给 SDK。实测：打包版（<code>electron-builder --dir</code> + NSIS 安装到 <code>%LOCALAPPDATA%\Programs\cc-go</code>）发消息成功拿到回复。</td>
 </tr>
 <tr>
 <td>10.17</td>
@@ -843,8 +843,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 </tr>
 <tr>
 <td>10.20</td>
-<td>单实例限制：不允许同时打开多个 cc-desktop</td>
-<td>用户要求一个系统里只跑一个 CC Desktop，第二次启动应把已有窗口抬到前台。</td>
+<td>单实例限制：不允许同时打开多个 cc-go</td>
+<td>用户要求一个系统里只跑一个 CC Go，第二次启动应把已有窗口抬到前台。</td>
 <td><code>index.ts</code>：<code>app.isPackaged</code> 时 <code>app.requestSingleInstanceLock()</code>；拿不到锁 → <code>app.quit()</code> 且 <code>whenReady</code> 直接 return（不注册 IPC / 不建窗口与托盘）；拿到锁则监听 <code>second-instance</code> → <code>showMainWindow()</code>（还原最小化、从托盘显示、聚焦）。开发模式不加锁，避免阻塞 <code>check:ui</code>。实测（打包版）：第二次启动主进程数恒为 1、窗口 1 个、第二进程退出码 0；最小化后再启动 → <code>IsIconic</code> true→false；dev 与打包版 <code>check:ui</code> 均 50/50。</td>
 </tr>
 <tr>
@@ -859,6 +859,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>用户发现侧栏有两个 SpaceMit（其一空）、SpaceMit 下会话不全（有的在 CLI/Desktop 能看到）。根因：① <code>~/.claude.json</code> 登记键是 <code>C:/…/SpaceMit</code> 正斜杠、会话 <code>cwd</code> 是 <code>C:\…\SpaceMit</code> 反斜杠，分组键只 <code>toLowerCase()</code> → 拆成两个项目；② SDK <code>listSessions</code> 对 20 个开头被填 0 的 jsonl 返回 <code>cwd: undefined</code>（靠侧车 <code>custom-title.json</code> 才列出），旧逻辑归到「(未知项目)」。</td>
 <td><code>sessions.ts</code>：分组键统一 <code>normCwd()</code>；登记项转反斜杠显示并合并；<code>sessionCwdIndex()</code> 用首行 → 整文件 → 目录名对照登记项三层补 cwd（带 mtime 缓存），摘要 cwd 同步补上；<code>test-session-grouping.mjs</code>（<code>npm run test:sync</code>）6 项断言。实测：SpaceMit 分组 12 → 31（另有子目录项目 1 个），(未知项目) 0；安装版 UI `SpaceMit</td>
 </tr>
+<tr>
+<td>10.23</td>
+<td>项目 / 应用更名：CC Desktop / cc-desktop → CC Go / cc-go</td>
+<td>用户要求把项目名和应用名都改为 cc go。</td>
+<td>全仓标识替换：<code>package.json</code>（<code>name</code> / <code>author</code>）、<code>electron-builder.yml</code>（<code>productName</code> / <code>artifactName</code> / <code>executableName</code> / <code>appId: com.ccgo.app</code> / <code>shortcutName</code> / <code>uninstallDisplayName</code>）、<code>CLAUDE_CODE_ENTRYPOINT=cc-go</code>、<code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/&lt;version&gt;</code>、<code>CC_DESKTOP_CLAUDE_PATH</code> → <code>CC_GO_CLAUDE_PATH</code>、userData <code>%APPDATA%\cc-go</code>（旧 <code>settings.json</code> 与 <code>backups</code> 已手工迁移）、临时文件后缀 <code>.cc-go.tmp</code>、界面 / 托盘 / 窗口标题 / 诊断报告 / <code>check:ui</code> 断言文案；README、PLAN、DEV-ENV 同步并重建 HTML（<code>docs/CONVERSATION.*</code> 是历史对话导出，保留原文）。验证：<code>typecheck</code>、<code>build</code>、dev 与安装版 <code>check:ui</code>、<code>smoke</code>（新会话 <code>entrypoint=cc-go</code>）、<code>test:sync</code>、<code>test:delproj</code>、<code>check:md</code> 全过；新 NSIS 包 <code>release/cc-go-0.1.0-setup.exe</code> 静默安装到 <code>%LOCALAPPDATA%\Programs\cc-go</code>（桌面 <code>CC Go.lnk</code>）。</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>
@@ -869,7 +875,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <li><code>sessionKind ∈ { daemon, daemon-worker }</code>。</li>
 </ol>
 <p>只要 entrypoint 不是那三个值，终端 <code>/resume</code> 就会列出该会话。</p>
-<p><strong>方案</strong>：启动 CLI 时向子进程环境注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>，同时设 <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/0.1.0</code>（SDK 文档给出的宿主自报名方式）。实测（CLI 2.1.348）：</p>
+<p><strong>方案</strong>：启动 CLI 时向子进程环境注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-go</code>，同时设 <code>CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/0.1.0</code>（SDK 文档给出的宿主自报名方式）。实测（CLI 2.1.348）：</p>
 <table>
 <thead>
 <tr>
@@ -886,8 +892,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>25 / 5 / 19 / 52</td>
 </tr>
 <tr>
-<td><strong><code>cc-desktop</code></strong></td>
-<td><strong><code>cc-desktop</code></strong></td>
+<td><strong><code>cc-go</code></strong></td>
+<td><strong><code>cc-go</code></strong></td>
 <td><strong>是</strong></td>
 <td>28 / 6 / 20 / 53（多 <code>Artifact</code>、<code>ArtifactComments</code>、<code>ArtifactData</code> 与 <code>claude-code-guide</code> agent，提示词 +≈968 字符）</td>
 </tr>
@@ -910,20 +916,20 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>25 / 6 / 19 / 52（无 Artifact，接近基线）</td>
 </tr>
 </tbody></table>
-<p><strong>真 TTY 交互式 picker 验证</strong>（<code>node-pty</code> 起 <code>claude --resume</code>，同目录两条会话，一条默认 <code>sdk-cli</code>、一条 <code>cc-desktop</code>）：</p>
+<p><strong>真 TTY 交互式 picker 验证</strong>（<code>node-pty</code> 起 <code>claude --resume</code>，同目录两条会话，一条默认 <code>sdk-cli</code>、一条 <code>cc-go</code>）：</p>
 <pre><code>  Resume session
   ❯ PTYTEST-B 只回复：好  1 minute ago · HEAD · 246.3KB
   space to preview · enter to resume · ctrl+a to show all projects · ctrl+r to rename · esc to close
 </code></pre>
-<p><code>sdk-cli</code> 那条<strong>未出现</strong>，<code>cc-desktop</code> 那条<strong>被列出</strong>；<code>listSessions({ includeProgrammatic: false })</code> 结果一致（1 vs 0）。</p>
+<p><code>sdk-cli</code> 那条<strong>未出现</strong>，<code>cc-go</code> 那条<strong>被列出</strong>；<code>listSessions({ includeProgrammatic: false })</code> 结果一致（1 vs 0）。</p>
 <p><strong>结论与实现要点</strong>：</p>
 <ul>
-<li>采用 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code>。反向（终端 <code>cli</code> 会话 → 桌面端可见）本来就通（<code>listSessions</code> 默认 <code>includeProgrammatic: true</code>）。<strong>双向可见达成。</strong></li>
+<li>采用 <code>CLAUDE_CODE_ENTRYPOINT=cc-go</code>。反向（终端 <code>cli</code> 会话 → 桌面端可见）本来就通（<code>listSessions</code> 默认 <code>includeProgrammatic: true</code>）。<strong>双向可见达成。</strong></li>
 <li>附带收益：桌面端拿到与终端一致的工具面（Artifact 三件套、<code>claude-code-guide</code> agent、多 1 skill / 1 slash）。</li>
 <li>需要接受的小代价：提示词多一段 Artifact 编辑说明（≈968 字符）+ 3 个 Artifact 工具。Artifact 依赖 Anthropic 云端能力，第三方网关下多为无意义调用 —— UI 上把 Artifact 工具卡片降级渲染即可，不影响主线。</li>
 <li><code>cli</code> 值会被强制改写回 <code>sdk-cli</code>（CLI 不允许 print 模式冒充终端），「记为 cli」这条路不通，也不需要。</li>
 <li><code>Options.env</code> 是<strong>整体替换</strong>子进程环境（<code>sdk.d.ts</code> 原文：it REPLACES the subprocess environment entirely），必须 <code>{ ...process.env, ... }</code>。</li>
-<li>自检：首次会话落盘后读该 JSONL 的 <code>entrypoint</code>；若不是 <code>cc-desktop</code>（未来版本改行为），诊断面板告警并自动回退默认 <code>sdk-cli</code>，此时兜底用 <code>claude --resume &lt;uuid&gt;</code> / <code>claude -c</code>（两者已实测可续）。设置项「让会话在终端 /resume 里可见」可关闭。</li>
+<li>自检：首次会话落盘后读该 JSONL 的 <code>entrypoint</code>；若不是 <code>cc-go</code>（未来版本改行为），诊断面板告警并自动回退默认 <code>sdk-cli</code>，此时兜底用 <code>claude --resume &lt;uuid&gt;</code> / <code>claude -c</code>（两者已实测可续）。设置项「让会话在终端 /resume 里可见」可关闭。</li>
 <li>终端 <code>/resume</code> 默认只列<strong>当前目录</strong>的会话（<code>ctrl+a</code> 才展开全部项目）—— 与桌面端「按项目分组」的展示方式一致。</li>
 </ul>
 <h3 id="h25">10.2 关于 10.4 的命名建议<a class="anchor" href="#h25" aria-hidden="true">#</a></h3>
@@ -937,27 +943,27 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 </thead>
 <tbody><tr>
 <td>显示名 / 产品名</td>
-<td><strong>CC Desktop</strong>，中文「CC 桌面」，副标题「Claude Code CLI 宿主」</td>
+<td><strong>CC Go</strong>，中文「CC 桌面」，副标题「Claude Code CLI 宿主」</td>
 <td>中性、不冒充 Anthropic 官方；「Claude Code Desktop」最直白但含 Anthropic 商标，仅自用可接受</td>
 </tr>
 <tr>
 <td>npm 包名 / 仓库名</td>
-<td><code>cc-desktop</code></td>
+<td><code>cc-go</code></td>
 <td>与可执行文件名一致，便于识别</td>
 </tr>
 <tr>
 <td>electron-builder <code>appId</code></td>
-<td><code>com.ccdesktop.app</code></td>
+<td><code>com.ccgo.app</code></td>
 <td>反向域名，决定 Windows 任务栏分组与通知身份</td>
 </tr>
 <tr>
 <td>可执行文件名</td>
-<td><code>cc-desktop.exe</code></td>
-<td>安装向导显示「CC Desktop」</td>
+<td><code>cc-go.exe</code></td>
+<td>安装向导显示「CC Go」</td>
 </tr>
 <tr>
 <td>用户数据目录</td>
-<td><code>%APPDATA%\cc-desktop</code>（用 <code>app.setPath(&#39;userData&#39;)</code> 固定）</td>
+<td><code>%APPDATA%\cc-go</code>（用 <code>app.setPath(&#39;userData&#39;)</code> 固定）</td>
 <td>与 <code>~/.claude</code> 完全分离，只存 UI 偏好（主题、窗口位置、最近项目）</td>
 </tr>
 <tr>
@@ -977,7 +983,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 </tr>
 </tbody></table>
 <h3 id="h26">10.3 复检：新 entrypoint 方案下模型/供应商仍来自 Claude Code 的 settings.json<a class="anchor" href="#h26" aria-hidden="true">#</a></h3>
-<p><strong>结论：完全不受影响。</strong> 注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 只改变会话的 <code>entrypoint</code> 标记与随之而来的能力面，<strong>不改变设置加载</strong>。实测（当前 settings.json：<code>model = deepseek/deepseek-flash[1m]</code>、<code>env.ANTHROPIC_BASE_URL = http://127.0.0.1:3425</code>、<code>env.ANTHROPIC_AUTH_TOKEN = magpie</code>）：</p>
+<p><strong>结论：完全不受影响。</strong> 注入 <code>CLAUDE_CODE_ENTRYPOINT=cc-go</code> 只改变会话的 <code>entrypoint</code> 标记与随之而来的能力面，<strong>不改变设置加载</strong>。实测（当前 settings.json：<code>model = deepseek/deepseek-flash[1m]</code>、<code>env.ANTHROPIC_BASE_URL = http://127.0.0.1:3425</code>、<code>env.ANTHROPIC_AUTH_TOKEN = magpie</code>）：</p>
 <table>
 <thead>
 <tr>
@@ -988,7 +994,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 </tr>
 </thead>
 <tbody><tr>
-<td><code>cc-desktop</code>，不传 <code>--model</code></td>
+<td><code>cc-go</code>，不传 <code>--model</code></td>
 <td><code>deepseek/deepseek-flash[1m]</code></td>
 <td><code>customEndpoint/token</code></td>
 <td>与 <code>sdk-cli</code> 对照逐字段一致</td>
@@ -1015,7 +1021,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td><strong>SDK <code>query()</code> + <code>options.env</code> 注入</strong>（生产路径，不传 <code>model</code>）</td>
 <td><code>deepseek/deepseek-flash[1m]</code></td>
 <td><code>customEndpoint/token</code></td>
-<td><code>tools=28</code>、<code>result=success</code>、会话 <code>entrypoint=cc-desktop</code></td>
+<td><code>tools=28</code>、<code>result=success</code>、会话 <code>entrypoint=cc-go</code></td>
 </tr>
 </tbody></table>
 <p>要点：</p>
@@ -1023,7 +1029,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <li>CLI 的设置加载顺序（user → project → local → managed）与 <code>--setting-sources</code> 默认值<strong>不随 entrypoint 变化</strong>。</li>
 <li><code>settings.json</code> 的 <code>env</code>（baseURL / token / 默认模型别名 / 能力表）照常注入请求，<code>api-request-route</code> 记录为 <code>customEndpoint/token</code> 即证明走了用户自己的网关而不是 Anthropic 官方端点。</li>
 <li>模型<strong>下拉列表</strong>由应用在 host 侧直接读 <code>~/.claude/settings.json</code> 的 <code>modelPicker.options</code>（另有 <code>env</code> 推导与可选的 <code>GET /v1/models</code>），与 CLI 子进程的 env 注入无关。</li>
-<li>留给 M0 的回归断言：在 <code>cc-desktop</code> 注入下运行 <code>resolveSettings()</code> 与一次真实对话，断言 <code>init.model</code> 等于 <code>effective.model</code>、且 provenance 指向 <code>~/.claude/settings.json</code>。</li>
+<li>留给 M0 的回归断言：在 <code>cc-go</code> 注入下运行 <code>resolveSettings()</code> 与一次真实对话，断言 <code>init.model</code> 等于 <code>effective.model</code>、且 provenance 指向 <code>~/.claude/settings.json</code>。</li>
 </ul>
 <hr>
 <h2 id="h27">附录 A：实测命令（可复跑）<a class="anchor" href="#h27" aria-hidden="true">#</a></h2>

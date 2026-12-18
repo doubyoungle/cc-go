@@ -26,7 +26,7 @@ function nativeBinary(): { pkg: string; file: string } | undefined {
  */
 export function resolveClaudeExecutable(appPath: string, resourcesPath: string): string | undefined {
   // 调试 / 自带 CLI 覆盖
-  const override = (process.env.CC_DESKTOP_CLAUDE_PATH ?? '').trim()
+  const override = (process.env.CC_GO_CLAUDE_PATH ?? '').trim()
   if (override && existsSync(override)) return override
 
   const bin = nativeBinary()

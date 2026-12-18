@@ -4,7 +4,7 @@
  *  打开文件夹 / 编辑项目 / 置顶项目(取消置顶) / 归档项目(恢复项目)
  *  / 复制 ▸ 复制项目名称 · 复制项目路径 / 危险操作 ▸ 删除项目
  *
- * 说明：PI-Desktop 的 Git 子菜单来自它的「会话 worktree」功能，CC Desktop 没有该机制，未包含。
+ * 说明：PI-Desktop 的 Git 子菜单来自它的「会话 worktree」功能，CC Go 没有该机制，未包含。
  * 悬停行尾的 ＋ 是「在 <项目> 中新建会话」（对应 PI-Desktop 的 projectNewTask 按钮）。
  */
 import { useEffect, useRef, useState } from 'react'

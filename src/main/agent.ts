@@ -34,8 +34,8 @@ export function buildChildEnv(
   for (const [k, v] of Object.entries(base)) {
     if (typeof v === 'string') env[k] = v
   }
-  env.CLAUDE_CODE_ENTRYPOINT = 'cc-desktop'
-  env.CLAUDE_AGENT_SDK_CLIENT_APP = `cc-desktop/${appVersion}`
+  env.CLAUDE_CODE_ENTRYPOINT = 'cc-go'
+  env.CLAUDE_AGENT_SDK_CLIENT_APP = `cc-go/${appVersion}`
   return env
 }
 
@@ -186,7 +186,7 @@ export class AgentHost {
               suggestions: extra.suggestions
             })
             if (decision.decision === 'deny') {
-              return { behavior: 'deny' as const, message: '用户在 CC Desktop 中拒绝了该工具调用。' }
+              return { behavior: 'deny' as const, message: '用户在 CC Go 中拒绝了该工具调用。' }
             }
             if (decision.decision === 'allow-always' && extra.suggestions?.length) {
               const picked = decision.destination

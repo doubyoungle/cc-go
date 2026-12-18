@@ -1,4 +1,4 @@
-# CC Desktop
+# CC Go
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
@@ -18,8 +18,10 @@
 
 - 内核用 `@anthropic-ai/claude-agent-sdk`（0.3.352，自带 CLI 2.1.352）；桌面端只是 CLI 的宿主。
 - 会话读写走官方 SDK 会话 API；模型列表读 `~/.claude/settings.json` 的 `modelPicker.options` + `env`，可选 `GET /v1/models`。
-- 启动子进程时注入 `CLAUDE_CODE_ENTRYPOINT=cc-desktop` + `CLAUDE_AGENT_SDK_CLIENT_APP=cc-desktop/<version>`，让桌面端建的会话在终端 `/resume` 也看得见（实测可行）。
-- 命名：`CC Desktop` / `cc-desktop` / appId `com.ccdesktop.app` / 可执行文件 `cc-desktop.exe`。
+- 启动子进程时注入 `CLAUDE_CODE_ENTRYPOINT=cc-go` + `CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/<version>`，让桌面端建的会话在终端 `/resume` 也看得见（实测可行）。
+- 命名：`CC Go` / `cc-go` / appId `com.ccgo.app` / 可执行文件 `cc-go.exe`。
+
+- 更名：2026-12-18 由 `CC Desktop` / `cc-desktop` 改为 `CC Go` / `cc-go`；更名前生成的会话在 `~/.claude/projects` 的 JSONL 里 `entrypoint` 仍是 `cc-desktop`（历史数据，不改写）。
 
 ## 下一步（M0）
 
@@ -27,17 +29,17 @@
 2. `electron-vite` + React + TS 骨架，`electron-builder.yml`（NSIS）
 3. 主进程接入 SDK：`query()` 流式 + `canUseTool` 权限 + 注入上述 env
 4. 预检面板：`claude auth status`、CLI 版本、网关连通性
-5. 验收：窗口里能流式对话，会话文件落在 `~/.claude/projects`，`entrypoint=cc-desktop`
+5. 验收：窗口里能流式对话，会话文件落在 `~/.claude/projects`，`entrypoint=cc-go`
 
 ## 快速开始
 
 ```powershell
-cd C:\Users\Administrator\Documents\cc-desktop
+cd C:\Users\Administrator\Documents\cc-go
 npm install                 # 依赖；Electron 二进制走 npmmirror（ELECTRON_MIRROR）
 npm run dev                 # 起开发模式窗口（electron-vite dev）
 npm run build               # 产物：out/main、out/preload/index.mjs、out/renderer
 npm run typecheck           # 主进程 + 渲染层类型检查
-npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 entrypoint=cc-desktop
+npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 entrypoint=cc-go
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
@@ -62,10 +64,10 @@ node node_modules\electron\install.js
 |---|---|
 | `tsc -p tsconfig.node.json` / `tsc -p tsconfig.json` | 均通过（0 error） |
 | `electron-vite build` | 通过：`out/main/index.js` 17.5 kB、`out/preload/index.mjs` 1.0 kB、renderer 582 kB |
-| `npm run smoke`（真实网关，真实一轮对话） | `SMOKE OK`：`init` 的 `model = deepseek/deepseek-flash[1m]`（= settings.json）、`tools=30`、`result=success`、回复「可用」、会话 `entrypoint=cc-desktop` |
+| `npm run smoke`（真实网关，真实一轮对话） | `SMOKE OK`：`init` 的 `model = deepseek/deepseek-flash[1m]`（= settings.json）、`tools=30`、`result=success`、回复「可用」、会话 `entrypoint=cc-go` |
 | Electron 启动 | `electron .` 存活 12 s，无错误输出（只有已修掉的 `shell:true` 弃用告警） |
 
-> 冒烟会在 `~/.claude/projects/C--Users-Administrator-Documents-cc-desktop-out-smoke-work/` 建会话，已用 SDK 的 `deleteSession` 清掉测试产物。
+> 冒烟会在 `~/.claude/projects/C--Users-Administrator-Documents-cc-go-out-smoke-work/` 建会话，已用 SDK 的 `deleteSession` 清掉测试产物。
 
 ## M1 验证记录（2026-12-18）
 
@@ -150,10 +152,10 @@ CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：
 
 | 项 | 实现 |
 |---|---|
-| 设置 | 应用自身设置落 `%APPDATA%\\cc-desktop\\settings.json`（`theme` / `notifications` / `minimizeToTray`），**不写** `~/.claude`；IPC `settings:get` / `settings:set`；`nativeTheme.themeSource` 同步原生层 |
+| 设置 | 应用自身设置落 `%APPDATA%\\cc-go\\settings.json`（`theme` / `notifications` / `minimizeToTray`），**不写** `~/.claude`；IPC `settings:get` / `settings:set`；`nativeTheme.themeSource` 同步原生层 |
 | 主题 | auto / light / dark：`<html data-theme>` + CSS 变量，浅色覆盖背景/边框/文字/diff 颜色；标题栏与侧栏底栏都可切换 |
 | 快捷键 | Ctrl+N 新会话、Ctrl+B 侧栏、Ctrl+K 聚焦输入、Ctrl+. 中断（运行中）、Ctrl+D 诊断中心 |
-| 托盘 | `build/tray.png`（dev 从 `build/`，打包从 `resources/`）；点击显示窗口；菜单 显示 CC Desktop / 新会话 / 诊断中心 / 退出 |
+| 托盘 | `build/tray.png`（dev 从 `build/`，打包从 `resources/`）；点击显示窗口；菜单 显示 CC Go / 新会话 / 诊断中心 / 退出 |
 | 通知 | 回合结束且窗口未聚焦时 `window.cc.notify` → 主进程 `Notification`（受 `notifications` 开关控制，点击聚焦窗口） |
 | 诊断中心 | 主进程环形缓冲（最近 200 条结构性事件 / 60 条 stderr 原文 / 20 条 API 错误）+ 环境版本、`claudeHome`、设置路径、会话；可 复制诊断报告 / 复制 `claude --resume <id>` / 刷新 / 清空；标题栏按钮、侧栏底栏、Ctrl+D 打开，Esc 或点遮罩关闭 |
 | 性能 | `MessageRow` / `ToolCard` 用 `memo`；消息子项 `content-visibility: auto` + `contain-intrinsic-size: auto 72px`；滚动条离开底部后不再强制跟随（智能自动滚动） |
@@ -167,11 +169,11 @@ CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：
 | `npm run typecheck` | node / web 双工程 0 error |
 | `electron-vite build` | 通过：`out/main/index.js` 45.5 kB、`out/preload/index.mjs` 2.97 kB、renderer 645 kB、css 21.2 kB |
 | `npm run check:ui`（dev，CDP 实测） | **19/19**：标题栏 46 px + drag、3 窗口按钮、Ctrl+B 折叠/展开、21 项目 8 会话、右键菜单 + Esc 关闭、主题 auto→dark→light→auto 且背景色变化、设置读回、侧栏底栏 4 按钮 + `v0.1.0`、诊断中心 3 tab + 4 动作 + 快照含 Electron/`settings.json`、Esc 关闭、Ctrl+D 开关、Ctrl+K 聚焦 `TEXTAREA`、通知/托盘开关持久化、`content-visibility=auto`、Ctrl+N 清空消息；stderr 可疑 0 |
-| `CC_UI_EXE=release\\win-unpacked\\cc-desktop.exe npm run check:ui`（打包版） | 同样 **19/19** 通过 |
-| 冒烟 | `smoke`（真实一轮、entrypoint=cc-desktop）、`smoke:sessions` 20、`smoke:m2` 11、`smoke:m3` 10 全过 |
-| `npm run dist:win` | 成功：`release/cc-desktop-0.1.0-setup.exe` 238.32 MB、`.blockmap` 0.25 MB；`win-unpacked/resources/app.asar` 5.32 MB，`app.asar.unpacked/.../claude.exe` 与 `resources/tray.png` 均在；exe 元数据 ProductName=CC Desktop、FileVersion=0.1.0；**未做代码签名** |
-| 打包版启动 | `release/win-unpacked/cc-desktop.exe --remote-debugging-port` 存活且 CDP 可连；渲染 `.titlebar` 存在、`sidebar-version=v0.1.0`、`getSettings()` 读回 `{theme:'auto',notifications:true,minimizeToTray:false}` |
-| 设置文件 | `%APPDATA%\\cc-desktop\\settings.json` 实际内容 `{ "theme": "auto", "notifications": true, "minimizeToTray": false }` |
+| `CC_UI_EXE=release\\win-unpacked\\cc-go.exe npm run check:ui`（打包版） | 同样 **19/19** 通过 |
+| 冒烟 | `smoke`（真实一轮、entrypoint=cc-go）、`smoke:sessions` 20、`smoke:m2` 11、`smoke:m3` 10 全过 |
+| `npm run dist:win` | 成功：`release/cc-go-0.1.0-setup.exe` 238.32 MB、`.blockmap` 0.25 MB；`win-unpacked/resources/app.asar` 5.32 MB，`app.asar.unpacked/.../claude.exe` 与 `resources/tray.png` 均在；exe 元数据 ProductName=CC Go、FileVersion=0.1.0；**未做代码签名** |
+| 打包版启动 | `release/win-unpacked/cc-go.exe --remote-debugging-port` 存活且 CDP 可连；渲染 `.titlebar` 存在、`sidebar-version=v0.1.0`、`getSettings()` 读回 `{theme:'auto',notifications:true,minimizeToTray:false}` |
+| 设置文件 | `%APPDATA%\\cc-go\\settings.json` 实际内容 `{ "theme": "auto", "notifications": true, "minimizeToTray": false }` |
 | 图标校验 | `icon.png` 四角透明、主体 `217,119,87`、字形纯白；`icon.ico` 头 `type=1,count=1,size=2155,offset=22`；Electron `nativeImage` 能读 `tray.png`(32→resize 16) 与 `icon.ico`(256) |
 
 ## M5 验证记录（2026-12-18）· 对话界面重排
@@ -221,7 +223,7 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 | `check:ui`（打包版） | 同样 **28/28** 通过 |
 | `npm run typecheck` | 0 error |
 | `electron-vite build` | 通过：renderer 1,547.56 kB、css 34.00 kB；`out/` 全部文件无 NUL |
-| NSIS | 重打 `release/cc-desktop-0.1.0-setup.exe`（含本次渲染器） |
+| NSIS | 重打 `release/cc-go-0.1.0-setup.exe`（含本次渲染器） |
 | 截图 | `scratch/.../shots/` 三张已重抓（现在能看到渲染后的标题、列表、表格、代码块高亮） |
 
 顺带处理的两件事：
@@ -251,7 +253,7 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 | `check:ui`（打包版） | **30/30** |
 | `npm run typecheck` | 0 error |
 | 构建 | renderer js 2,083.84 kB（KaTeX 约 0.28 MB）、css 60.99 kB（+26.99 kB）、19 个 woff2（256 kB）；renderer 目录合计 2.40 MB |
-| NSIS | 重打 `release/cc-desktop-0.1.0-setup.exe`（238.8 MiB，比上一版 +0.5 MiB；省掉的 woff / ttf 抵掉一部分） |
+| NSIS | 重打 `release/cc-go-0.1.0-setup.exe`（238.8 MiB，比上一版 +0.5 MiB；省掉的 woff / ttf 抵掉一部分） |
 | 截图 | `scratch/.../shots/math-dark.png`、`math-light.png`（行内公式、积分、矩阵、求和、`\text{面积}`、金额不误判、错误公式兜底） |
 
 顺带处理：
@@ -271,7 +273,7 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 | 危险操作 ▸ 删除项目（`project.delete`） | 二级子菜单 → 沿用 PI 原文案的确认对话框（见下） |
 | （项目行悬停按钮 `projectNewTask`） | 项目行悬停出现 ＋ → 在该项目里新建会话 |
 
-**没复刻**：PI-Desktop 的 `Git ▸` 子菜单。它来自 PI-Desktop 的「会话 worktree」机制（每个会话有自己的 git 分支，可合并 / 从项目同步），CC Desktop 没有这一层，留个空菜单没有意义。
+**没复刻**：PI-Desktop 的 `Git ▸` 子菜单。它来自 PI-Desktop 的「会话 worktree」机制（每个会话有自己的 git 分支，可合并 / 从项目同步），CC Go 没有这一层，留个空菜单没有意义。
 
 删除项目确认对话框（文案与 PI-Desktop 一致）：
 
@@ -280,13 +282,13 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - 「{N} 个会话及其对话记录将被永久删除。」（红条）
 - 有会话在跑时追加「该项目中还有 {N} 个会话正在运行，删除项目会将其停止。」，确认按钮变为「停止任务并删除」
 - 「磁盘上的文件夹不会被删除。」
-- 附注：同时从 `~/.claude.json` 移除该项目记录，原文件备份在 `%APPDATA%\cc-desktop\backups`
+- 附注：同时从 `~/.claude.json` 移除该项目记录，原文件备份在 `%APPDATA%\cc-go\backups`
 - 按钮：取消 / 删除项目；Esc 关闭
 
 删除项目在磁盘上做什么：
 
 1. 删除 `~/.claude/projects/<编码后的 cwd>` 整个目录（会话 jsonl + 子目录 + memory）。**归属按 jsonl 里的 `cwd` 校验**而不是靠目录名猜——`C:\fake\x` 与 `C:\fake_x` 编码后同名，靠猜会误删；且只允许删 `~/.claude/projects` 之内的路径。
-2. 从 `~/.claude.json` 的 `projects` 里移除该项目：先把原文件备份到 `%APPDATA%\cc-desktop\backups\claude-json-<时间戳>.bak.json`，再写临时文件 + 原子 rename，2 空格缩进与原文件一致。
+2. 从 `~/.claude.json` 的 `projects` 里移除该项目：先把原文件备份到 `%APPDATA%\cc-go\backups\claude-json-<时间戳>.bak.json`，再写临时文件 + 原子 rename，2 空格缩进与原文件一致。
 3. **不删**项目在磁盘上的源码目录。
 
 验证：
@@ -297,7 +299,7 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 | `npm run check:ui`（dev，34 项） | 新增 4 项全过：菜单项序列 = 打开文件夹 / 编辑项目 / 置顶项目 / 归档项目 / 复制 / 危险操作；二级 = 复制项目名称 · 复制项目路径、删除项目；删除框文案 + 按钮 + Esc 关闭（只验证不点确认）；编辑项目对话框（标题 / 路径 / 值 / 按钮 + Esc 关闭） |
 | `check:ui`（打包版） | **34/34** |
 | `npm run typecheck` | 0 error |
-| NSIS | 重打 `release/cc-desktop-0.1.0-setup.exe` |
+| NSIS | 重打 `release/cc-go-0.1.0-setup.exe` |
 | 截图 | `scratch/.../shots/project-menu-dark.png`、`project-delete-dialog-dark.png` |
 
 新增与改动的文件：
@@ -326,7 +328,7 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 | `check:ui`（打包版） | **36/36** |
 | `npm run typecheck` | 0 error |
 | 截图 | `scratch/.../shots/window-border-dark.png`（边框 `rgb(58,67,84)`）、`window-border-light.png`（`rgb(195,202,212)`） |
-| 设置未被污染 | 截图脚本只改 DOM 的 `data-theme` 做对比，`%APPDATA%\cc-desktop\settings.json` 仍是 `theme: auto` |
+| 设置未被污染 | 截图脚本只改 DOM 的 `data-theme` 做对比，`%APPDATA%\cc-go\settings.json` 仍是 `theme: auto` |
 
 改动的文件：`src/renderer/src/styles.css`（两个主题的 `--window-border` + `.window-border` 规则）、`src/renderer/src/App.tsx`（一行浮层）、`scripts/check-ui.mjs`（+2 项断言）。
 
@@ -402,7 +404,7 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 
 | 检查 | 结果 |
 |---|---|
-| `npm run check:ui`（dev，40 项） | 新增 4 项通过：标题栏 3 按钮（诊断 / 主题 / 设置）；设置浮窗 `role=dialog` + 左导航 7 分类 + Esc 关闭；通用 tab 开关即时生效并持久化可还原；快捷键表 9 条 + 关于页含 `CC Desktop` / `Electron`；`Ctrl+,` 开合浮窗 |
+| `npm run check:ui`（dev，40 项） | 新增 4 项通过：标题栏 3 按钮（诊断 / 主题 / 设置）；设置浮窗 `role=dialog` + 左导航 7 分类 + Esc 关闭；通用 tab 开关即时生效并持久化可还原；快捷键表 9 条 + 关于页含 `CC Go` / `Electron`；`Ctrl+,` 开合浮窗 |
 | `check:ui`（打包版） | **40/40** |
 | `npm run typecheck` | 0 error |
 | 截图 | `scratch/.../shots/settings-dark.png`（通用页）、`settings-provider-light.png`（模型与供应商页） |
@@ -425,7 +427,7 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 
 - `src/main/agent.ts`：assistant 消息的 `message.usage` → `usage` 事件（`inputTokens` / `outputTokens` / `cacheReadTokens` / `cacheWriteTokens` / `contextTokens`，其中 `contextTokens = input + cache_read + cache_creation`）；`result` 的 `usage` + `modelUsage[].contextWindow` + `duration_ms` / `total_cost_usd` / `num_turns` 再发一条 `usage`，渲染层据此算整轮吞吐（`outputTokens / duration`）。
 - 流式期间用 `text-delta` 累计字符数 ÷ 3 估算实时速度并标「≈」，回合结束后换回 `result` 的精确吞吐。
-- 输入建议候选 = 应用设置新增的 `promptHistory`（最近 40 条，发送时自动记录）；输入 `/` 时并入 init 拿到的斜杠命令。只写 `%APPDATA%\cc-desktop\settings.json`，不碰 `~/.claude`。
+- 输入建议候选 = 应用设置新增的 `promptHistory`（最近 40 条，发送时自动记录）；输入 `/` 时并入 init 拿到的斜杠命令。只写 `%APPDATA%\cc-go\settings.json`，不碰 `~/.claude`。
 
 键盘：`Tab` / `→`（光标在行尾）采纳建议，`Esc` 忽略，空输入 `↑` / `↓` 翻候选；斜杠 / `@` 面板仍优先于建议；IME 组合态一律不拦截。
 
@@ -453,7 +455,7 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - ✅ **M2**（2026-12-18）：长驻多轮 + 排队发送、`/` 斜杠面板（来自 init 的 `slash_commands`，剔除 `terminal_slash_commands`）、`@` 文件联想（本地递归搜索）、图片/PDF 附件（base64 内容块）、模型 / effort / 权限模式运行时切换
 - ✅ **M3**（2026-12-18）：按工具渲染的卡片（Edit/MultiEdit 行级 diff、Write 新增行、Bash/PowerShell 命令条、Task 子代理嵌套时间线）、权限弹窗按工具预览 + 三按钮 + destination 选择 + Enter/Esc 快捷键、子代理历史按需加载（`listSubagents` / `getSubagentMessages`）
 - ✅ **M4（UI/UX）**（2026-12-18）：无系统边框 + 自绘 46 px 标题栏（拖拽区、侧栏开关/新会话按钮、诊断/主题按钮、120 px 窗口控制区、`window:control` IPC 与 `window:maximized` 事件）、PI-Desktop 风格会话操作（「⋯」/右键菜单：重命名 / 从此处分叉（标题 `(branch)`）/ 归档·恢复 / 删除行内二次确认，运行中禁删，Esc·外部点击关闭）、侧栏「显示已归档」开关、目录/模型/effort/权限移入 `.chat-toolbar`
-- ✅ **M4（打磨与分发主体）**（2026-12-18）：应用设置（`%APPDATA%\\cc-desktop\\settings.json`）、主题 auto/light/dark、全局快捷键（Ctrl+N/B/K/./D）、托盘（显示/新会话/诊断/退出）、系统通知、诊断中心（环形缓冲 + 复制报告 + 剪贴板 `claude --resume`）、性能（memo + content-visibility + 智能滚动）、应用图标（零依赖生成 PNG/ICO）与 NSIS 安装包 `release/cc-desktop-0.1.0-setup.exe`
+- ✅ **M4（打磨与分发主体）**（2026-12-18）：应用设置（`%APPDATA%\\cc-go\\settings.json`）、主题 auto/light/dark、全局快捷键（Ctrl+N/B/K/./D）、托盘（显示/新会话/诊断/退出）、系统通知、诊断中心（环形缓冲 + 复制报告 + 剪贴板 `claude --resume`）、性能（memo + content-visibility + 智能滚动）、应用图标（零依赖生成 PNG/ICO）与 NSIS 安装包 `release/cc-go-0.1.0-setup.exe`
 - ✅ **M5（对话界面重排）**（2026-12-18）：去掉右栏预检面板与顶部工具栏；对话流限宽 820px 居中，输入壳限宽 768px 悬浮居中（附件 / 目录 / 模型 / effort / 权限 / 中断 / 发送全部收进壳内）；消息去标签（用户右对齐气泡、助手纯正文、提示小条、结算胶囊）；工具卡改为单行摘要 + 展开详情；整份 CSS 重写（tokens 对齐 PI-Desktop，浅色主题同步）
 - ✅ **M5.1（Markdown 渲染）**（2026-12-18）：助手消息改用 react-markdown + remark-gfm + rehype-highlight 真实渲染（标题 / 列表 / 表格 / 任务列表 / 引用 / 行内代码 / 链接 / 图片 / 代码块高亮），代码块带语言标签 + 复制按钮，外链走系统浏览器（IPC `app:openExternal`）；新增 `npm run check:md`（16 项），`check:ui` 升至 28 项
 - ✅ **M5.2（数学公式 KaTeX）**（2026-12-18）：`remark-math` + `rehype-katex` + `katex 0.16.47`；行内 `$...$` / 块级 `$$...$$` / ` ```math ` 围栏，错误公式回退 `.katex-error`，金额（`$5 和 $10`）不误判；构建期只打包 woff2 字体（19 个 256 kB）；`check:md` 升至 20 项，`check:ui` 升至 30 项（新增 KaTeX 样式 + 字体加载断言）
@@ -462,11 +464,11 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - ✅ **M5.5（高 DPI 边框修复 + Windows 原生阴影）**（2026-12-18）：根因是 125% 缩放下 Chromium 把客户区 CSS 像素向上取整、视口比客户区多 1 物理像素，最外圈 1px 边框在右 / 下被裁 → `alignDip` 把内容尺寸对齐到缩放比分母的整数倍（1184×824 → 1480×1030 物理像素）+ `useContentSize` + `ready-to-show`/`resized` 再校；恢复 `thickFrame` 默认 true（`hasShadow: true`）拿到 Windows 原生阴影、窗口动画、拖边缩放，双击标题栏仍可最大化；`check:ui` 36 项不变
 - ✅ **M5.6（设置浮窗）**（2026-12-18）：标题栏齿轮 + `Ctrl+,` 打开仿 PI-Desktop 的设置浮窗（左 7 分类：通用 / 对话 / 侧栏与项目 / 快捷键 / 模型与供应商 / 路径与数据 / 关于）；可写项落应用设置（新增 `showArchived` 持久化、`sendKey` 发送键 Enter / Ctrl+Enter），模型供应商只读展示 `~/.claude` 预检；`check:ui` 升至 40 项（dev 与打包版均过）
 - ✅ **M5.7（输入框 PI 风格 + 状态行 + 输入建议）**（2026-12-18）：3 个原生 `<select>` 换成「模型 + 思考强度」合并芯片（弹出面板 = 搜索 + 按来源分组模型列表 + 底部 5 档思考强度滑块）与权限芯片（彩色圆点 + 6 档菜单）；模型面板点选模型后**不自动关闭**（再选思考强度不被打断），点面板外或按 `Esc` 才关闭；空输入显示历史提词占位建议（`Tab 接受 · Esc 忽略` + 候选 `‹1/N›`），输入中显示幽灵补全，`Tab` / `→` 采纳、`Esc` 忽略；输入框下方状态行显示上下文环 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`，点击展开用量详情；数据来自 `agent.ts` 新发的 `usage` 事件（assistant `message.usage` + result 的 `usage` / `modelUsage[].contextWindow` / `duration_ms` / `total_cost_usd` / `num_turns`）；新增应用设置 `promptHistory`（最近 40 条）；`check:ui` 升至 52 项
-- 🔧 **fix(packaging)（打包版无法启动 claude 原生二进制）**（2026-12-18）：打包版发消息报 `Claude Code native binary ... exists but failed to launch` —— SDK 在 asar 里用 `require.resolve` 拿到的是 `resources/app.asar/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe` 这个 asar 虚拟路径，无法 spawn；新增 `src/main/binary.ts` 的 `resolveClaudeExecutable()`，按 `resources/app.asar.unpacked/...`（打包）→ `node_modules/...`（开发）顺序找真实文件，并支持 `CC_DESKTOP_CLAUDE_PATH` 覆盖；`index.ts` 的 `agent:start` 通过 `pathToClaudeCodeExecutable` 传入。实测打包版（安装后）发消息成功拿到回复
+- 🔧 **fix(packaging)（打包版无法启动 claude 原生二进制）**（2026-12-18）：打包版发消息报 `Claude Code native binary ... exists but failed to launch` —— SDK 在 asar 里用 `require.resolve` 拿到的是 `resources/app.asar/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe` 这个 asar 虚拟路径，无法 spawn；新增 `src/main/binary.ts` 的 `resolveClaudeExecutable()`，按 `resources/app.asar.unpacked/...`（打包）→ `node_modules/...`（开发）顺序找真实文件，并支持 `CC_GO_CLAUDE_PATH` 覆盖；`index.ts` 的 `agent:start` 通过 `pathToClaudeCodeExecutable` 传入。实测打包版（安装后）发消息成功拿到回复
 - 🔧 **fix(system 事件)**（2026-12-18）：界面曾弹「已忽略未知事件类型：system:status」「system:status, system:thinking_tokens」—— SDK 的 `system:status`（`compacting` / `requesting` / `null`，带 `compact_result` / `compact_error`）与 `system:thinking_tokens`（redacted thinking 的估算 token 进度）之前全落进未知分支。现在 `agent.ts` 显式归一化为 `status` / `thinking-tokens` 事件：状态行末尾显示 `压缩上下文…` / `请求中…` / `思考中 ≈ N tokens`，压缩失败发 `warn` 通知；同时把 SDK 定义的其余 `system` 子类型（`hook_started` / `hook_progress` / `hook_response` / `compact_boundary` / `task_*` 等 26 个）列入 `KNOWN_SYSTEM_SUBTYPES` 静默忽略，只有真正陌生的子类型才提示。探针（直接喂 `AgentHost.handle`）6 项断言全过
 - 🔄 **输入建议改为 Claude Code 自带提示**（2026-12-18）：原来的「输入建议」用的是本地保存的历史提词（`promptHistory`），不是 Claude Code 自己的提示 → 改接 SDK 的 `options.promptSuggestions: true`，CLI 在每轮 `result` 之后发 `prompt_suggestion`，`agent.ts` 归一化为 `prompt-suggestion` 事件，输入框空时作为占位建议（`Tab 接受 · Esc 忽略`）、输入前缀匹配时做幽灵补全；`promptHistory` 设置项与写入逻辑全部删除。实测一次真实回合拿到了 `prompt-suggestion`（`review those changes`），单元级归一化断言通过；`check:ui` 由 52 项调整为 50 项（去掉依赖预置历史的 4 项，新增 2 项：无事件时无占位建议/幽灵补全、设置里不再有 `promptHistory`）
-- 🛡 **删除项目前先备份会话记录**（2026-12-18）：之前删项目只备份 `~/.claude.json`（登记表，0.15 MB），对话 `jsonl` 直接 `rm`。现在 `deleteProjectByCwd` 先把 `~/.claude/projects/<项目>` 整体复制到 `%APPDATA%\cc-desktop\backups\deleted-projects\<目录名>-<YYYYMMDD-HHmmss>\`，再删；**备份失败会直接返回错误、不执行删除**；保留最近 10 份且不超过 30 天，超出自动清理；返回值新增 `backupPaths`。界面：删除对话框文案说明已自动备份，设置 → 路径与数据新增「已删除项目的会话备份」与打开目录按钮（`PreflightSnapshot.userData`）。`npm run test:delproj` 扩到 14 项（备份内容含 jsonl + memory、`backupPaths`、10 份 / 30 天保留策略、备份失败时不删）全过
+- 🛡 **删除项目前先备份会话记录**（2026-12-18）：之前删项目只备份 `~/.claude.json`（登记表，0.15 MB），对话 `jsonl` 直接 `rm`。现在 `deleteProjectByCwd` 先把 `~/.claude/projects/<项目>` 整体复制到 `%APPDATA%\cc-go\backups\deleted-projects\<目录名>-<YYYYMMDD-HHmmss>\`，再删；**备份失败会直接返回错误、不执行删除**；保留最近 10 份且不超过 30 天，超出自动清理；返回值新增 `backupPaths`。界面：删除对话框文案说明已自动备份，设置 → 路径与数据新增「已删除项目的会话备份」与打开目录按钮（`PreflightSnapshot.userData`）。`npm run test:delproj` 扩到 14 项（备份内容含 jsonl + memory、`backupPaths`、10 份 / 30 天保留策略、备份失败时不删）全过
 - 💬 **输入框支持 `/compact` `/rename` `/cost` `/context` `/clear` 等斜杠命令**（2026-12-18）：命令本来就由 Claude Code CLI 在 stream-json 模式下执行（`init.slash_commands` 里给的 50 多个命令），但它们的回复是**整段 assistant 文本（没有流式 `text_delta`）**，之前 `agent.ts` 只把带 `parent_tool_use_id` 的 assistant 文本当子代理输出 —— 于是所有本地命令的输出都被丢掉，看起来就是「无法识别」。现在：① `agent.ts` 记住本轮有没有收到过 `text_delta`（`streamedTextSinceAssistant`），没收到就把顶层 assistant 文本补发成 `text-delta`，`local_command_output` 也当正文发；② 本地命令的 synthetic 消息用量全 0，跳过 `usage` 事件避免状态行被清零；③ `result` 事件带 `local`（`num_turns=0` 且无 `modelUsage`），渲染层不显示「回合结束」行也不发系统通知；④ 新增 `conversation_reset` → `conversation-reset` 事件（`/clear` 清空消息流、切到新会话 id）、`system:session_title_changed` → `session-title` 事件（去重后提示「会话已重命名为…」）；⑤ 命令面板里把命令敲完整（如 `/compact`）再回车 → 直接执行，没敲完整时回车只补全 `/名字 `。探针 `slash-agent-probe.mjs` 5 项全过（`/cost`、`/rename` 输出成文本、发 `session-title`、`/clear` 发 `conversation-reset`、无未知事件告警）；`check:ui` 50/50
-- 🔒 **单实例限制**（2026-12-18）：打包版启动时 `app.requestSingleInstanceLock()`，拿不到锁的第二个进程立刻 `app.quit()`（不建窗口/托盘/IPC）；已有实例收到 `second-instance` 后 `showMainWindow()`（还原最小化/从托盘显示并聚焦）。开发模式（`npm run dev` / `electron .`）不加锁，免得挡住 `check:ui` 这类自动化。实测：先开一个 → 再启动第二个 → 主进程数恒为 1、窗口恒为 1、第二个进程退出码 0；把窗口最小化后再启动第二个 → `IsIconic` 从 true 变 false（被还原聚焦）。**注意**：跑打包版自检前要先退出正在运行的 CC Desktop，否则测试进程会被单实例锁挡掉
+- 🔒 **单实例限制**（2026-12-18）：打包版启动时 `app.requestSingleInstanceLock()`，拿不到锁的第二个进程立刻 `app.quit()`（不建窗口/托盘/IPC）；已有实例收到 `second-instance` 后 `showMainWindow()`（还原最小化/从托盘显示并聚焦）。开发模式（`npm run dev` / `electron .`）不加锁，免得挡住 `check:ui` 这类自动化。实测：先开一个 → 再启动第二个 → 主进程数恒为 1、窗口恒为 1、第二个进程退出码 0；把窗口最小化后再启动第二个 → `IsIconic` 从 true 变 false（被还原聚焦）。**注意**：跑打包版自检前要先退出正在运行的 CC Go，否则测试进程会被单实例锁挡掉
 - 🗂 **修会话列表分组（M5.7 后）**（2026-12-18）：用户发现侧栏出现两个 SpaceMit 项目（其中一个空的），且 SpaceMit 下会话「不全」（如《SpaceMit 学习 模块3（授课）：虚拟到真实 ISA 教学》只在 CLI/Desktop 能看到）。**根因**：① `~/.claude.json` 里登记键用正斜杠 `C:/…/SpaceMit`，而会话 `cwd` 是反斜杠 `C:\…\SpaceMit`，`listProjectSessions` 的键直接 `toLowerCase()` 没归一化分隔符 → 同一项目被拆成两组（登记键那组空）；② SDK `listSessions` 有 20 个会话返回 `cwd: undefined`（这些 jsonl 开头被填 0，SDK 靠侧车 `custom-title.json` 列出会话却读不到 cwd），旧逻辑把它们全归到「(未知项目)」。**修**：`sessions.ts` 分组键改用 `normCwd()`（斜杠/大小写/末尾斜杠归一），登记项转换成 Windows 反斜杠后合并到同一分组；新增 `sessionCwdIndex()` 扫 `~/.claude/projects/*/*.jsonl` 补 cwd（首行 → 整文件找 `"cwd"` → 目录名对照已登记项目，带 mtime 缓存），摘要里的 `cwd` 也一并补上供打开会话时作 `dir`。另发现 2 个 SpaceMit 的 jsonl（`0430a27a…`、`98bc886c…`）连 12:23 卷影副本里就是开头/整文件填 0 的（与今天删除无关，SDK 也读不出）。验证：`npm run test:sync` 6 项全过，实测 SpaceMit 分组 12 → **31**（+ 子目录 `riscv-ime-extension-spec` 1 个独立项目），「(未知项目)」0 个，安装版 UI 里「SpaceMit | 31」且目标会话在首行
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

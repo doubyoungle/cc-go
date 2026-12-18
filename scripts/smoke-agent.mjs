@@ -5,7 +5,7 @@
  * 断言：
  *   1. 收到 init 事件，且 model 等于 ~/.claude/settings.json 的 model；
  *   2. 收到 result 事件且 isError=false；
- *   3. 会话文件落在 ~/.claude/projects/<encoded-cwd>/，且 entrypoint = cc-desktop。
+ *   3. 会话文件落在 ~/.claude/projects/<encoded-cwd>/，且 entrypoint = cc-go。
  *
  * 用法：npm run smoke [-- "自定义提示词"]
  */
@@ -35,7 +35,7 @@ const { AgentHost, buildChildEnv } = await import(pathToFileURL(outFile).href)
 const prompt = process.argv[2] || '只回复两个字：可用'
 const workdir = path.join(repoRoot, 'out', 'smoke', 'work')
 fs.mkdirSync(workdir, { recursive: true })
-fs.writeFileSync(path.join(workdir, 'PROBE.txt'), 'cc-desktop smoke\n', 'utf8')
+fs.writeFileSync(path.join(workdir, 'PROBE.txt'), 'cc-go smoke\n', 'utf8')
 
 const settingsPath = path.join(os.homedir(), '.claude', 'settings.json')
 let settingsModel
@@ -132,7 +132,7 @@ if (settingsModel && events.includes('init')) {
   const modelEvent = events.indexOf('init')
   void modelEvent
 }
-if (!entrypoints.includes('cc-desktop')) failures.push(`会话 entrypoint 不是 cc-desktop（实际：${entrypoints.join(',') || '无'}）`)
+if (!entrypoints.includes('cc-go')) failures.push(`会话 entrypoint 不是 cc-go（实际：${entrypoints.join(',') || '无'}）`)
 
 if (failures.length) {
   console.error('\nFAILED:', failures.join(' ; '))

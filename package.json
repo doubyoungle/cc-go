@@ -1,11 +1,11 @@
 {
-  "name": "cc-desktop",
+  "name": "cc-go",
   "version": "0.1.0",
   "private": true,
-  "description": "CC Desktop — Claude Code CLI 宿主桌面应用（复用 ~/.claude 配置与会话）",
+  "description": "CC Go — Claude Code CLI 宿主桌面应用（复用 ~/.claude 配置与会话）",
   "type": "module",
   "main": "./out/main/index.js",
-  "author": "cc-desktop",
+  "author": "cc-go",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.12.0"

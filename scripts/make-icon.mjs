@@ -1,7 +1,7 @@
 /**
  * M4：生成应用图标（零依赖，纯 Node + zlib）。
  * 产物：build/icon.png（256）、build/icon.ico（256，内嵌 PNG）、build/tray.png（32）
- * 图案：圆角橙色方块 + 白色终端提示符 `>_`（与 CC Desktop 的 `>_` logo 一致）。
+ * 图案：圆角橙色方块 + 白色终端提示符 `>_`（与 CC Go 的 `>_` logo 一致）。
  */
 import fs from 'node:fs'
 import path from 'node:path'
