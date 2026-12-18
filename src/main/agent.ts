@@ -74,6 +74,8 @@ export interface PermissionPrompt {
 
 export interface AgentHostOptions {
   cwd: string
+  /** 传入则续聊该会话（SDK query options.resume）；不传则新建会话 */
+  resume?: string
   model?: string
   permissionMode?: PermissionModeName
   appVersion?: string
@@ -111,6 +113,7 @@ export class AgentHost {
         abortController: this.abort,
         stderr: (data: string) => this.emit({ type: 'stderr', text: data }),
         ...(this.opts.model ? { model: this.opts.model } : {}),
+        ...(this.opts.resume ? { resume: this.opts.resume } : {}),
         ...(this.opts.executablePath ? { pathToClaudeCodeExecutable: this.opts.executablePath } : {}),
         canUseTool: async (
           toolName: string,

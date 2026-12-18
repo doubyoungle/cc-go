@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M0 已完成**（工程骨架 + SDK 流式对话 + 权限回调 + 预检面板，可 `npm run dev` 起窗口；冒烟 `npm run smoke` 通过）。决策记录见 `docs/PLAN.md` §10。
+当前状态：**M1 已完成**（侧栏项目/会话树、历史回放与续聊、改名/分叉/归档/删除、文件监听刷新；`npm run smoke` 与 `npm run smoke:sessions` 均通过）。决策记录见 `docs/PLAN.md` §10。
 
 ## 目录
 
@@ -38,6 +38,7 @@ npm run dev                 # 起开发模式窗口（electron-vite dev）
 npm run build               # 产物：out/main、out/preload/index.mjs、out/renderer
 npm run typecheck           # 主进程 + 渲染层类型检查
 npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 entrypoint=cc-desktop
+npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run dist:win            # NSIS 安装包（M4 才需要）
 ```
 
@@ -59,9 +60,35 @@ node node_modules\electron\install.js
 
 > 冒烟会在 `~/.claude/projects/C--Users-Administrator-Documents-cc-desktop-out-smoke-work/` 建会话，已用 SDK 的 `deleteSession` 清掉测试产物。
 
-## 待办（按 PLAN §6）
+## M1 验证记录（2026-12-18）
 
-- **M1**：侧栏项目/会话树（`listSessions` 分页 + `getSessionMessages` 回放 + 续聊）、改名/分叉/归档/删除、`fs.watch` 刷新
-- **M2**：长驻会话多轮、中断与消息队列、`/` 斜杠面板、`@` 文件引用、图片附件、模型/effort/权限模式切换
+`npm run smoke:sessions`（无 GUI 集成，走真实网关）**20 项断言全过**：
+
+| 环节 | 断言 |
+|---|---|
+| 新建会话 | 有 `sessionId`，`result.isError=false` |
+| 列表 | 项目按 cwd 归组（项目名 `m1-work`），能看到新会话与标题 |
+| 回放历史 | `loadSessionItems()` 返回 user + assistant |
+| 续聊 resume | `sessionId` 不变、result 成功、历史消息 2 → 4 |
+| 改名 | `renameSessionTitle()` 成功，列表标题变为「M1 改名验证」 |
+| 分叉 | 返回新 `sessionId`（与原不同），新旧会话都在列表 |
+| 归档 | `archived` 在列表中可见，可取消归档 |
+| 删除 | fork 与原会话都能删除并从列表消失 |
+
+其他检查：
+
+| 检查 | 结果 |
+|---|---|
+| `tsc` 双工程（node / web） | 0 error |
+| `electron-vite build` | 通过（renderer 594 kB、css 9 kB） |
+| Electron 启动（含新侧栏） | 存活 14 s，stderr 为空 |
+| 真实会话库 | 清理前 114 条（其中 29 条是本项目验证在 scratch 目录产生的，已用 SDK `deleteSession` 删掉）→ 剩 85 条 / 10 个项目，都是你原有会话 |
+| 交互 | `npm run dev` 的点击操作仍需你亲自验证（这里只能做无 GUI 检查） |
+
+## 进度
+
+- ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
+- ✅ **M1**（2026-12-18）：侧栏项目/会话树（`listSessions` 分页 + `getSessionMessages` 回放 + 续聊）、改名 / 分叉 / 归档 / 删除、`~/.claude/projects` 文件监听自动刷新
+- ⏭ **M2**：长驻会话多轮、中断与消息队列、`/` 斜杠面板、`@` 文件引用、图片附件、模型/effort/权限模式切换
 - **M3**：权限弹窗三按钮（含 `updatedPermissions` 落盘）、工具卡片与 diff、子代理内嵌视图
 - **M4**：主题/快捷键/通知、诊断中心、NSIS 打包与自动更新、性能（虚拟列表 + 增量解析）

@@ -62,13 +62,80 @@ export interface PreflightSnapshot {
   models: ModelOption[]
 }
 
+/* ------------------------------ 会话 / 项目 ------------------------------ */
+
+export interface SessionSummary {
+  sessionId: string
+  /** 展示用标题：customTitle → summary → firstPrompt → (未命名) */
+  title: string
+  summary?: string
+  customTitle?: string
+  firstPrompt?: string
+  cwd?: string
+  gitBranch?: string
+  tag?: string
+  archived?: boolean
+  lastModified: number
+  createdAt?: number
+  fileSize?: number
+}
+
+export interface ProjectGroup {
+  /** 项目目录（绝对路径） */
+  cwd: string
+  name: string
+  sessions: SessionSummary[]
+  /** 含空项目（~/.claude.json 里有、但当前页没有会话） */
+  lastModified: number
+}
+
+export interface SessionListResult {
+  projects: ProjectGroup[]
+  total: number
+  limit: number
+  offset: number
+  hasMore: boolean
+}
+
+export type ChatItem =
+  | { kind: 'user'; id: number; text: string }
+  | { kind: 'assistant'; id: number; text: string; thinking: string; open?: boolean }
+  | { kind: 'tool'; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean }
+  | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
+  | { kind: 'result'; id: number; text: string; isError: boolean }
+
+export interface SessionRef {
+  sessionId: string
+  /** 项目目录；留空则由 SDK 在所有项目里查找 */
+  dir?: string
+}
+
+export interface MutationResult {
+  ok: boolean
+  error?: string
+}
+
+export interface ForkResult extends MutationResult {
+  sessionId?: string
+}
+
+/* ------------------------------ 会话执行 ------------------------------ */
+
 export interface StartAgentInput {
   cwd: string
+  /** 传入则续聊该会话（resume）；不传则新建 */
+  resume?: string
   model?: string
   permissionMode?: PermissionModeName
 }
 
-export type PermissionModeName = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'dontAsk' | 'bypassPermissions'
+export type PermissionModeName =
+  | 'default'
+  | 'acceptEdits'
+  | 'plan'
+  | 'auto'
+  | 'dontAsk'
+  | 'bypassPermissions'
 
 export type PermissionDecision = 'allow' | 'allow-always' | 'deny'
 
@@ -113,8 +180,19 @@ export type AgentEvent =
 export interface CcApi {
   getPreflight: () => Promise<PreflightSnapshot>
   pickDirectory: () => Promise<string | null>
-  startAgent: (input: StartAgentInput) => Promise<{ ok: boolean; error?: string }>
-  sendPrompt: (text: string) => Promise<{ ok: boolean; error?: string }>
+
+  // 会话与项目
+  listSessions: (opts?: { limit?: number; offset?: number }) => Promise<SessionListResult>
+  loadMessages: (ref: SessionRef) => Promise<ChatItem[]>
+  renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
+  forkSession: (ref: SessionRef & { title?: string }) => Promise<ForkResult>
+  setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
+  deleteSession: (ref: SessionRef) => Promise<MutationResult>
+  onSessionsChanged: (cb: () => void) => () => void
+
+  // 会话执行
+  startAgent: (input: StartAgentInput) => Promise<MutationResult>
+  sendPrompt: (text: string) => Promise<MutationResult>
   interrupt: () => Promise<void>
   stopAgent: () => Promise<void>
   answerPermission: (id: string, decision: PermissionDecision) => Promise<void>

@@ -1,24 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentEvent,
+  ChatItem,
   PermissionRequestPayload,
-  PreflightSnapshot
+  PreflightSnapshot,
+  ProjectGroup,
+  SessionListResult,
+  SessionSummary
 } from '../../shared/types'
 
-type Item =
-  | { kind: 'user'; id: number; text: string }
-  | { kind: 'assistant'; id: number; text: string; thinking: string; open: boolean }
-  | { kind: 'tool'; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean }
-  | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
-  | { kind: 'result'; id: number; text: string; isError: boolean }
+type Item = ChatItem
 
 let seq = 0
 const nextId = (): number => ++seq
+const bumpSeq = (items: Item[]): void => {
+  for (const it of items) if (it.id > seq) seq = it.id
+}
+
+type DialogState =
+  | { kind: 'rename'; session: SessionSummary }
+  | { kind: 'delete'; session: SessionSummary }
+  | null
+
+const PAGE_SIZE = 300
 
 export function App(): React.JSX.Element {
   const [preflight, setPreflight] = useState<PreflightSnapshot | null>(null)
   const [preflightError, setPreflightError] = useState<string | null>(null)
+  const [list, setList] = useState<SessionListResult | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [cwd, setCwd] = useState<string>('')
+  const [activeSessionId, setActiveSessionId] = useState<string>('')
   const [model, setModel] = useState<string>('')
   const [items, setItems] = useState<Item[]>([])
   const [input, setInput] = useState('')
@@ -27,12 +40,17 @@ export function App(): React.JSX.Element {
   const [initModel, setInitModel] = useState<string>('')
   const [permission, setPermission] = useState<PermissionRequestPayload | null>(null)
   const [stderrCount, setStderrCount] = useState(0)
+  const [dialog, setDialog] = useState<DialogState>(null)
+  const [dialogValue, setDialogValue] = useState('')
+  const [loadingMore, setLoadingMore] = useState(false)
   const startedRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const pushNotice = useCallback((level: 'info' | 'warn' | 'error', text: string) => {
     setItems((prev) => [...prev, { kind: 'notice', id: nextId(), level, text }])
   }, [])
+
+  /* ----------------------------- 预检 ----------------------------- */
 
   const loadPreflight = useCallback(async () => {
     try {
@@ -44,6 +62,73 @@ export function App(): React.JSX.Element {
       setPreflightError((err as Error).message)
     }
   }, [])
+
+  /* ----------------------------- 会话列表 ----------------------------- */
+
+  const loadSessions = useCallback(async (append = false) => {
+    try {
+      const offset = append && list ? list.projects.reduce((n, p) => n + p.sessions.length, 0) : 0
+      const res = await window.cc.listSessions({ limit: PAGE_SIZE, offset })
+      setListError(null)
+      setList((prev) => {
+        if (!append || !prev) {
+          return res
+        }
+        const merged = new Map<string, ProjectGroup>()
+        for (const p of prev.projects) merged.set(p.cwd.toLowerCase(), { ...p, sessions: [...p.sessions] })
+        for (const p of res.projects) {
+          const key = p.cwd.toLowerCase()
+          const exist = merged.get(key)
+          if (!exist) {
+            merged.set(key, p)
+            continue
+          }
+          const seen = new Set(exist.sessions.map((s) => s.sessionId))
+          for (const s of p.sessions) if (!seen.has(s.sessionId)) exist.sessions.push(s)
+          exist.sessions.sort((a, b) => b.lastModified - a.lastModified)
+        }
+        const projects = [...merged.values()].sort((a, b) => b.lastModified - a.lastModified)
+        return { ...res, projects }
+      })
+    } catch (err) {
+      setListError((err as Error).message)
+    }
+  }, [list])
+
+  // 首屏：预检 + 列表 + 事件订阅
+  useEffect(() => {
+    void loadPreflight()
+    void loadSessions(false)
+    const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
+    const offPermission = window.cc.onPermissionRequest((req) => setPermission(req))
+    const offSessions = window.cc.onSessionsChanged(() => {
+      void loadSessions(false)
+    })
+    return () => {
+      offEvent()
+      offPermission()
+      offSessions()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [items])
+
+  // 默认展开前 3 个项目
+  useEffect(() => {
+    if (!list) return
+    setExpanded((prev) => {
+      if (Object.keys(prev).length) return prev
+      const next: Record<string, boolean> = {}
+      list.projects.slice(0, 3).forEach((p) => (next[p.cwd.toLowerCase()] = true))
+      return next
+    })
+  }, [list])
+
+  /* ----------------------------- 事件处理 ----------------------------- */
 
   const applyEvent = useCallback(
     (ev: AgentEvent) => {
@@ -82,12 +167,7 @@ export function App(): React.JSX.Element {
         case 'result':
           setItems((prev) => [
             ...closeAssistant(prev),
-            {
-              kind: 'result',
-              id: nextId(),
-              isError: ev.isError,
-              text: formatResult(ev)
-            }
+            { kind: 'result', id: nextId(), isError: ev.isError, text: formatResult(ev) }
           ])
           setBusy(false)
           return
@@ -100,60 +180,74 @@ export function App(): React.JSX.Element {
     [pushNotice]
   )
 
-  useEffect(() => {
-    void loadPreflight()
-    const offEvent = window.cc.onAgentEvent(applyEvent)
-    const offPermission = window.cc.onPermissionRequest((req) => setPermission(req))
-    return () => {
-      offEvent()
-      offPermission()
-    }
-  }, [applyEvent, loadPreflight])
-
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [items])
+  /* ----------------------------- 动作 ----------------------------- */
 
   const pickDirectory = async (): Promise<void> => {
     const dir = await window.cc.pickDirectory()
-    if (dir) setCwd(dir)
+    if (!dir) return
+    setCwd(dir)
+    setExpanded((prev) => ({ ...prev, [dir.toLowerCase()]: true }))
   }
 
-  const startNewSession = async (): Promise<void> => {
-    if (!cwd) {
-      pushNotice('warn', '先选择一个工作目录。')
+  const openSession = async (s: SessionSummary): Promise<void> => {
+    if (s.sessionId === activeSessionId) return
+    await window.cc.stopAgent()
+    startedRef.current = false
+    setBusy(false)
+    setPermission(null)
+    setActiveSessionId(s.sessionId)
+    setSessionId(s.sessionId)
+    setInitModel('')
+    if (s.cwd) setCwd(s.cwd)
+    try {
+      const history = await window.cc.loadMessages({ sessionId: s.sessionId, dir: s.cwd })
+      bumpSeq(history)
+      setItems(history)
+      if (!history.length) pushNotice('info', '该会话没有可显示的消息。')
+    } catch (err) {
+      setItems([])
+      pushNotice('error', `读取历史失败：${(err as Error).message}`)
+    }
+  }
+
+  const startFreshSession = async (dirOverride?: string): Promise<void> => {
+    const dir = dirOverride ?? cwd
+    if (!dir) {
+      pushNotice('warn', '先在左侧选一个项目目录，或点「选择目录」。')
       return
     }
     await window.cc.stopAgent()
-    setItems([])
+    startedRef.current = false
+    setActiveSessionId('')
     setSessionId('')
     setInitModel('')
-    const res = await window.cc.startAgent({
-      cwd,
-      model: model || undefined,
-      permissionMode: 'default'
-    })
-    if (!res.ok) {
-      pushNotice('error', res.error ?? '启动会话失败')
-      return
-    }
-    startedRef.current = true
-    pushNotice('info', `已启动会话：${cwd}`)
+    setItems([])
+    setBusy(false)
+    setCwd(dir)
   }
 
   const send = async (): Promise<void> => {
     const text = input.trim()
     if (!text || busy) return
+    if (!cwd) {
+      pushNotice('warn', '先选择一个项目目录。')
+      return
+    }
     if (!startedRef.current) {
-      await startNewSession()
-      if (!startedRef.current) return
+      const res = await window.cc.startAgent({
+        cwd,
+        model: model || undefined,
+        permissionMode: 'default',
+        resume: activeSessionId || undefined
+      })
+      if (!res.ok) {
+        pushNotice('error', res.error ?? '启动会话失败')
+        return
+      }
+      startedRef.current = true
     }
     setInput('')
-    setItems((prev) => [
-      ...closeAssistant(prev),
-      { kind: 'user', id: nextId(), text }
-    ])
+    setItems((prev) => [...closeAssistant(prev), { kind: 'user', id: nextId(), text }])
     setBusy(true)
     const res = await window.cc.sendPrompt(text)
     if (!res.ok) {
@@ -169,13 +263,82 @@ export function App(): React.JSX.Element {
     await window.cc.answerPermission(req.id, decision)
   }
 
+  const submitRename = async (): Promise<void> => {
+    if (!dialog || dialog.kind !== 'rename') return
+    const title = dialogValue.trim()
+    setDialog(null)
+    if (!title) return
+    const res = await window.cc.renameSession({
+      sessionId: dialog.session.sessionId,
+      dir: dialog.session.cwd,
+      title
+    })
+    if (!res.ok) pushNotice('error', res.error ?? '改名失败')
+    await loadSessions(false)
+  }
+
+  const doFork = async (s: SessionSummary): Promise<void> => {
+    const res = await window.cc.forkSession({ sessionId: s.sessionId, dir: s.cwd })
+    if (!res.ok || !res.sessionId) {
+      pushNotice('error', res.error ?? '分叉失败')
+      return
+    }
+    await loadSessions(false)
+    pushNotice('info', `已分叉为 ${res.sessionId.slice(0, 8)}…`)
+    await openSession({
+      sessionId: res.sessionId,
+      title: `${s.title} (fork)`,
+      cwd: s.cwd,
+      lastModified: Date.now()
+    })
+  }
+
+  const toggleArchive = async (s: SessionSummary): Promise<void> => {
+    const res = await window.cc.setArchived({
+      sessionId: s.sessionId,
+      dir: s.cwd,
+      archived: !s.archived
+    })
+    if (!res.ok) pushNotice('error', res.error ?? '归档操作失败')
+    await loadSessions(false)
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!dialog || dialog.kind !== 'delete') return
+    const target = dialog.session
+    setDialog(null)
+    const res = await window.cc.deleteSession({ sessionId: target.sessionId, dir: target.cwd })
+    if (!res.ok) {
+      pushNotice('error', res.error ?? '删除失败')
+      return
+    }
+    if (target.sessionId === activeSessionId) {
+      setActiveSessionId('')
+      setSessionId('')
+      setItems([])
+    }
+    await loadSessions(false)
+  }
+
+  const loadMore = async (): Promise<void> => {
+    setLoadingMore(true)
+    await loadSessions(true)
+    setLoadingMore(false)
+  }
+
+  /* ----------------------------- 渲染 ----------------------------- */
+
+  const activeSummary = list?.projects
+    .flatMap((p) => p.sessions)
+    .find((s) => s.sessionId === activeSessionId)
+
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
           <span className="logo">&gt;_</span>
           <span className="name">CC Desktop</span>
-          <span className="version">0.1.0 · M0</span>
+          <span className="version">0.1.0 · M1</span>
         </div>
         <div className="cwd">
           <button onClick={pickDirectory}>选择目录</button>
@@ -196,22 +359,78 @@ export function App(): React.JSX.Element {
           </select>
         </label>
         <button onClick={() => void loadPreflight()}>重跑预检</button>
-        <button onClick={() => void startNewSession()} disabled={!cwd}>
-          新会话
-        </button>
+        <button onClick={() => void startFreshSession(cwd || undefined)}>新会话</button>
       </header>
 
       <main className="layout">
+        <aside className="sidebar">
+          <div className="sidebar-head">
+            <span>项目 / 会话</span>
+            <button onClick={() => void loadSessions(false)} title="刷新列表">
+              刷新
+            </button>
+          </div>
+          {listError && <p className="bad sidebar-msg">列表读取失败：{listError}</p>}
+          {!list && !listError && <p className="sidebar-msg">加载中…</p>}
+          <div className="projects">
+            {(list?.projects ?? []).map((p) => {
+              const key = p.cwd.toLowerCase()
+              const open = expanded[key] ?? false
+              return (
+                <div key={p.cwd} className="project">
+                  <button
+                    className={`project-head ${cwd === p.cwd ? 'current' : ''}`}
+                    onClick={() => {
+                      setExpanded((prev) => ({ ...prev, [key]: !open }))
+                      setCwd(p.cwd)
+                    }}
+                    title={p.cwd}
+                  >
+                    <span className="caret">{open ? '▾' : '▸'}</span>
+                    <span className="project-name">{p.name}</span>
+                    <span className="count">{p.sessions.length}</span>
+                  </button>
+                  {open && (
+                    <div className="sessions">
+                      {p.sessions.length === 0 && <div className="session-empty">（暂无会话）</div>}
+                      {p.sessions.map((s) => (
+                        <SessionRow
+                          key={s.sessionId}
+                          s={s}
+                          active={s.sessionId === activeSessionId}
+                          onOpen={() => void openSession(s)}
+                          onRename={() => {
+                            setDialogValue(s.customTitle || s.title)
+                            setDialog({ kind: 'rename', session: s })
+                          }}
+                          onFork={() => void doFork(s)}
+                          onArchive={() => void toggleArchive(s)}
+                          onDelete={() => setDialog({ kind: 'delete', session: s })}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {list?.hasMore && (
+            <button className="load-more" onClick={() => void loadMore()} disabled={loadingMore}>
+              {loadingMore ? '加载中…' : '加载更多会话'}
+            </button>
+          )}
+        </aside>
+
         <section className="chat">
           <div className="messages" ref={scrollRef}>
             {items.length === 0 && (
               <div className="empty">
-                <h1>从 Claude Code 的配置跑起</h1>
+                <h1>{activeSessionId ? '这个会话还没有消息' : '从 Claude Code 的配置跑起'}</h1>
                 <p>
-                  模型与供应商直接来自 <code>~/.claude/settings.json</code>；会话写到{' '}
+                  模型与供应商来自 <code>~/.claude/settings.json</code>；会话在{' '}
                   <code>~/.claude/projects</code>，与终端 <code>claude</code> 共用。
                 </p>
-                <p>选一个工作目录，点「新会话」，然后开始说话。</p>
+                <p>左侧选一个项目里的会话可以直接续聊，或点「新会话」开一段新的。</p>
               </div>
             )}
             {items.map((it) => (
@@ -222,7 +441,13 @@ export function App(): React.JSX.Element {
           <footer className="composer">
             <textarea
               value={input}
-              placeholder={busy ? '正在回复… 可点击「中断」停止' : '输入消息，Enter 发送，Shift+Enter 换行'}
+              placeholder={
+                busy
+                  ? '正在回复… 可点击「中断」停止'
+                  : activeSessionId
+                    ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」… Enter 发送，Shift+Enter 换行`
+                    : '输入消息，Enter 发送，Shift+Enter 换行'
+              }
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
@@ -285,6 +510,89 @@ export function App(): React.JSX.Element {
           </div>
         </div>
       )}
+
+      {dialog?.kind === 'rename' && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h2>重命名会话</h2>
+            <input
+              className="text-input"
+              autoFocus
+              value={dialogValue}
+              onChange={(e) => setDialogValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void submitRename()
+                if (e.key === 'Escape') setDialog(null)
+              }}
+            />
+            <p className="hint">写入会话的 custom-title 条目（与终端 /rename 等价）。</p>
+            <div className="modal-actions">
+              <button onClick={() => setDialog(null)}>取消</button>
+              <button className="primary" onClick={() => void submitRename()}>
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dialog?.kind === 'delete' && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h2>删除会话？</h2>
+            <p>
+              将从 <code>~/.claude/projects</code> 删除「{dialog.session.title}」，不可恢复。
+            </p>
+            <div className="modal-actions">
+              <button onClick={() => setDialog(null)}>取消</button>
+              <button className="danger" onClick={() => void confirmDelete()}>
+                删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ----------------------------- 子组件 ----------------------------- */
+
+function SessionRow(props: {
+  s: SessionSummary
+  active: boolean
+  onOpen: () => void
+  onRename: () => void
+  onFork: () => void
+  onArchive: () => void
+  onDelete: () => void
+}): React.JSX.Element {
+  const { s, active } = props
+  return (
+    <div className={`session ${active ? 'active' : ''} ${s.archived ? 'archived' : ''}`}>
+      <button className="session-main" onClick={props.onOpen} title={`${s.title}\n${s.sessionId}`}>
+        <span className="session-title">{s.title}</span>
+        <span className="session-meta">
+          {relTime(s.lastModified)}
+          {s.gitBranch ? ` · ${s.gitBranch}` : ''}
+          {s.tag ? ` · #${s.tag}` : ''}
+          {s.archived ? ' · 已归档' : ''}
+        </span>
+      </button>
+      <div className="session-actions">
+        <button title="重命名" onClick={props.onRename}>
+          改
+        </button>
+        <button title="分叉" onClick={props.onFork}>
+          叉
+        </button>
+        <button title={s.archived ? '取消归档' : '归档'} onClick={props.onArchive}>
+          {s.archived ? '解' : '档'}
+        </button>
+        <button title="删除" className="danger" onClick={props.onDelete}>
+          删
+        </button>
+      </div>
     </div>
   )
 }
@@ -380,13 +688,13 @@ function PreflightView({ p }: { p: PreflightSnapshot }): React.JSX.Element {
   )
 }
 
+/* ----------------------------- 工具函数 ----------------------------- */
+
 function appendDelta(items: Item[], field: 'text' | 'thinking', chunk: string): Item[] {
   const last = items[items.length - 1]
   if (last && last.kind === 'assistant' && last.open) {
     const merged: Item =
-      field === 'text'
-        ? { ...last, text: last.text + chunk }
-        : { ...last, thinking: last.thinking + chunk }
+      field === 'text' ? { ...last, text: last.text + chunk } : { ...last, thinking: last.thinking + chunk }
     return [...items.slice(0, -1), merged]
   }
   return [
@@ -416,4 +724,16 @@ function formatResult(ev: Extract<AgentEvent, { type: 'result' }>): string {
   if (ev.costUsd !== undefined) parts.push(`$${ev.costUsd.toFixed(4)}`)
   if (ev.contextWindow !== undefined) parts.push(`窗口 ${ev.contextWindow.toLocaleString()}`)
   return parts.join(' · ')
+}
+
+function relTime(ms: number): string {
+  const diff = Date.now() - ms
+  const min = Math.round(diff / 60000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const h = Math.round(min / 60)
+  if (h < 24) return `${h} 小时前`
+  const d = Math.round(h / 24)
+  if (d < 30) return `${d} 天前`
+  return new Date(ms).toLocaleDateString()
 }

@@ -1,0 +1,351 @@
+/**
+ * 会话与项目：读取/管理 Claude Code 的会话（全部走官方 SDK 会话 API，不手改 JSONL）。
+ * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
+ */
+import { watch, type FSWatcher } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  archiveSession,
+  deleteSession,
+  forkSession,
+  getSessionMessages,
+  listSessions,
+  renameSession,
+  unarchiveSession
+} from '@anthropic-ai/claude-agent-sdk'
+import type {
+  ChatItem,
+  ForkResult,
+  MutationResult,
+  ProjectGroup,
+  SessionListResult,
+  SessionRef,
+  SessionSummary
+} from '../shared/types'
+
+const DEFAULT_LIMIT = 300
+const HISTORY_LIMIT = 1000
+
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function baseName(p: string): string {
+  const trimmed = p.replace(/[\\/]+$/, '')
+  const seg = trimmed.split(/[\\/]/).pop()
+  return seg || trimmed
+}
+
+function toSummary(s: {
+  sessionId: string
+  summary?: string
+  customTitle?: string
+  firstPrompt?: string
+  cwd?: string
+  gitBranch?: string
+  tag?: string
+  archived?: boolean
+  lastModified: number
+  createdAt?: number
+  fileSize?: number
+}): SessionSummary {
+  const title = s.customTitle || s.summary || s.firstPrompt || '(未命名会话)'
+  return {
+    sessionId: s.sessionId,
+    title: title.length > 120 ? title.slice(0, 120) + '…' : title,
+    summary: s.summary,
+    customTitle: s.customTitle,
+    firstPrompt: s.firstPrompt,
+    cwd: s.cwd,
+    gitBranch: s.gitBranch,
+    tag: s.tag,
+    archived: s.archived,
+    lastModified: s.lastModified,
+    createdAt: s.createdAt,
+    fileSize: s.fileSize
+  }
+}
+
+/** 读取 `~/.claude.json` 里的项目列表（终端/其他入口登记过的目录） */
+async function readRegisteredProjects(): Promise<string[]> {
+  try {
+    const raw = await readFile(path.join(os.homedir(), '.claude.json'), 'utf8')
+    const j = JSON.parse(raw) as { projects?: Record<string, unknown> }
+    return Object.keys(j.projects ?? {})
+  } catch {
+    return []
+  }
+}
+
+export async function listProjectSessions(opts?: {
+  limit?: number
+  offset?: number
+}): Promise<SessionListResult> {
+  const limit = opts?.limit && opts.limit > 0 ? opts.limit : DEFAULT_LIMIT
+  const offset = opts?.offset && opts.offset > 0 ? opts.offset : 0
+
+  // includeProgrammatic 必须为 true：否则看不到桌面端自己建的 sdk-cli 会话（见 PLAN §10.1）
+  const sessions = await listSessions({
+    limit: limit + 1,
+    offset,
+    includeWorktrees: false,
+    includeProgrammatic: true
+  })
+  const hasMore = sessions.length > limit
+  const page = hasMore ? sessions.slice(0, limit) : sessions
+
+  const groups = new Map<string, ProjectGroup>()
+  for (const s of page) {
+    const cwd = s.cwd || '(未知项目)'
+    const key = process.platform === 'win32' ? cwd.toLowerCase() : cwd
+    let g = groups.get(key)
+    if (!g) {
+      g = { cwd, name: baseName(cwd), sessions: [], lastModified: 0 }
+      groups.set(key, g)
+    }
+    const summary = toSummary(s)
+    g.sessions.push(summary)
+    g.lastModified = Math.max(g.lastModified, summary.lastModified)
+  }
+
+  // 第一页附带「已登记但当前无会话」的项目，避免空项目在侧栏消失
+  if (offset === 0) {
+    for (const dir of await readRegisteredProjects()) {
+      const key = process.platform === 'win32' ? dir.toLowerCase() : dir
+      if (!groups.has(key)) {
+        groups.set(key, { cwd: dir, name: baseName(dir), sessions: [], lastModified: 0 })
+      }
+    }
+  }
+
+  const projects = [...groups.values()].sort((a, b) => b.lastModified - a.lastModified)
+  for (const p of projects) {
+    p.sessions.sort((a, b) => b.lastModified - a.lastModified)
+  }
+  return { projects, total: page.length, limit, offset, hasMore }
+}
+
+function blockText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    return content
+      .map((c) => {
+        if (typeof c === 'string') return c
+        if (c && typeof c === 'object') {
+          const o = c as Record<string, unknown>
+          if (typeof o.text === 'string') return o.text
+        }
+        return ''
+      })
+      .filter(Boolean)
+      .join('\n')
+  }
+  return content == null ? '' : String(content)
+}
+
+function previewOf(content: unknown): string {
+  const text = blockText(content).replace(/\s+/g, ' ').trim()
+  return text.length > 400 ? text.slice(0, 400) + '…' : text
+}
+
+/**
+ * 把 SDK 的会话消息映射成渲染用的 ChatItem[]：
+ *  - 用户文本 → user
+ *  - 助手 text / thinking → 合并进同一条 assistant（同一 message.id 连续片段合并）
+ *  - tool_use → tool 卡片；tool_result 回填到对应 callId
+ */
+export async function loadSessionItems(ref: SessionRef): Promise<ChatItem[]> {
+  const messages = await getSessionMessages(ref.sessionId, {
+    ...(ref.dir ? { dir: ref.dir } : {}),
+    limit: HISTORY_LIMIT
+  })
+  if (!messages.length) return []
+
+  const items: ChatItem[] = []
+  let seq = 0
+  const nextId = (): number => ++seq
+  let lastAssistant: Extract<ChatItem, { kind: 'assistant' }> | null = null
+  let lastMessageId = ''
+  const toolIndex = new Map<string, Extract<ChatItem, { kind: 'tool' }>>()
+
+  for (const m of messages) {
+    const raw = m.message as Record<string, unknown> | string | undefined
+    const content = typeof raw === 'string' ? raw : (raw?.content as unknown)
+    const messageId = typeof raw === 'object' && raw !== null && typeof (raw as { id?: unknown }).id === 'string'
+      ? (raw as { id: string }).id
+      : ''
+
+    if (m.type === 'user') {
+      const blocks = Array.isArray(content) ? (content as Array<Record<string, unknown>>) : null
+      if (blocks) {
+        const texts: string[] = []
+        for (const b of blocks) {
+          if (!b || typeof b !== 'object') continue
+          if (b.type === 'tool_result') {
+            const key = String(b.tool_use_id ?? '')
+            const target = toolIndex.get(key)
+            if (target) {
+              target.result = previewOf(b.content)
+              target.ok = !b.is_error
+            }
+            continue
+          }
+          if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text)
+        }
+        const joined = texts.join('\n\n').trim()
+        if (joined) {
+          items.push({ kind: 'user', id: nextId(), text: joined })
+          lastAssistant = null
+          lastMessageId = ''
+        }
+      } else {
+        const text = blockText(content).trim()
+        if (text) {
+          items.push({ kind: 'user', id: nextId(), text })
+          lastAssistant = null
+          lastMessageId = ''
+        }
+      }
+      continue
+    }
+
+    if (m.type === 'assistant') {
+      const blocks = Array.isArray(content) ? (content as Array<Record<string, unknown>>) : []
+      let assistant: Extract<ChatItem, { kind: 'assistant' }> | null = null
+      const ensureAssistant = (): Extract<ChatItem, { kind: 'assistant' }> => {
+        // 同一 message.id 的连续片段合并到一起（实测消息会被拆成多条 entry）
+        if (assistant) return assistant
+        if (lastAssistant && messageId && messageId === lastMessageId) {
+          assistant = lastAssistant
+          return assistant
+        }
+        const created: Extract<ChatItem, { kind: 'assistant' }> = {
+          kind: 'assistant',
+          id: nextId(),
+          text: '',
+          thinking: ''
+        }
+        items.push(created)
+        assistant = created
+        lastAssistant = created
+        lastMessageId = messageId
+        return created
+      }
+
+      for (const b of blocks) {
+        if (!b || typeof b !== 'object') continue
+        if (b.type === 'text' && typeof b.text === 'string') {
+          const a = ensureAssistant()
+          a.text += (a.text ? '\n\n' : '') + b.text
+        } else if (b.type === 'thinking' && typeof b.thinking === 'string') {
+          const a = ensureAssistant()
+          a.thinking += b.thinking
+        } else if (b.type === 'tool_use') {
+          const item: Extract<ChatItem, { kind: 'tool' }> = {
+            kind: 'tool',
+            id: nextId(),
+            callId: String(b.id ?? ''),
+            name: String(b.name ?? 'tool'),
+            input: b.input
+          }
+          items.push(item)
+          if (item.callId) toolIndex.set(item.callId, item)
+          lastAssistant = null
+          lastMessageId = ''
+        }
+      }
+      continue
+    }
+  }
+
+  return items
+}
+
+export async function renameSessionTitle(ref: SessionRef & { title: string }): Promise<MutationResult> {
+  try {
+    const title = ref.title.trim()
+    if (!title) return { ok: false, error: '标题不能为空' }
+    await renameSession(ref.sessionId, title, ref.dir ? { dir: ref.dir } : undefined)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: errMsg(err) }
+  }
+}
+
+export async function forkSessionById(ref: SessionRef & { title?: string }): Promise<ForkResult> {
+  try {
+    const res = await forkSession(ref.sessionId, {
+      ...(ref.dir ? { dir: ref.dir } : {}),
+      ...(ref.title ? { title: ref.title } : {})
+    })
+    return { ok: true, sessionId: res.sessionId }
+  } catch (err) {
+    return { ok: false, error: errMsg(err) }
+  }
+}
+
+export async function setSessionArchived(ref: SessionRef & { archived: boolean }): Promise<MutationResult> {
+  try {
+    const options = ref.dir ? { dir: ref.dir } : undefined
+    if (ref.archived) await archiveSession(ref.sessionId, options)
+    else await unarchiveSession(ref.sessionId, options)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: errMsg(err) }
+  }
+}
+
+export async function deleteSessionById(ref: SessionRef): Promise<MutationResult> {
+  try {
+    await deleteSession(ref.sessionId, ref.dir ? { dir: ref.dir } : undefined)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: errMsg(err) }
+  }
+}
+
+/** 监听 ~/.claude/projects 的变化（终端里新建/改名/删除会话时侧栏自动刷新） */
+export function watchProjects(
+  projectsDir: string,
+  onChange: () => void
+): { dispose: () => void } {
+  let watcher: FSWatcher | null = null
+  let timer: NodeJS.Timeout | null = null
+  let disposed = false
+
+  const fire = (): void => {
+    if (disposed) return
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      if (!disposed) onChange()
+    }, 400)
+  }
+
+  try {
+    watcher = watch(projectsDir, { recursive: true }, () => fire())
+    watcher.on('error', () => {
+      /* 目录被删/权限问题：静默降级，不打断 UI */
+    })
+  } catch {
+    watcher = null
+  }
+
+  // 兜底轮询：某些文件系统/网络盘不支持 recursive watch
+  const poll = setInterval(fire, 15000)
+
+  return {
+    dispose: () => {
+      disposed = true
+      if (timer) clearTimeout(timer)
+      clearInterval(poll)
+      try {
+        watcher?.close()
+      } catch {
+        /* 忽略 */
+      }
+    }
+  }
+}
