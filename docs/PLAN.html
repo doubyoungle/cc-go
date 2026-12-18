@@ -853,6 +853,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>用户反馈输入框「无法识别」这些命令。实为 CLI 已执行、但输出被吞：本地命令的回复是整段 <code>assistant</code> 文本（无流式 <code>text_delta</code>），旧代码只处理带 <code>parent_tool_use_id</code> 的 assistant 文本。</td>
 <td><code>agent.ts</code>：<code>streamedTextSinceAssistant</code> 标记本轮是否收到过 <code>text_delta</code>，没收到就把顶层 assistant 文本补发成 <code>text-delta</code>；<code>system:local_command_output</code> 也发正文；synthetic 消息（用量全 0）跳过 <code>usage</code>；<code>result.local = num_turns===0 &amp;&amp; 无 modelUsage</code>；新增 <code>conversation_reset</code> → <code>conversation-reset</code>（含 <code>newSessionId</code>）、<code>session_title_changed</code> → <code>session-title</code>（去重）。<code>types.ts</code> 扩展事件；<code>App.tsx</code>：<code>/clear</code> 清空消息流并切新会话 id、<code>/rename</code> 提示、本地命令不显示「回合结束」行也不发通知；命令面板里命令敲完整时回车直接执行。验证：<code>slash-probe.mjs</code> 实测 CLI 会执行 <code>/compact /rename /cost /context /model /clear</code>；<code>slash-agent-probe.mjs</code> 5 项断言全过；<code>check:ui</code> 50/50。</td>
 </tr>
+<tr>
+<td>10.22</td>
+<td>修会话列表分组（同一项目两分组 / 会话「不全」）</td>
+<td>用户发现侧栏有两个 SpaceMit（其一空）、SpaceMit 下会话不全（有的在 CLI/Desktop 能看到）。根因：① <code>~/.claude.json</code> 登记键是 <code>C:/…/SpaceMit</code> 正斜杠、会话 <code>cwd</code> 是 <code>C:\…\SpaceMit</code> 反斜杠，分组键只 <code>toLowerCase()</code> → 拆成两个项目；② SDK <code>listSessions</code> 对 20 个开头被填 0 的 jsonl 返回 <code>cwd: undefined</code>（靠侧车 <code>custom-title.json</code> 才列出），旧逻辑归到「(未知项目)」。</td>
+<td><code>sessions.ts</code>：分组键统一 <code>normCwd()</code>；登记项转反斜杠显示并合并；<code>sessionCwdIndex()</code> 用首行 → 整文件 → 目录名对照登记项三层补 cwd（带 mtime 缓存），摘要 cwd 同步补上；<code>test-session-grouping.mjs</code>（<code>npm run test:sync</code>）6 项断言。实测：SpaceMit 分组 12 → 31（另有子目录项目 1 个），(未知项目) 0；安装版 UI `SpaceMit</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

@@ -83,6 +83,70 @@ async function readRegisteredProjects(): Promise<string[]> {
   }
 }
 
+/** jsonl 首行 cwd 的缓存：file → {mtimeMs, cwd}（SDK 摘要里 cwd 可能缺失，需要回查） */
+const sessionCwdCache = new Map<string, { mtimeMs: number; cwd: string | null }>()
+
+/**
+ * 扫描 ~/.claude/projects/<目录>/*.jsonl 首行里的 cwd，返回 sessionId → cwd。
+ * SDK 的 listSessions 对一部分会话（较老的 / 别的入口建的）不给 cwd，不补的话
+ * 这些会话会被归到「(未知项目)」，看起来就是某项目的会话「不全」。
+ */
+async function sessionCwdIndex(): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const root = path.join(os.homedir(), '.claude', 'projects')
+  let dirs: Dirent[]
+  try {
+    dirs = await readdir(root, { withFileTypes: true })
+  } catch {
+    return out
+  }
+  const dirCwd = await dirCwdMap()
+  for (const d of dirs) {
+    if (!d.isDirectory()) continue
+    const full = path.join(root, d.name)
+    const files = await readdir(full).catch(() => [] as string[])
+    for (const f of files) {
+      if (!f.endsWith('.jsonl')) continue
+      const file = path.join(full, f)
+      const st = await stat(file).catch(() => null)
+      if (!st) continue
+      const cached = sessionCwdCache.get(file)
+      let cwd: string | null
+      if (cached && cached.mtimeMs === st.mtimeMs) {
+        cwd = cached.cwd
+      } else {
+        // 1) 首行（便宜）；2) 有些文件开头被截断/填 0，整文件找 "cwd"；3) 目录名对照已登记项目
+        cwd = (await firstLineCwd(file)) ?? (await scanFileCwd(file)) ?? dirCwd.get(d.name) ?? null
+        sessionCwdCache.set(file, { mtimeMs: st.mtimeMs, cwd })
+      }
+      if (cwd) out.set(f.slice(0, -'.jsonl'.length), cwd)
+    }
+  }
+  return out
+}
+
+/** 在整份 jsonl 里找第一个 "cwd" 字段（首行被截断/开头有 0 字节时的兜底；结果仍走 mtime 缓存） */
+async function scanFileCwd(file: string): Promise<string | null> {
+  try {
+    const text = await readFile(file, 'utf8')
+    const m = /"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)
+    return m ? (JSON.parse(`"${m[1]}"`) as string) : null
+  } catch {
+    return null
+  }
+}
+
+/** ~/.claude/projects 下的目录名 ← 已登记项目的 cwd（目录名编码：非字母数字 → '-'） */
+async function dirCwdMap(): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (const raw of await readRegisteredProjects()) {
+    const cwd = process.platform === 'win32' ? raw.split('/').join('\\') : raw
+    out.set(encodeProjectDirName(cwd), cwd)
+    out.set(encodeProjectDirName(raw), cwd)
+  }
+  return out
+}
+
 export async function listProjectSessions(opts?: {
   limit?: number
   offset?: number
@@ -99,25 +163,31 @@ export async function listProjectSessions(opts?: {
   })
   const hasMore = sessions.length > limit
   const page = hasMore ? sessions.slice(0, limit) : sessions
+  // 补全 SDK 摘要里缺失的 cwd（回查 jsonl 首行），否则这些会话会掉进「(未知项目)」
+  const cwdIndex = page.some((s) => !s.cwd) ? await sessionCwdIndex() : new Map<string, string>()
 
   const groups = new Map<string, ProjectGroup>()
   for (const s of page) {
-    const cwd = s.cwd || '(未知项目)'
-    const key = process.platform === 'win32' ? cwd.toLowerCase() : cwd
+    const cwd = s.cwd || cwdIndex.get(s.sessionId) || '(未知项目)'
+    // 分组键统一归一化：大小写 / 正反斜杠 / 末尾斜杠都视为同一个项目
+    const key = normCwd(cwd)
     let g = groups.get(key)
     if (!g) {
       g = { cwd, name: baseName(cwd), sessions: [], lastModified: 0 }
       groups.set(key, g)
     }
     const summary = toSummary(s)
+    // 摘要里的 cwd 也要补上：渲染层打开会话时用它作 dir 参数
+    if (!summary.cwd) summary.cwd = cwd
     g.sessions.push(summary)
     g.lastModified = Math.max(g.lastModified, summary.lastModified)
   }
 
   // 第一页附带「已登记但当前无会话」的项目，避免空项目在侧栏消失
   if (offset === 0) {
-    for (const dir of await readRegisteredProjects()) {
-      const key = process.platform === 'win32' ? dir.toLowerCase() : dir
+    for (const raw of await readRegisteredProjects()) {
+      const dir = process.platform === 'win32' ? raw.split('/').join('\\') : raw
+      const key = normCwd(dir)
       if (!groups.has(key)) {
         groups.set(key, { cwd: dir, name: baseName(dir), sessions: [], lastModified: 0 })
       }
