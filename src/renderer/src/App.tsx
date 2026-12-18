@@ -801,6 +801,18 @@ export function App(): React.JSX.Element {
 
   /* --------------------- 项目操作（对齐 PI-Desktop 项目菜单） --------------------- */
 
+  async function openRecord(dir:string|undefined,sessionId=''){
+    const error=await window.cc.openRecord({dir,sessionId})
+    if(error) pushNotice('warn',error)
+  }
+  function foldMessages(expand:boolean){
+    const root=reading.scrollRef.current
+    if(!root) return
+    root.querySelectorAll<HTMLDetailsElement>('details.thinking').forEach(d=>{d.open=expand})
+    root.querySelectorAll<HTMLButtonElement>('.run-toggle,.tool-head,.turn-toggle').forEach(b=>{
+      if(b.getAttribute('aria-expanded')!==String(expand)) b.click()
+    })
+  }
   const openProjectFolder = async (target: string): Promise<void> => {
     const res = await window.cc.openPath(target)
     if (!res.ok) pushNotice('error', res.error ?? '打开文件夹失败')
@@ -1096,6 +1108,8 @@ export function App(): React.JSX.Element {
           <div className="sidebar-head">
             <span>项目 / 会话</span>
             <div className="sidebar-head-actions">
+              <button title="折叠所有项目" onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,false])))}>⊟</button>
+              <button title="展开所有项目" onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,true])))}>⊞</button>
               <ProjectViewMenu settings={settings} onChange={changeSetting} />
               <button onClick={() => void loadSessions(false)} title="刷新列表">
                 刷新
@@ -1127,6 +1141,7 @@ export function App(): React.JSX.Element {
                       if (!occupied) setCwd(p.cwd)
                     }}
                     onNewTask={() => void startFreshSession(p.cwd)}
+                    onRecord={()=>void openRecord(p.cwd)}
                     onOpenFolder={() => void openProjectFolder(p.cwd)}
                     onEdit={() => {
                       setDialogValue(aliasMap.get(key) ?? p.name)
@@ -1163,6 +1178,7 @@ export function App(): React.JSX.Element {
                             setDialog({ kind: 'rename', session: s })
                           }}
                           onExport={() => setExportSession(s)}
+                          onRecord={()=>void openRecord(s.cwd,s.sessionId)}
                           onFork={() => void doFork(s)}
                           onArchive={() => void toggleArchive(s)}
                           onDelete={() => setDialog({ kind: 'delete', session: s })}
@@ -1220,6 +1236,10 @@ export function App(): React.JSX.Element {
             return <button key={dest.sessionId} title={target.title} onClick={()=>void openSession(target)}>
               {back?'← 来源':'↳ 分支'} · {target.title}</button>
           })}</nav>}
+          {!!items.length && <div className="message-fold">
+            <button onClick={()=>foldMessages(false)}>全部折叠</button>
+            <button onClick={()=>foldMessages(true)}>全部展开</button>
+          </div>}
           {find !== null && <ThreadSearch initial={find} key={find} items={items} close={() => setFind(null)} />}
           <div
             className="messages"

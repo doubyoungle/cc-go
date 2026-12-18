@@ -12,6 +12,7 @@ export interface SessionRowProps {
   running: boolean
   onOpen: () => void
   onRename: () => void
+  onRecord: () => void
   onFork: () => void
   onExport: () => void
   onArchive: () => void
@@ -119,6 +120,7 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
           <button role="menuitem" onClick={() => runAndClose(props.onRename)}>
             重命名
           </button>
+          <button role="menuitem" onClick={() => runAndClose(props.onRecord)}>打开会话记录文件</button>
           <button role="menuitem" onClick={() => runAndClose(props.onFork)}>
             从此处分叉
           </button>
@@ -168,7 +170,7 @@ function relTime(ms: number): string {
 }
 
 const MENU_W = 200
-const MENU_H = 266
+const MENU_H = 310
 
 function clampMenu(x: number, y: number): MenuPos {
   const vw = window.innerWidth

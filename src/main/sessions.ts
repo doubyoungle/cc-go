@@ -127,7 +127,7 @@ async function sessionCwdIndex(): Promise<Map<string, string>> {
 }
 
 /** 在整份 jsonl 里找第一个 "cwd" 字段（首行被截断/开头有 0 字节时的兜底；结果仍走 mtime 缓存） */
-async function scanFileCwd(file: string): Promise<string | null> {
+export async function scanFileCwd(file: string): Promise<string | null> {
   try {
     const text = await readFile(file, 'utf8')
     const m = /"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)
@@ -462,18 +462,18 @@ export async function deleteSessionById(ref: SessionRef): Promise<MutationResult
 /* --------------------------- 删除项目（M5.3） --------------------------- */
 
 /** 归一化 cwd 用于比较（Windows 下大小写与分隔符不敏感） */
-function normCwd(p: string): string {
+export function normCwd(p: string): string {
   const s = p.replace(/\\/g, '/').replace(/\/+$/, '')
   return process.platform === 'win32' ? s.toLowerCase() : s
 }
 
 /** Claude Code 把 cwd 编码成 ~/.claude/projects 下的目录名：字母数字保留，其余替换为 '-' */
-function encodeProjectDirName(cwd: string): string {
+export function encodeProjectDirName(cwd: string): string {
   return cwd.replace(/[^A-Za-z0-9]/g, '-')
 }
 
 /** 读取 .jsonl 首块里的 cwd 字段（不整文件读，避免大文件拖慢） */
-async function firstLineCwd(file: string): Promise<string | null> {
+export async function firstLineCwd(file: string): Promise<string | null> {
   let fh: Awaited<ReturnType<typeof open>> | null = null
   try {
     fh = await open(file, 'r')

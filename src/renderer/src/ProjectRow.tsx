@@ -26,6 +26,7 @@ export interface ProjectRowProps {
   total: number
   onToggle: () => void
   onNewTask: () => void
+  onRecord: () => void
   onOpenFolder: () => void
   onEdit: () => void
   onTogglePin: () => void
@@ -160,6 +161,7 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
           style={{ left: Math.max(8, menu.x), top: menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
+          <button role="menuitem" onClick={() => run(props.onRecord)}>打开项目会话记录文件夹</button>
           <button role="menuitem" onClick={() => run(props.onOpenFolder)}>
             打开文件夹
           </button>
@@ -237,7 +239,7 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
 }
 
 const MENU_W = 200
-const MENU_H = 260
+const MENU_H = 310
 
 function clamp(x: number, y: number): MenuPos {
   const vw = window.innerWidth

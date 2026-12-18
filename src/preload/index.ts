@@ -43,6 +43,9 @@ const api: CcApi = {
   deleteSession: (ref: SessionRef): Promise<MutationResult> => ipcRenderer.invoke('sessions:delete', ref),
   deleteProject: (ref: { cwd: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:deleteProject', ref),
+  scanProjects: () => ipcRenderer.invoke('projects:scan'),
+  cleanProjects: (keys:string[], version:string) => ipcRenderer.invoke('projects:clean',keys,version),
+  openRecord: (ref:SessionRef) => ipcRenderer.invoke('projects:record',ref),
   openPath: (target: string): Promise<MutationResult> => ipcRenderer.invoke('app:openPath', target),
   copyText: (text: string): Promise<void> => ipcRenderer.invoke('app:copyText', text),
   onSessionsChanged: (cb: () => void) => {

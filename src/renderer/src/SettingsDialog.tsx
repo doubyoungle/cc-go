@@ -1,3 +1,4 @@
+import { ProjectData } from './ProjectData'
 /**
  * M5.6：设置浮窗（仿 PI-Desktop 的设置窗口：左侧分类导航 + 右侧内容）。
  * 原则：只放「本应用自己的偏好」；~/.claude 里的模型 / 供应商 / 认证一律只读展示并指向来源文件。
@@ -254,6 +255,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
 
             {tab === 'data' && (
               <>
+                <ProjectData />
                 <div className="set-row">
                   <div>
                     <div className="set-label">应用设置文件</div>

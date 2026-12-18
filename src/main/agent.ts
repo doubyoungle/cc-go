@@ -22,7 +22,7 @@ import { recordedPatch } from './recordedPatch'
 import { cliEnvironment } from './config'
 import { attachmentBlock } from './files'
 
-export const DEFAULT_APP_VERSION = '0.1.1'
+export const DEFAULT_APP_VERSION = '0.1.2'
 
 /**
  * 构造给 CLI 子进程的环境：展开当前进程环境后注入宿主标识。

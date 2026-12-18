@@ -1,3 +1,4 @@
+import { cleanProjects, scanProjects, recordPath } from './projectData'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
@@ -351,6 +352,24 @@ function registerIpc(): void {
   })
 
   // 打开文件夹（项目右键「打开文件夹」/ 编辑项目里的路径）
+  ipcMain.handle('projects:scan',()=>scanProjects())
+  ipcMain.handle('projects:clean',async (_,keys:string[],version:string)=>{
+    const backup=await cleanProjects(keys,version,path.join(app.getPath('userData'),'backups'))
+    notifySessionsChanged()
+    return backup
+  })
+  ipcMain.handle('projects:record',async (_,ref:SessionRef)=>{
+    try {
+      const target=await recordPath(ref)
+      if(ref.sessionId){
+        const result=await shell.openPath(target)
+        if(result) shell.showItemInFolder(target)
+        return result ? '没有可用的关联程序，已在文件夹中定位记录' : ''
+      }
+      return await shell.openPath(target)
+    } catch(err){ return String(err) }
+  })
+
   ipcMain.handle('app:openPath', async (_event, target: string): Promise<MutationResult> => {
     try {
       const err = await shell.openPath(target)
@@ -553,8 +572,15 @@ const singleInstanceOk = app.isPackaged ? app.requestSingleInstanceLock() : true
 if (!singleInstanceOk) {
   app.quit()
 } else if (app.isPackaged) {
+  let notifying=false
   app.on('second-instance', () => {
     showMainWindow()
+    if(notifying || !mainWindow) return
+    notifying=true
+    void dialog.showMessageBox(mainWindow,{
+      type:'info', title:'CC Go', message:'CC Go 已在运行',
+      detail:'已切换到现有窗口。一次只能运行一个 CC Go 实例。', buttons:['知道了']
+    }).finally(()=>{notifying=false})
   })
 }
 

@@ -103,7 +103,7 @@ export const ToolCard = memo(function ToolCard({
   return (
     <div className="row tool" data-call-id={item.callId}>
       <div className={`tool-card ${item.ok === false ? 'failed' : ''}`}>
-          <button className="tool-head" onClick={() => setOpen((v) => !v)} title="展开/收起">
+          <button className="tool-head" aria-expanded={open} onClick={() => setOpen((v) => !v)} title="展开/收起">
             <span className="tool-caret">{open ? '▾' : '▸'}</span>
             <code className="tool-name">{item.name}</code>
             <span className="tool-summary" title={shape.file}>{shape.summary}</span>

@@ -50,3 +50,14 @@
 .branch-editor textarea { width:100%; background:var(--bg); color:inherit; padding:12px; font:inherit; border:1px solid var(--line); border-radius:8px }
 .branch-editor footer { display:flex; justify-content:flex-end; gap:8px; margin-top:14px }
 .branch-editor footer button:last-child { color:white; background:var(--accent) }
+
+.project-data { font-size:12px; overflow-wrap:anywhere; padding-bottom:10px }
+.project-data button { white-space:nowrap }
+.data-list { max-height:225px; overflow:auto; margin:8px 0; border:1px solid var(--line); border-radius:10px }
+.data-list label { display:flex; align-items:center; gap:10px; padding:6px 10px }
+.data-list label:hover { background:var(--bg-soft) }
+.data-list small { display:block; font-size:11px; color:var(--fg-dim) }
+.message-fold { display:flex; justify-content:flex-end; padding:3px 14px; gap:6px }
+.message-fold button,.sidebar-head-actions button[title$="所有项目"] { background:transparent; border:0; color:var(--fg-dim); padding:2px 4px; font-size:12px }
+.sidebar-head-actions button[title$="所有项目"] { font-size:16px }
+.message-fold button:hover { color:var(--accent) }
