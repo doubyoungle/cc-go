@@ -1,5 +1,5 @@
 /** M3：工具卡片的按工具渲染（Edit/Write diff、Bash/PowerShell 命令、Task 子代理嵌套） */
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
@@ -186,7 +186,7 @@ export function ToolPreview({
 }
 
 /** 主区里的工具卡片 */
-export function ToolCard({
+export const ToolCard = memo(function ToolCard({
   item,
   onLoadSubagents
 }: {
@@ -248,7 +248,7 @@ export function ToolCard({
       </div>
     </div>
   )
-}
+})
 
 function SubagentChild({ item }: { item: ChatItem }): React.JSX.Element {
   switch (item.kind) {

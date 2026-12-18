@@ -13,6 +13,46 @@
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', monospace;
 }
 
+/* M4：浅色主题（渲染层在 <html data-theme="light"> 时启用；auto 由 matchMedia 解析） */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-soft: #f6f7f9;
+  --bg-elev: #ffffff;
+  --line: #dfe3e8;
+  --fg: #1f2328;
+  --fg-dim: #5f6b7a;
+  --accent: #c2410c;
+  --accent-soft: #fdebd9;
+  --ok: #0e7c62;
+  --bad: #c0392b;
+}
+
+:root[data-theme='light'] button.primary,
+:root[data-theme='light'] button.primary:hover:not(:disabled) {
+  color: #fff;
+}
+
+:root[data-theme='light'] .session-menu {
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+
+:root[data-theme='light'] .thinking summary {
+  color: #6b5aa6;
+}
+
+:root[data-theme='light'] .row.notice.warn .text {
+  color: #8a6100;
+}
+
+:root[data-theme='light'] .diff-line.add {
+  color: #0b6b52;
+}
+
+:root[data-theme='light'] .diff-line.del {
+  color: #a12b22;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1114,4 +1154,155 @@ details .result {
 
 .modal-actions select {
   max-width: 320px;
+}
+
+/* ----------------------------- M4：侧栏底栏 / 诊断中心 / 性能 ----------------------------- */
+
+.sidebar-foot {
+  border-top: 1px solid var(--line);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--fg-dim);
+}
+
+.sidebar-foot-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sidebar-foot button {
+  padding: 2px 8px;
+  font-size: 11px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--fg-dim);
+  border-radius: 6px;
+}
+
+.sidebar-foot button:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.sidebar-foot button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sidebar-version {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.modal-diag {
+  width: min(880px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  outline: none;
+}
+
+.diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.diag-head h2 {
+  margin: 0;
+}
+
+.diag-kv {
+  margin: 0;
+}
+
+.diag-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.diag-tabs button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.diag-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.diag-list {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diag-entry {
+  display: grid;
+  grid-template-columns: 70px 82px minmax(0, 1fr);
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  align-items: start;
+}
+
+.diag-entry:hover {
+  background: var(--bg-soft);
+}
+
+.diag-time {
+  font-family: var(--mono);
+  color: var(--fg-dim);
+  font-size: 10.5px;
+}
+
+.diag-kind {
+  font-family: var(--mono);
+  color: var(--accent);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-text {
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* M4：性能——长会话里离屏消息跳过渲染，滚动更稳 */
+.messages > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }

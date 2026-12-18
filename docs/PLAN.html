@@ -598,7 +598,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 </tr>
 <tr>
 <td><strong>M4 打磨与分发</strong></td>
-<td>主题/快捷键/通知/托盘、诊断中心、NSIS 安装包、自动更新、性能（虚拟化、增量解析）、i18n（自绘标题栏 + PI-Desktop 风格会话菜单已先行完成）</td>
+<td>主题/快捷键/通知/托盘、诊断中心、NSIS 安装包、自动更新、性能（虚拟化、增量解析）、i18n（自绘标题栏 + PI-Desktop 风格会话菜单已先行完成；<strong>主体已完成 2026-12-18，自动更新 / i18n / 真虚拟列表 / 代码签名留 M5</strong>，见 §10.7）</td>
 <td>冷启动 &lt;2 s；2 MB 会话滚动 60 fps；安装包可装可卸</td>
 <td>5–7 天</td>
 </tr>
@@ -756,6 +756,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>标题栏与会话管理观感</td>
 <td><strong>自绘标题栏</strong>（<code>frame:false</code> + win32 <code>thickFrame:false</code> + <code>autoHideMenuBar:true</code>）：46 px 拖拽条 + 左侧导航按钮 + 右侧 120 px 窗口控制区；会话操作走「⋯」/右键菜单（重命名 / 从此处分叉 / 归档·恢复 / 删除带行内二次确认，运行中禁删），侧栏「显示已归档」开关</td>
 <td>对齐 PI-Desktop / ChatGPT Desktop，不引入 Windows 原生标题栏；IPC <code>window:control</code> + 事件 <code>window:maximized</code>；分叉标题沿用 PI-Desktop 的 <code>原标题 (branch)</code></td>
+</tr>
+<tr>
+<td>10.7</td>
+<td>M4 交付范围</td>
+<td><strong>已完成</strong>：应用自身设置 <code>%APPDATA%\\cc-desktop\\settings.json</code>（theme/notifications/minimizeToTray，不写 <code>~/.claude</code>）；主题 auto/light/dark（<code>data-theme</code> + CSS 变量）；全局快捷键 Ctrl+N/B/K/./D；托盘（显示/新会话/诊断/退出）；回合结束未聚焦时系统通知；诊断中心（200 事件 / 60 stderr / 20 API 错误环形缓冲 + 复制报告 + <code>claude --resume</code>）；性能（<code>memo</code> + <code>content-visibility</code> + 智能自动滚动）；零依赖图标脚本 + NSIS 安装包。<strong>未做</strong>：自动更新（electron-updater 需发布源）、i18n、真正虚拟列表、代码签名</td>
+<td>启动时 <code>applyThemeSource(getSettings())</code>；设置只写 userData；<code>check:ui</code> 作为回归门槛（dev 与打包版各 19 项）；<code>release/cc-desktop-0.1.0-setup.exe</code> 为未签名产物</td>
 </tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>

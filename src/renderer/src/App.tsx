@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
+  AppSettings,
   AgentEvent,
   AttachmentPayload,
   ChatItem,
   EffortLevelName,
+  MenuAction,
   PermissionDestination,
   PermissionModeName,
   PermissionRequestPayload,
   PreflightSnapshot,
   ProjectGroup,
   SessionListResult,
-  SessionSummary
+  SessionSummary,
+  ThemeMode
 } from '../../shared/types'
 import { ToolCard, ToolPreview } from './ToolCard'
-import { TitleBar } from './TitleBar'
+import { TitleBar, THEME_LABEL } from './TitleBar'
 import { SessionRow } from './SessionRow'
+import { Diagnostics } from './Diagnostics'
 
 type Item = ChatItem
 
@@ -76,11 +80,78 @@ export function App(): React.JSX.Element {
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [showArchived, setShowArchived] = useState(false)
+  const [settings, setSettings] = useState<AppSettings>({ theme: 'auto', notifications: true, minimizeToTray: false })
+  const [systemDark, setSystemDark] = useState(true)
+  const [diagOpen, setDiagOpen] = useState(false)
+  const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
+  const settingsRef = useRef(settings)
+  const titleRef = useRef('CC Desktop')
+  const stickRef = useRef(true)
+  const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const startedRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const fileSearchSeq = useRef(0)
 
   const busy = pending > 0
+
+  const resolvedTheme: 'light' | 'dark' = settings.theme === 'auto' ? (systemDark ? 'dark' : 'light') : settings.theme
+
+  useEffect(() => {
+    settingsRef.current = settings
+  }, [settings])
+
+  // 主题：auto 跟随系统（nativeTheme.themeSource 已由主进程按设置同步）
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    const sync = (): void => setSystemDark(!mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme
+  }, [resolvedTheme])
+
+  const cycleTheme = useCallback(async (): Promise<void> => {
+    const order: ThemeMode[] = ['auto', 'dark', 'light']
+    const next = order[(order.indexOf(settingsRef.current.theme) + 1) % order.length]
+    setSettings(await window.cc.setSettings({ theme: next }))
+  }, [])
+
+  const toggleSetting = useCallback(async (key: 'notifications' | 'minimizeToTray'): Promise<void> => {
+    setSettings(await window.cc.setSettings({ [key]: !settingsRef.current[key] }))
+  }, [])
+
+  // M4：全局快捷键（Ctrl+N 新会话 / Ctrl+B 侧栏 / Ctrl+K 聚焦输入 / Ctrl+. 中断 / Ctrl+D 诊断）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const mod = e.ctrlKey || e.metaKey
+      if (!mod || e.altKey || e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'n') {
+        e.preventDefault()
+        void startFreshSession(cwd || undefined)
+      } else if (k === 'b') {
+        e.preventDefault()
+        setSidebarOpen((v) => !v)
+      } else if (k === 'k') {
+        e.preventDefault()
+        composerRef.current?.focus()
+      } else if (k === '.') {
+        if (startedRef.current) {
+          e.preventDefault()
+          void window.cc.interrupt()
+        }
+      } else if (k === 'd') {
+        e.preventDefault()
+        setDiagOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cwd])
 
   const pushNotice = useCallback((level: 'info' | 'warn' | 'error', text: string) => {
     setItems((prev) => [...prev, { kind: 'notice', id: nextId(), level, text }])
@@ -205,6 +276,12 @@ export function App(): React.JSX.Element {
             { kind: 'result', id: nextId(), isError: ev.isError, text: formatResult(ev) }
           ])
           setPending((n) => Math.max(0, n - 1))
+          if (settingsRef.current.notifications && !document.hasFocus()) {
+            void window.cc.notify({
+              title: `CC Desktop · ${titleRef.current}`,
+              body: ev.isError ? '回合出错，回到窗口查看' : '回合已完成'
+            })
+          }
           return
         case 'closed':
           startedRef.current = false
@@ -219,6 +296,10 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     void loadPreflight()
     void loadSessions(false)
+    void window.cc.getSettings().then((s) => {
+      settingsRef.current = s
+      setSettings(s)
+    })
     const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
     const offPermission = window.cc.onPermissionRequest((req) => {
       setPermDest('')
@@ -227,17 +308,28 @@ export function App(): React.JSX.Element {
     const offSessions = window.cc.onSessionsChanged(() => {
       void loadSessions(false)
     })
+    const offMenu = window.cc.onMenuAction((action) => setMenuAction(action))
     return () => {
       offEvent()
       offPermission()
       offSessions()
+      offMenu()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 托盘菜单动作（新会话 / 诊断）用最新闭包执行
+  useEffect(() => {
+    if (!menuAction) return
+    if (menuAction === 'new-session') void startFreshSession(cwd || undefined)
+    else if (menuAction === 'open-diagnostics') setDiagOpen(true)
+    setMenuAction(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuAction])
+
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
   }, [items])
 
   useEffect(() => {
@@ -311,6 +403,7 @@ export function App(): React.JSX.Element {
     setPermission(null)
     setPalette(null)
     setAttachments([])
+    stickRef.current = true
     setActiveSessionId(s.sessionId)
     setSessionId(s.sessionId)
     setInitModel('')
@@ -334,6 +427,7 @@ export function App(): React.JSX.Element {
     }
     await window.cc.stopAgent()
     startedRef.current = false
+    stickRef.current = true
     setActiveSessionId('')
     setSessionId('')
     setInitModel('')
@@ -534,6 +628,10 @@ export function App(): React.JSX.Element {
     .flatMap((p) => p.sessions)
     .find((s) => s.sessionId === activeSessionId)
 
+  useEffect(() => {
+    titleRef.current = activeSummary?.title ?? 'CC Desktop'
+  }, [activeSummary])
+
   /* ----------------------------- 渲染 ----------------------------- */
 
   return (
@@ -541,8 +639,11 @@ export function App(): React.JSX.Element {
       <TitleBar
         title={activeSummary?.title ?? 'CC Desktop'}
         sidebarOpen={sidebarOpen}
+        theme={settings.theme}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onNewSession={() => void startFreshSession(cwd || undefined)}
+        onCycleTheme={() => void cycleTheme()}
+        onOpenDiagnostics={() => setDiagOpen(true)}
       />
 
       <main className={`layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
@@ -621,6 +722,36 @@ export function App(): React.JSX.Element {
               {loadingMore ? '加载中…' : '加载更多会话'}
             </button>
           )}
+
+          <div className="sidebar-foot">
+            <div className="sidebar-foot-row">
+              <button onClick={() => setDiagOpen(true)} title="诊断中心 (Ctrl+D)">
+                诊断
+              </button>
+              <button onClick={() => void cycleTheme()} title="切换主题：跟随系统 / 深色 / 浅色">
+                主题·{THEME_LABEL[settings.theme]}
+              </button>
+            </div>
+            <div className="sidebar-foot-row">
+              <button
+                className={settings.notifications ? 'on' : ''}
+                aria-pressed={settings.notifications}
+                onClick={() => void toggleSetting('notifications')}
+                title="回合结束且窗口未聚焦时发系统通知"
+              >
+                通知
+              </button>
+              <button
+                className={settings.minimizeToTray ? 'on' : ''}
+                aria-pressed={settings.minimizeToTray}
+                onClick={() => void toggleSetting('minimizeToTray')}
+                title="关闭窗口时最小化到托盘而不是退出"
+              >
+                关闭到托盘
+              </button>
+              <span className="sidebar-version">{preflight?.appVersion ? `v${preflight.appVersion}` : ''}</span>
+            </div>
+          </div>
         </aside>
 
         <section className="chat">
@@ -669,7 +800,14 @@ export function App(): React.JSX.Element {
               预检
             </button>
           </div>
-          <div className="messages" ref={scrollRef}>
+          <div
+            className="messages"
+            ref={scrollRef}
+            onScroll={(e) => {
+              const el = e.currentTarget
+              stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+            }}
+          >
             {items.length === 0 && (
               <div className="empty">
                 <h1>{activeSessionId ? '这个会话还没有消息' : '从 Claude Code 的配置跑起'}</h1>
@@ -681,7 +819,7 @@ export function App(): React.JSX.Element {
               </div>
             )}
             {items.map((it) => (
-              <MessageRow key={it.id} item={it} onLoadSubagents={(id) => void loadSubagentsFor(id)} />
+              <MessageRow key={it.id} item={it} onLoadSubagents={loadSubagentsFor} />
             ))}
           </div>
 
@@ -718,6 +856,7 @@ export function App(): React.JSX.Element {
                 </div>
               )}
               <textarea
+                ref={composerRef}
                 value={input}
                 placeholder={
                   busy
@@ -904,13 +1043,19 @@ export function App(): React.JSX.Element {
           </div>
         </div>
       )}
+
+      <Diagnostics
+        open={diagOpen}
+        sessionId={sessionId || activeSessionId || undefined}
+        onClose={() => setDiagOpen(false)}
+      />
     </div>
   )
 }
 
 /* ----------------------------- 子组件 ----------------------------- */
 
-function MessageRow({
+const MessageRow = memo(function MessageRow({
   item,
   onLoadSubagents
 }: {
@@ -952,7 +1097,7 @@ function MessageRow({
     case 'result':
       return <div className={`pill ${item.isError ? 'bad' : ''}`}>{item.text}</div>
   }
-}
+})
 
 function PreflightView({ p }: { p: PreflightSnapshot }): React.JSX.Element {
   return (

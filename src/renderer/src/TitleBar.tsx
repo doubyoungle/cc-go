@@ -1,5 +1,6 @@
-/** 自绘标题栏（仿 PI-Desktop / ChatGPT Desktop）：左侧导航、中间标题、右侧窗口控制，整条为拖拽区 */
+/** 自绘标题栏（仿 PI-Desktop / ChatGPT Desktop）：左侧导航、中间标题、右侧诊断/主题/窗口控制，整条为拖拽区 */
 import { useEffect, useState } from 'react'
+import type { ThemeMode } from '../../shared/types'
 
 function IconSidebar(): React.JSX.Element {
   return (
@@ -15,6 +16,56 @@ function IconPlus(): React.JSX.Element {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconPulse(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M1.5 8.5h2.8l1.6-4 2.2 7 1.7-4.5h4.7"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function IconSun(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="3" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+function IconMoon(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M13 10.2A5.6 5.6 0 0 1 5.8 3a5.6 5.6 0 1 0 7.2 7.2Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function IconAuto(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.6" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M8 2.4a5.6 5.6 0 0 1 0 11.2Z" fill="currentColor" />
     </svg>
   )
 }
@@ -52,14 +103,31 @@ function IconClose(): React.JSX.Element {
   )
 }
 
+export const THEME_LABEL: Record<ThemeMode, string> = {
+  auto: '跟随系统',
+  dark: '深色',
+  light: '浅色'
+}
+
 export interface TitleBarProps {
   title: string
   sidebarOpen: boolean
+  theme: ThemeMode
   onToggleSidebar: () => void
   onNewSession: () => void
+  onCycleTheme: () => void
+  onOpenDiagnostics: () => void
 }
 
-export function TitleBar({ title, sidebarOpen, onToggleSidebar, onNewSession }: TitleBarProps): React.JSX.Element {
+export function TitleBar({
+  title,
+  sidebarOpen,
+  theme,
+  onToggleSidebar,
+  onNewSession,
+  onCycleTheme,
+  onOpenDiagnostics
+}: TitleBarProps): React.JSX.Element {
   const platform = window.cc.platform
   const [maximized, setMaximized] = useState(false)
 
@@ -86,14 +154,14 @@ export function TitleBar({ title, sidebarOpen, onToggleSidebar, onNewSession }: 
       <div className="titlebar-left no-drag">
         <button
           className="title-nav-btn"
-          title={sidebarOpen ? '收起侧栏' : '展开侧栏'}
+          title={sidebarOpen ? '收起侧栏 (Ctrl+B)' : '展开侧栏 (Ctrl+B)'}
           aria-label="切换侧栏"
           aria-pressed={sidebarOpen}
           onClick={onToggleSidebar}
         >
           <IconSidebar />
         </button>
-        <button className="title-nav-btn" title="新会话" aria-label="新会话" onClick={onNewSession}>
+        <button className="title-nav-btn" title="新会话 (Ctrl+N)" aria-label="新会话" onClick={onNewSession}>
           <IconPlus />
         </button>
       </div>
@@ -103,6 +171,22 @@ export function TitleBar({ title, sidebarOpen, onToggleSidebar, onNewSession }: 
       </div>
 
       <div className="titlebar-right no-drag">
+        <button
+          className="title-nav-btn"
+          title="诊断中心 (Ctrl+D)"
+          aria-label="诊断中心"
+          onClick={onOpenDiagnostics}
+        >
+          <IconPulse />
+        </button>
+        <button
+          className="title-nav-btn"
+          title={`主题：${THEME_LABEL[theme]}（点击切换）`}
+          aria-label="切换主题"
+          onClick={onCycleTheme}
+        >
+          {theme === 'light' ? <IconSun /> : theme === 'dark' ? <IconMoon /> : <IconAuto />}
+        </button>
         {platform !== 'darwin' && (
           <div className="window-controls">
             <button

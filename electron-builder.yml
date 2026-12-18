@@ -11,9 +11,13 @@ files:
   - '!**/*.map'
 asarUnpack:
   - node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/**
+extraResources:
+  - from: build/tray.png
+    to: tray.png
 npmRebuild: false
 win:
   executableName: cc-desktop
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:

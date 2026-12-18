@@ -1,4 +1,5 @@
 /** 预检：CLI 版本、登录状态、settings.json、网关连通性、模型列表 */
+import { app } from 'electron'
 import type { PreflightSnapshot } from '../shared/types'
 import {
   listModels,
@@ -24,6 +25,7 @@ export async function buildPreflight(): Promise<PreflightSnapshot> {
     auth,
     gateway,
     cli,
-    models
+    models,
+    appVersion: app.getVersion()
   }
 }

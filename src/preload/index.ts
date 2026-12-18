@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  AppSettings,
   AgentEvent,
   AttachmentPayload,
   CcApi,
@@ -16,7 +17,9 @@ import type {
   SessionListResult,
   SessionRef,
   StartAgentInput,
-  WindowControlAction
+  WindowControlAction,
+  DiagnosticsSnapshot,
+  MenuAction
 } from '../shared/types'
 
 const api: CcApi = {
@@ -78,6 +81,18 @@ const api: CcApi = {
     const listener = (_event: unknown, payload: { maximized: boolean }): void => cb(payload)
     ipcRenderer.on('window:maximized', listener)
     return () => ipcRenderer.removeListener('window:maximized', listener)
+  },
+
+  // M4：应用设置 / 通知 / 诊断中心
+  getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+  setSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('settings:set', patch),
+  notify: (payload: { title: string; body: string }): Promise<void> => ipcRenderer.invoke('notify', payload),
+  getDiagnostics: (): Promise<DiagnosticsSnapshot> => ipcRenderer.invoke('diagnostics:get'),
+  clearDiagnostics: (): Promise<void> => ipcRenderer.invoke('diagnostics:clear'),
+  onMenuAction: (cb: (action: MenuAction) => void) => {
+    const listener = (_event: unknown, payload: MenuAction): void => cb(payload)
+    ipcRenderer.on('menu:action', listener)
+    return () => ipcRenderer.removeListener('menu:action', listener)
   }
 }
 

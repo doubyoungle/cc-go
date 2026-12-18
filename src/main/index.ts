@@ -1,9 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, Tray } from 'electron'
+import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AgentHost, type PermissionDecisionResult } from './agent'
 import { buildPreflight } from './preflight'
 import type {
+  AppSettings,
   AttachmentPayload,
   ChatItem,
   EffortLevelName,
@@ -18,9 +20,13 @@ import type {
   SessionListResult,
   SessionRef,
   StartAgentInput,
-  WindowControlAction
+  WindowControlAction,
+  DiagnosticsSnapshot,
+  MenuAction
 } from '../shared/types'
 import { resolveClaudeHome } from './config'
+import { appSettingsPath, applyThemeSource, getSettings, updateSettings } from './settings'
+import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
 import {
   deleteSessionById,
@@ -35,13 +41,88 @@ import {
 } from './sessions'
 
 let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
 let host: AgentHost | null = null
+let quitting = false
+let claudeHomeCache = ''
 const pendingPermissions = new Map<string, (result: PermissionDecisionResult) => void>()
 
 let projectsWatcher: { dispose: () => void } | null = null
 
 function notifySessionsChanged(): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('sessions:changed')
+}
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow()
+    return
+  }
+  if (!mainWindow.isVisible()) mainWindow.show()
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.focus()
+}
+
+function sendMenuAction(action: MenuAction): void {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:action', action)
+}
+
+function trayIconPath(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'tray.png')
+    : path.join(import.meta.dirname, '../../build/tray.png')
+}
+
+/** M4：托盘（点击显示窗口；菜单可新会话 / 诊断 / 退出） */
+function createTray(): void {
+  if (tray) return
+  try {
+    const img = nativeImage.createFromPath(trayIconPath())
+    if (img.isEmpty()) return
+    tray = new Tray(process.platform === 'win32' ? img.resize({ width: 16, height: 16 }) : img)
+    tray.setToolTip('CC Desktop')
+    const items: MenuItemConstructorOptions[] = [
+      { label: '显示 CC Desktop', click: () => showMainWindow() },
+      {
+        label: '新会话',
+        click: () => {
+          showMainWindow()
+          sendMenuAction('new-session')
+        }
+      },
+      {
+        label: '诊断中心',
+        click: () => {
+          showMainWindow()
+          sendMenuAction('open-diagnostics')
+        }
+      },
+      { type: 'separator' },
+      {
+        label: '退出',
+        click: () => {
+          quitting = true
+          app.quit()
+        }
+      }
+    ]
+    tray.setContextMenu(Menu.buildFromTemplate(items))
+    tray.on('click', () => showMainWindow())
+    tray.on('double-click', () => showMainWindow())
+  } catch (err) {
+    console.error('托盘初始化失败：', err)
+    tray = null
+  }
+}
+
+async function getClaudeHome(): Promise<string> {
+  if (claudeHomeCache) return claudeHomeCache
+  try {
+    claudeHomeCache = await resolveClaudeHome()
+  } catch {
+    claudeHomeCache = ''
+  }
+  return claudeHomeCache
 }
 
 function createWindow(): void {
@@ -68,6 +149,12 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized', { maximized: true }))
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized', { maximized: false }))
+  mainWindow.on('close', (e) => {
+    if (quitting) return
+    if (!getSettings().minimizeToTray) return
+    e.preventDefault()
+    mainWindow?.hide()
+  })
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) void mainWindow.loadURL(devUrl)
@@ -90,6 +177,21 @@ async function stopAgent(): Promise<void> {
 
 function registerIpc(): void {
   ipcMain.handle('preflight:get', () => buildPreflight())
+
+  // ---------- M4：应用设置 / 通知 / 诊断中心 ----------
+  ipcMain.handle('settings:get', () => getSettings())
+  ipcMain.handle('settings:set', (_event, patch: Partial<AppSettings>) => updateSettings(patch))
+  ipcMain.handle('notify', (_event, payload: { title: string; body: string }) => {
+    if (!getSettings().notifications) return
+    if (!Notification.isSupported()) return
+    const n = new Notification({ title: payload.title, body: payload.body })
+    n.on('click', () => showMainWindow())
+    n.show()
+  })
+  ipcMain.handle('diagnostics:get', async (): Promise<DiagnosticsSnapshot> =>
+    buildDiagnostics(await getClaudeHome(), appSettingsPath())
+  )
+  ipcMain.handle('diagnostics:clear', () => clearDiagnostics())
 
   // 自绘标题栏的窗口控制（与 PI-Desktop 相同的 action 命名）
   ipcMain.handle('window:control', (_event, action: WindowControlAction) => {
@@ -195,6 +297,7 @@ function registerIpc(): void {
         effort: input.effort,
         appVersion: app.getVersion(),
         onEvent: (event) => {
+          recordEvent(event)
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('agent:event', event)
         },
         requestPermission: (prompt) =>
@@ -345,13 +448,16 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  applyThemeSource(getSettings())
   registerIpc()
   createWindow()
+  createTray()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
   try {
     const home = await resolveClaudeHome()
+    claudeHomeCache = home
     projectsWatcher = watchProjects(path.join(home, 'projects'), notifySessionsChanged)
   } catch {
     projectsWatcher = null
@@ -363,6 +469,9 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  quitting = true
   projectsWatcher?.dispose()
+  tray?.destroy()
+  tray = null
   void stopAgent()
 })

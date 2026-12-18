@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M3 已完成；M4 进行中（UI/UX 已对齐 PI-Desktop：无系统边框 + 自绘标题栏、会话操作菜单）**（按工具渲染的卡片与 diff、权限弹窗三按钮 + 落盘范围选择、子代理实时嵌套与历史按需加载；`smoke`/`smoke:sessions`/`smoke:m2`/`smoke:m3` 全通过）。决策记录见 `docs/PLAN.md` §10。
+当前状态：**M4 已完成**（自绘标题栏与会话菜单、主题 auto/light/dark、全局快捷键、托盘 + 系统通知、诊断中心、应用图标 + NSIS 安装包、长会话性能优化；`check:ui` 19 项 + `smoke`/`smoke:sessions`/`smoke:m2`/`smoke:m3` 全过）。自动更新、i18n、真正虚拟列表与代码签名留到 M5。决策记录见 `docs/PLAN.md` §10。
 
 ## 目录
 
@@ -41,7 +41,9 @@ npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 en
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
-npm run dist:win            # NSIS 安装包（M4 才需要）
+npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/主题/快捷键/诊断中心/开关 19 项
+npm run icon                # 重新生成 build/icon.png、icon.ico、tray.png（零依赖）
+npm run dist:win            # 图标 + 构建 + NSIS 安装包（产物在 release/）
 ```
 
 首次用 Electron 时若 `node_modules/electron/dist` 缺失（npm 11 的 allow-scripts 门禁会跳过 postinstall），执行：
@@ -138,11 +140,42 @@ node node_modules\electron\install.js
 CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：标题栏 46 px 且 `-webkit-app-region: drag`；3 个窗口控制按钮、`platform=win32`、`windowControl`/`onWindowMaximized` 存在；点导航按钮 → `main.layout.sidebar-collapsed` 且侧栏 `display:none`，再点恢复；展开首个项目 → 8 行会话 8 个「⋯」；右键 → `role=menu`，项为 重命名 / 从此处分叉 / 归档 / 删除；点删除 → 出现「确认删除（不可恢复）」；Esc 关闭；「⋯」菜单打开且完全在视口内，点外部关闭；归档开关文案在 显示已归档/隐藏已归档 间切换；`.chat-toolbar` 3 个下拉 + 目录/预检按钮；`.composer textarea` 存在。
 
 检查：`npm run typecheck` 0 error；`npx electron-vite build` 通过（renderer 629 kB、css 17.8 kB）；`electron .` 存活 12 s（stderr 仅 Chromium GPU/磁盘缓存告警）；`smoke:sessions` 20 断言、`smoke:m3` 10 断言仍通过。
+
+## M4 验证记录（2026-12-18）
+
+交付内容：
+
+| 项 | 实现 |
+|---|---|
+| 设置 | 应用自身设置落 `%APPDATA%\\cc-desktop\\settings.json`（`theme` / `notifications` / `minimizeToTray`），**不写** `~/.claude`；IPC `settings:get` / `settings:set`；`nativeTheme.themeSource` 同步原生层 |
+| 主题 | auto / light / dark：`<html data-theme>` + CSS 变量，浅色覆盖背景/边框/文字/diff 颜色；标题栏与侧栏底栏都可切换 |
+| 快捷键 | Ctrl+N 新会话、Ctrl+B 侧栏、Ctrl+K 聚焦输入、Ctrl+. 中断（运行中）、Ctrl+D 诊断中心 |
+| 托盘 | `build/tray.png`（dev 从 `build/`，打包从 `resources/`）；点击显示窗口；菜单 显示 CC Desktop / 新会话 / 诊断中心 / 退出 |
+| 通知 | 回合结束且窗口未聚焦时 `window.cc.notify` → 主进程 `Notification`（受 `notifications` 开关控制，点击聚焦窗口） |
+| 诊断中心 | 主进程环形缓冲（最近 200 条结构性事件 / 60 条 stderr 原文 / 20 条 API 错误）+ 环境版本、`claudeHome`、设置路径、会话；可 复制诊断报告 / 复制 `claude --resume <id>` / 刷新 / 清空；标题栏按钮、侧栏底栏、Ctrl+D 打开，Esc 或点遮罩关闭 |
+| 性能 | `MessageRow` / `ToolCard` 用 `memo`；消息子项 `content-visibility: auto` + `contain-intrinsic-size: auto 72px`；滚动条离开底部后不再强制跟随（智能自动滚动） |
+| 图标与打包 | `scripts/make-icon.mjs`（纯 Node + zlib，4×4 超采样）生成 `build/icon.png`(256) / `icon.ico`(256) / `tray.png`(32)；`electron-builder.yml` 增加 `win.icon` 与 `extraResources: tray.png` |
+| 未做（留 M5） | 自动更新（需发布源）、i18n（中文硬编码）、真正虚拟列表（以 memo + content-visibility 替代）、代码签名 |
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run typecheck` | node / web 双工程 0 error |
+| `electron-vite build` | 通过：`out/main/index.js` 45.5 kB、`out/preload/index.mjs` 2.97 kB、renderer 645 kB、css 21.2 kB |
+| `npm run check:ui`（dev，CDP 实测） | **19/19**：标题栏 46 px + drag、3 窗口按钮、Ctrl+B 折叠/展开、21 项目 8 会话、右键菜单 + Esc 关闭、主题 auto→dark→light→auto 且背景色变化、设置读回、侧栏底栏 4 按钮 + `v0.1.0`、诊断中心 3 tab + 4 动作 + 快照含 Electron/`settings.json`、Esc 关闭、Ctrl+D 开关、Ctrl+K 聚焦 `TEXTAREA`、通知/托盘开关持久化、`content-visibility=auto`、Ctrl+N 清空消息；stderr 可疑 0 |
+| `CC_UI_EXE=release\\win-unpacked\\cc-desktop.exe npm run check:ui`（打包版） | 同样 **19/19** 通过 |
+| 冒烟 | `smoke`（真实一轮、entrypoint=cc-desktop）、`smoke:sessions` 20、`smoke:m2` 11、`smoke:m3` 10 全过 |
+| `npm run dist:win` | 成功：`release/cc-desktop-0.1.0-setup.exe` 238.32 MB、`.blockmap` 0.25 MB；`win-unpacked/resources/app.asar` 5.32 MB，`app.asar.unpacked/.../claude.exe` 与 `resources/tray.png` 均在；exe 元数据 ProductName=CC Desktop、FileVersion=0.1.0；**未做代码签名** |
+| 打包版启动 | `release/win-unpacked/cc-desktop.exe --remote-debugging-port` 存活且 CDP 可连；渲染 `.titlebar` 存在、`sidebar-version=v0.1.0`、`getSettings()` 读回 `{theme:'auto',notifications:true,minimizeToTray:false}` |
+| 设置文件 | `%APPDATA%\\cc-desktop\\settings.json` 实际内容 `{ "theme": "auto", "notifications": true, "minimizeToTray": false }` |
+| 图标校验 | `icon.png` 四角透明、主体 `217,119,87`、字形纯白；`icon.ico` 头 `type=1,count=1,size=2155,offset=22`；Electron `nativeImage` 能读 `tray.png`(32→resize 16) 与 `icon.ico`(256) |
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
 - ✅ **M1**（2026-12-18）：侧栏项目/会话树（`listSessions` 分页 + `getSessionMessages` 回放 + 续聊）、改名 / 分叉 / 归档 / 删除、`~/.claude/projects` 文件监听自动刷新
 - ✅ **M2**（2026-12-18）：长驻多轮 + 排队发送、`/` 斜杠面板（来自 init 的 `slash_commands`，剔除 `terminal_slash_commands`）、`@` 文件联想（本地递归搜索）、图片/PDF 附件（base64 内容块）、模型 / effort / 权限模式运行时切换
 - ✅ **M3**（2026-12-18）：按工具渲染的卡片（Edit/MultiEdit 行级 diff、Write 新增行、Bash/PowerShell 命令条、Task 子代理嵌套时间线）、权限弹窗按工具预览 + 三按钮 + destination 选择 + Enter/Esc 快捷键、子代理历史按需加载（`listSubagents` / `getSubagentMessages`）
-- ✅ **M4（UI 部分，进行中）**（2026-12-18）：无系统边框 + 自绘 46 px 标题栏（拖拽区、侧栏开关/新会话按钮、120 px 窗口控制区、`window:control` IPC 与 `window:maximized` 事件）、PI-Desktop 风格会话操作（「⋯」/右键菜单：重命名 / 从此处分叉（标题 `(branch)`）/ 归档·恢复 / 删除行内二次确认，运行中禁删，Esc·外部点击关闭）、侧栏「显示已归档」开关、目录/模型/effort/权限移入 `.chat-toolbar`
-- ⏭ **M4**：主题/快捷键/通知、诊断中心、NSIS 打包与自动更新、性能（虚拟列表 + 增量解析）
+- ✅ **M4（UI/UX）**（2026-12-18）：无系统边框 + 自绘 46 px 标题栏（拖拽区、侧栏开关/新会话按钮、诊断/主题按钮、120 px 窗口控制区、`window:control` IPC 与 `window:maximized` 事件）、PI-Desktop 风格会话操作（「⋯」/右键菜单：重命名 / 从此处分叉（标题 `(branch)`）/ 归档·恢复 / 删除行内二次确认，运行中禁删，Esc·外部点击关闭）、侧栏「显示已归档」开关、目录/模型/effort/权限移入 `.chat-toolbar`
+- ✅ **M4（打磨与分发主体）**（2026-12-18）：应用设置（`%APPDATA%\\cc-desktop\\settings.json`）、主题 auto/light/dark、全局快捷键（Ctrl+N/B/K/./D）、托盘（显示/新会话/诊断/退出）、系统通知、诊断中心（环形缓冲 + 复制报告 + 剪贴板 `claude --resume`）、性能（memo + content-visibility + 智能滚动）、应用图标（零依赖生成 PNG/ICO）与 NSIS 安装包 `release/cc-desktop-0.1.0-setup.exe`
+- ⏭ **M5**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

@@ -21,7 +21,9 @@
     "smoke:m2": "node scripts/smoke-m2.mjs",
     "smoke:sessions": "node scripts/smoke-sessions.mjs",
     "smoke": "node scripts/smoke-agent.mjs",
-    "dist:win": "npm run build && electron-builder --win --config electron-builder.yml"
+    "icon": "node scripts/make-icon.mjs",
+    "check:ui": "node scripts/check-ui.mjs",
+    "dist:win": "node scripts/make-icon.mjs && npm run build && electron-builder --win --config electron-builder.yml"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.352"

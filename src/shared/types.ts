@@ -62,6 +62,8 @@ export interface PreflightSnapshot {
   gateway: GatewaySnapshot
   cli: CliSnapshot
   models: ModelOption[]
+  /** 桌面应用版本（CC Desktop，不是 CLI） */
+  appVersion: string
 }
 
 /* ------------------------------ 会话 / 项目 ------------------------------ */
@@ -232,9 +234,53 @@ export interface CcApi {
   platform: string
   windowControl: (action: WindowControlAction) => Promise<{ maximized: boolean }>
   onWindowMaximized: (cb: (state: { maximized: boolean }) => void) => () => void
+
+  // M4：应用自身设置 / 通知 / 诊断中心
+  getSettings: () => Promise<AppSettings>
+  setSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
+  notify: (payload: { title: string; body: string }) => Promise<void>
+  getDiagnostics: () => Promise<DiagnosticsSnapshot>
+  clearDiagnostics: () => Promise<void>
+  onMenuAction: (cb: (action: MenuAction) => void) => () => void
 }
 
 export type WindowControlAction = 'getState' | 'minimize' | 'toggleMaximize' | 'close'
+
+export type ThemeMode = 'auto' | 'light' | 'dark'
+
+/** 应用自身设置（%APPDATA%/cc-desktop/settings.json；不写 ~/.claude） */
+export interface AppSettings {
+  /** 主题：auto 跟随系统 / light / dark */
+  theme: ThemeMode
+  /** 回合结束且窗口未聚焦时发系统通知 */
+  notifications: boolean
+  /** 关闭窗口时最小化到托盘而不是退出 */
+  minimizeToTray: boolean
+}
+
+export interface DiagnosticsEntry {
+  at: string
+  kind: string
+  text: string
+}
+
+/** 诊断中心快照：环境版本 + 最近事件 / stderr 原文 / API 错误（环形缓冲） */
+export interface DiagnosticsSnapshot {
+  at: string
+  appVersion: string
+  electron: string
+  chrome: string
+  node: string
+  platform: string
+  claudeHome: string
+  settingsPath: string
+  sessionId: string
+  stderr: DiagnosticsEntry[]
+  apiErrors: DiagnosticsEntry[]
+  events: DiagnosticsEntry[]
+}
+
+export type MenuAction = 'new-session' | 'open-diagnostics'
 
 export type EffortLevelName = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 

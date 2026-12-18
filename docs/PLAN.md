@@ -255,7 +255,7 @@ SDK 自带 `claude-agent-sdk-win32-x64`（CLI 2.1.352），用户系统 CLI 是 
 | **M1 会话/项目管理** | 侧栏项目树、分页列表、历史加载、续聊、改名/分叉/归档/删除、`fs.watch` 刷新 | 终端里已有的 12 个项目/上百会话全部可见可续；与终端交替使用同一会话不损坏 | 4–6 天 |
 | **M2 交互完备** | 长驻 query + 消息队列、中断、slash 面板、`@` 引用、图片附件、模型/effort/权限模式切换、上下文与成本 | 一个回合中追加消息、切换模型再问、发图、打断均正常 | 5–8 天 |
 | **M3 权限与工具渲染** | `canUseTool` 弹窗三按钮、`updatedPermissions`、diff 卡、命令输出卡、子代理内嵌视图、未知事件容错 | 覆盖 Write/Edit/Bash-PowerShell/Read/Glob/Grep/Task 的渲染；对未知事件不崩 | 5–8 天 |
-| **M4 打磨与分发** | 主题/快捷键/通知/托盘、诊断中心、NSIS 安装包、自动更新、性能（虚拟化、增量解析）、i18n（自绘标题栏 + PI-Desktop 风格会话菜单已先行完成） | 冷启动 <2 s；2 MB 会话滚动 60 fps；安装包可装可卸 | 5–7 天 |
+| **M4 打磨与分发** | 主题/快捷键/通知/托盘、诊断中心、NSIS 安装包、自动更新、性能（虚拟化、增量解析）、i18n（自绘标题栏 + PI-Desktop 风格会话菜单已先行完成；**主体已完成 2026-12-18，自动更新 / i18n / 真虚拟列表 / 代码签名留 M5**，见 §10.7） | 冷启动 <2 s；2 MB 会话滚动 60 fps；安装包可装可卸 | 5–7 天 |
 | | | **合计** | **21–32 天**（MVP ≈ M0+M1+精简 M3 ≈ 2 周） |
 
 ---
@@ -308,6 +308,7 @@ SDK 自带 `claude-agent-sdk-win32-x64`（CLI 2.1.352），用户系统 CLI 是 
 | 10.4 | 应用命名（用户委托给建议） | 见 §10.2 命名表：**CC Desktop / CC 桌面**，包名 `cc-desktop`，appId `com.ccdesktop.app` | 若将来公开分发，优先使用不含 Anthropic 商标的名字 |
 | 10.5 | 终端原文对拍 | **采用轻量替代**：① 诊断面板保留最近 N 条原始 stream-json 事件（可一键复制）；② 「在终端续聊」按钮。不做逐行原文抽屉 | 需要逐行对拍时，M4 之后再补抽屉即可 |
 | 10.6 | 标题栏与会话管理观感 | **自绘标题栏**（`frame:false` + win32 `thickFrame:false` + `autoHideMenuBar:true`）：46 px 拖拽条 + 左侧导航按钮 + 右侧 120 px 窗口控制区；会话操作走「⋯」/右键菜单（重命名 / 从此处分叉 / 归档·恢复 / 删除带行内二次确认，运行中禁删），侧栏「显示已归档」开关 | 对齐 PI-Desktop / ChatGPT Desktop，不引入 Windows 原生标题栏；IPC `window:control` + 事件 `window:maximized`；分叉标题沿用 PI-Desktop 的 `原标题 (branch)` |
+| 10.7 | M4 交付范围 | **已完成**：应用自身设置 `%APPDATA%\\cc-desktop\\settings.json`（theme/notifications/minimizeToTray，不写 `~/.claude`）；主题 auto/light/dark（`data-theme` + CSS 变量）；全局快捷键 Ctrl+N/B/K/./D；托盘（显示/新会话/诊断/退出）；回合结束未聚焦时系统通知；诊断中心（200 事件 / 60 stderr / 20 API 错误环形缓冲 + 复制报告 + `claude --resume`）；性能（`memo` + `content-visibility` + 智能自动滚动）；零依赖图标脚本 + NSIS 安装包。**未做**：自动更新（electron-updater 需发布源）、i18n、真正虚拟列表、代码签名 | 启动时 `applyThemeSource(getSettings())`；设置只写 userData；`check:ui` 作为回归门槛（dev 与打包版各 19 项）；`release/cc-desktop-0.1.0-setup.exe` 为未签名产物 |
 
 ### 10.1 关于 10.3 的结论：方案 C（`CLAUDE_CODE_ENTRYPOINT` 覆盖）实现双向可见
 

@@ -1,0 +1,60 @@
+/**
+ * M4：桌面应用自身设置。
+ * 存在 Electron 的 userData 目录（%APPDATA%/cc-desktop/settings.json），
+ * 只放窗口/主题/通知这类「桌面端偏好」，**不写** `~/.claude` 里的任何配置。
+ */
+import { app, nativeTheme } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { AppSettings, ThemeMode } from '../shared/types'
+
+const DEFAULTS: AppSettings = {
+  theme: 'auto',
+  notifications: true,
+  minimizeToTray: false
+}
+
+export function appSettingsPath(): string {
+  return path.join(app.getPath('userData'), 'settings.json')
+}
+
+function coerce(raw: unknown): AppSettings {
+  const o = (raw ?? {}) as Record<string, unknown>
+  const theme: ThemeMode = o.theme === 'light' || o.theme === 'dark' || o.theme === 'auto' ? o.theme : DEFAULTS.theme
+  return {
+    theme,
+    notifications: typeof o.notifications === 'boolean' ? o.notifications : DEFAULTS.notifications,
+    minimizeToTray: typeof o.minimizeToTray === 'boolean' ? o.minimizeToTray : DEFAULTS.minimizeToTray
+  }
+}
+
+let cache: AppSettings | null = null
+
+export function getSettings(): AppSettings {
+  if (cache) return cache
+  try {
+    cache = coerce(JSON.parse(fs.readFileSync(appSettingsPath(), 'utf8')))
+  } catch {
+    cache = { ...DEFAULTS }
+  }
+  return cache
+}
+
+/** 让原生层（prefers-color-scheme、系统对话框）跟随设置 */
+export function applyThemeSource(s: AppSettings): void {
+  // Electron 的原生层用 'system' 表示跟随系统，UI 侧用 'auto'
+  nativeTheme.themeSource = s.theme === 'auto' ? 'system' : s.theme
+}
+
+export function updateSettings(patch: Partial<AppSettings>): AppSettings {
+  const next = coerce({ ...getSettings(), ...patch })
+  cache = next
+  try {
+    fs.mkdirSync(path.dirname(appSettingsPath()), { recursive: true })
+    fs.writeFileSync(appSettingsPath(), JSON.stringify(next, null, 2), 'utf8')
+  } catch {
+    /* 写不进去也不阻塞 UI，内存里仍生效 */
+  }
+  applyThemeSource(next)
+  return next
+}
