@@ -161,6 +161,8 @@ export class AgentHost {
         env: buildChildEnv(this.opts.appVersion),
         includePartialMessages: true,
         forwardSubagentText: true,
+        // Claude Code 自带的「下一句提示」预测（每轮 result 之后最多一条 prompt_suggestion）
+        promptSuggestions: true,
         permissionMode: (this.opts.permissionMode ?? 'default') as PermissionMode,
         abortController: this.abort,
         stderr: (data: string) => this.emit({ type: 'stderr', text: data }),
@@ -298,6 +300,11 @@ export class AgentHost {
     const m = raw as Record<string, unknown>
     const type = String(m?.type ?? '')
     switch (type) {
+      case 'prompt_suggestion': {
+        const text = typeof m.suggestion === 'string' ? m.suggestion.trim() : ''
+        if (text) this.emit({ type: 'prompt-suggestion', text })
+        return
+      }
       case 'system': {
         const subtype = String(m.subtype ?? '')
         if (subtype === 'init') {

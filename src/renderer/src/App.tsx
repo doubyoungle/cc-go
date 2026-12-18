@@ -100,8 +100,7 @@ export function App(): React.JSX.Element {
     archivedProjects: [],
     projectAliases: {},
     showArchived: false,
-    sendKey: 'enter',
-    promptHistory: []
+    sendKey: 'enter'
   })
   const [systemDark, setSystemDark] = useState(true)
   const [diagOpen, setDiagOpen] = useState(false)
@@ -113,6 +112,7 @@ export function App(): React.JSX.Element {
   const [sugDismissed, setSugDismissed] = useState(false)
   const [phase, setPhase] = useState<string | null>(null)
   const [thinkingTokens, setThinkingTokens] = useState(0)
+  const [promptSuggestion, setPromptSuggestion] = useState('')
   const settingsRef = useRef(settings)
   const titleRef = useRef('CC Desktop')
   const stickRef = useRef(true)
@@ -362,6 +362,11 @@ export function App(): React.JSX.Element {
           setThinkingTokens(ev.estimated)
           return
         }
+        case 'prompt-suggestion': {
+          // Claude Code 自带的「下一句提示」预测
+          setPromptSuggestion(ev.text.trim())
+          return
+        }
         case 'closed':
           startedRef.current = false
           setPending(0)
@@ -545,13 +550,7 @@ export function App(): React.JSX.Element {
     setInput('')
     setAttachments([])
     setPalette(null)
-    if (text) {
-      const history = [...settingsRef.current.promptHistory.filter((p) => p !== text), text].slice(-40)
-      void window.cc.setSettings({ promptHistory: history }).then((s) => {
-        settingsRef.current = s
-        setSettings(s)
-      })
-    }
+    setPromptSuggestion('')
     setStreamedChars(0)
     setPhase(null)
     setThinkingTokens(0)
@@ -827,29 +826,23 @@ export function App(): React.JSX.Element {
     titleRef.current = activeSummary?.title ?? 'CC Desktop'
   }, [activeSummary])
 
-  /* ------------------------- 输入建议（M5.7，仿 PI-Desktop） ------------------------- */
+  /* ---------- 输入建议：Claude Code 自带的「下一句提示」（prompt_suggestion） ---------- */
   const suggestionList = useMemo(() => {
-    const history = (settings.promptHistory ?? []).filter((p) => p.trim() && !p.includes('\n'))
-    if (!input) return [...history].reverse().slice(0, 3)
-    const q = input.toLowerCase()
+    const cli = promptSuggestion.includes('\n') ? '' : promptSuggestion.trim()
     const out: string[] = []
-    const seen = new Set<string>()
-    const push = (s: string): void => {
-      if (!s || seen.has(s)) return
-      seen.add(s)
-      out.push(s)
+    if (!input) {
+      if (cli) out.push(cli)
+      return out
     }
-    for (const h of [...history].reverse()) {
-      if (h.toLowerCase().startsWith(q) && h.length > input.length) push(h)
-      if (out.length >= 6) break
-    }
+    const q = input.toLowerCase()
+    if (cli && cli.length > input.length && cli.toLowerCase().startsWith(q)) out.push(cli)
     if (input.startsWith('/')) {
       for (const c of slashCommands) {
-        if (c.toLowerCase().startsWith(q) && c.length > input.length) push(c)
+        if (c.toLowerCase().startsWith(q) && c.length > input.length && !out.includes(c)) out.push(c)
       }
     }
-    return out
-  }, [input, settings.promptHistory, slashCommands])
+    return out.slice(0, 6)
+  }, [input, promptSuggestion, slashCommands])
   const suggestionIdx = suggestionList.length ? sugIndex % suggestionList.length : 0
   const suggestion = suggestionList[suggestionIdx] ?? ''
   const ghostSuffix =

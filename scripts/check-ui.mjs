@@ -45,28 +45,6 @@ if (!exeFromEnv) {
   }
 }
 
-// M5.7：输入建议自检需要 promptHistory —— 先备份 settings.json 并写入两条历史，退出前还原
-const settingsFile = path.join(
-  process.env.APPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming'),
-  'cc-desktop',
-  'settings.json'
-)
-const seededHistory = ['M5.7 建议自检：请总结当前仓库结构', 'M5.7 建议自检：另一个候选']
-let settingsBackup = null
-try {
-  if (fs.existsSync(settingsFile)) {
-    settingsBackup = fs.readFileSync(settingsFile, 'utf8')
-    const obj = JSON.parse(settingsBackup)
-    obj.promptHistory = seededHistory
-    fs.writeFileSync(settingsFile, JSON.stringify(obj, null, 2))
-  } else {
-    fs.mkdirSync(path.dirname(settingsFile), { recursive: true })
-    fs.writeFileSync(settingsFile, JSON.stringify({ promptHistory: seededHistory }, null, 2))
-  }
-} catch {
-  /* 设置文件不可写时跳过；建议相关断言会失败并给出提示 */
-}
-
 // CC_UI_EXE 指向打包后的 cc-desktop.exe 时，直接用该可执行文件启动（启动参数不带 '.'）
 const appArgs = exeFromEnv ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`]
 const child = spawn(exe, appArgs, { cwd: exeFromEnv ? path.dirname(exeFromEnv) : ROOT, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -592,48 +570,15 @@ const EXPR = `(async () => {
   await sleep(250);
   m57.usagePopoverClosed = !document.querySelector('.context-inspector-popover');
 
-  // 输入建议（promptHistory 由自检脚本预置，跑完还原）
-  const typeInto = async (value) => {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-    setter.call(ta, value);
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-    await sleep(220);
-  };
-  const press = async (k) => {
-    ta.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
-    await sleep(220);
-  };
+  // 输入建议改由 Claude Code 自带的 prompt_suggestion 提供（不再用本地历史提词）。
+  // 自检不触发真实回合，这里断言「没有建议时不显示占位建议 / 幽灵补全」。
   ta.focus();
   await sleep(200);
-  m57.placeholderSuggestion = {
-    visible: !!document.querySelector('.composer-placeholder-suggestion'),
-    text: (document.querySelector('.composer-suggestion-text') || {}).textContent || '',
-    hint: (document.querySelector('.composer-suggestion-hint') || {}).textContent || '',
-    position: (document.querySelector('.composer-suggestion-position') || {}).textContent || ''
+  m57.noLocalSuggestion = {
+    placeholderSuggestion: !!document.querySelector('.composer-placeholder-suggestion'),
+    ghost: !!document.querySelector('.composer-ghost'),
+    placeholder: ta.getAttribute('placeholder') || ''
   };
-  await press('ArrowDown');
-  m57.placeholderCycled = (document.querySelector('.composer-suggestion-position') || {}).textContent || '';
-  await typeInto('M5.7');
-  m57.ghost = {
-    visible: !!document.querySelector('.composer-ghost'),
-    typed: (document.querySelector('.composer-ghost-typed') || {}).textContent || '',
-    rest: (document.querySelector('.composer-ghost-rest') || {}).textContent || ''
-  };
-  ta.setSelectionRange(ta.value.length, ta.value.length);
-  await press('ArrowRight');
-  m57.afterArrowRight = ta.value;
-  await typeInto('');
-  await typeInto('M5.7');
-  await press('Tab');
-  m57.afterTab = ta.value;
-  await typeInto('');
-  await typeInto('M5.7');
-  await press('Escape');
-  m57.afterEsc = { value: ta.value, ghost: !!document.querySelector('.composer-ghost') };
-  await typeInto('');
-  await typeInto('M5.7');
-  m57.afterEscRetype = { value: ta.value, ghost: !!document.querySelector('.composer-ghost') };
-  await typeInto('');
   out.m57 = m57;
 
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
@@ -716,10 +661,8 @@ if (parsed && !parsed.error) {
   check('权限芯片菜单：6 种模式 + 当前项勾选 + 关闭', !!m57.permMenu && m57.permMenu.open === true && (m57.permMenu.options || []).length === 6 && m57.permMenu.checked === 1 && m57.permMenuClosed === true, JSON.stringify(m57.permMenu))
   check('输入框下方状态行：上下文环 + 上下文 tokens + 生成速度', !!m57.statusline && m57.statusline.ring === true && m57.statusline.hasCtx === true && m57.statusline.hasRate === true && /上下文/.test(m57.statusline.text) && /生成速度/.test(m57.statusline.text), JSON.stringify(m57.statusline))
   check('状态行点击展开用量详情（输入/输出/缓存/速度/耗时/轮次/费用）', !!m57.usagePopover && m57.usagePopover.open === true && /上下文窗口/.test(m57.usagePopover.text) && /输入/.test(m57.usagePopover.text) && /输出/.test(m57.usagePopover.text) && /缓存/.test(m57.usagePopover.text) && /生成速度/.test(m57.usagePopover.text) && /耗时/.test(m57.usagePopover.text) && m57.usagePopoverClosed === true, (m57.usagePopover && m57.usagePopover.text || '').slice(0, 80))
-  check('空输入显示占位建议（Tab 接受 · Esc 忽略 + 候选序号，↓ 切换）', !!m57.placeholderSuggestion && m57.placeholderSuggestion.visible === true && (m57.placeholderSuggestion.text || '').includes('M5.7 建议自检') && /Tab 接受/.test(m57.placeholderSuggestion.hint || '') && (m57.placeholderSuggestion.position || '').includes('1/2') && (m57.placeholderCycled || '').includes('2/2'), JSON.stringify({ p: m57.placeholderSuggestion, cycled: m57.placeholderCycled }))
-  check('输入中显示幽灵补全（已输入 + 补全后缀）', !!m57.ghost && m57.ghost.visible === true && m57.ghost.typed === 'M5.7' && /建议自检/.test(m57.ghost.rest || ''), JSON.stringify(m57.ghost))
-  check('→ 与 Tab 均采纳输入建议', (m57.afterArrowRight || '').startsWith('M5.7 建议自检：') && m57.afterArrowRight.length > 12 && m57.afterArrowRight === m57.afterTab, JSON.stringify({ right: m57.afterArrowRight, tab: m57.afterTab }))
-  check('Esc 忽略建议、重新输入后恢复', !!m57.afterEsc && m57.afterEsc.value === 'M5.7' && m57.afterEsc.ghost === false && !!m57.afterEscRetype && m57.afterEscRetype.ghost === true, JSON.stringify({ esc: m57.afterEsc, retype: m57.afterEscRetype }))
+  check('输入建议改由 Claude Code 自带提示：无本地历史提词（无事件时无占位建议 / 幽灵补全）', !!m57.noLocalSuggestion && m57.noLocalSuggestion.placeholderSuggestion === false && m57.noLocalSuggestion.ghost === false && (m57.noLocalSuggestion.placeholder || '').length > 0, JSON.stringify(m57.noLocalSuggestion))
+  check('应用设置不再保存本地提词 promptHistory', (() => { try { const f = path.join(process.env.APPDATA || '', 'cc-desktop', 'settings.json'); if (!fs.existsSync(f)) return true; return !Object.prototype.hasOwnProperty.call(JSON.parse(fs.readFileSync(f, 'utf8')), 'promptHistory') } catch { return true } })())
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))
 }
@@ -739,10 +682,4 @@ console.log(failed === 0 && suspicious.length === 0 ? 'CHECK UI OK' : `CHECK UI 
 ws.close()
 child.kill()
 await sleep(500)
-// 还原自检前备份的 settings.json（去掉预置的 promptHistory）
-try {
-  if (settingsBackup !== null) fs.writeFileSync(settingsFile, settingsBackup)
-} catch {
-  /* 忽略还原失败 */
-}
 process.exit(failed === 0 && suspicious.length === 0 ? 0 : 1)

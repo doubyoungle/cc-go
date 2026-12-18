@@ -16,8 +16,7 @@ const DEFAULTS: AppSettings = {
   archivedProjects: [],
   projectAliases: {},
   showArchived: false,
-  sendKey: 'enter',
-  promptHistory: []
+  sendKey: 'enter'
 }
 
 export function appSettingsPath(): string {
@@ -49,8 +48,7 @@ function coerce(raw: unknown): AppSettings {
     archivedProjects: stringList(o.archivedProjects),
     projectAliases: stringRecord(o.projectAliases),
     showArchived: typeof o.showArchived === 'boolean' ? o.showArchived : DEFAULTS.showArchived,
-    sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey,
-    promptHistory: stringList(o.promptHistory).slice(0, 40)
+    sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey
   }
 }
 

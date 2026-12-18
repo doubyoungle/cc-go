@@ -829,6 +829,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>这两类 system 事件原先落进 <code>noteUnknown</code>，界面弹「已忽略未知事件类型：system:status, system:thinking_tokens」。</td>
 <td><code>agent.ts</code>：<code>status</code> → 新 <code>status</code> 事件（<code>compacting</code> / <code>requesting</code> / <code>null</code>，压缩失败再发 <code>warn</code> 通知）；<code>thinking_tokens</code> → 新 <code>thinking-tokens</code> 事件（<code>estimated</code> / <code>delta</code>）；SDK 里其余 26 个 <code>system</code> 子类型进 <code>KNOWN_SYSTEM_SUBTYPES</code> 静默忽略。<code>types.ts</code> 扩展 <code>AgentEvent</code>；<code>App.tsx</code> 新增 <code>phase</code> / <code>thinkingTokens</code> 状态并在发送 / 出正文 / 结果 / 关闭时清空；<code>ContextStatusLine</code> 末尾显示阶段或「思考中 ≈ N tokens」。探针 <code>sys-events-probe.mjs</code> 6 项断言全过；<code>check:ui</code> 仍 52/52。</td>
 </tr>
+<tr>
+<td>10.18</td>
+<td>输入建议改用 Claude Code 自带提示（删除本地历史提词）</td>
+<td>用户指出输入框建议应是 Claude Code 自己的提示而不是本地历史。SDK 支持 <code>options.promptSuggestions: true</code>，CLI 在每轮 <code>result</code> 后发 <code>prompt_suggestion</code>（最多一条）。</td>
+<td><code>agent.ts</code> 开 <code>promptSuggestions: true</code> 并把 <code>prompt_suggestion</code> 归一化成 <code>prompt-suggestion</code> 事件；<code>types.ts</code> 加该事件、删掉 <code>AppSettings.promptHistory</code>；<code>settings.ts</code> 去掉默认值与 <code>coerce</code>；<code>App.tsx</code> 删除发送时写 <code>promptHistory</code> 的逻辑，<code>suggestionList</code> 只由 <code>prompt-suggestion</code> + <code>/</code> 斜杠命令派生（空输入 = 该建议作占位，前缀匹配 = 幽灵补全）。实测：单元探针 PASS；真实回合拿到 <code>prompt-suggestion</code>（<code>review those changes</code>）；<code>check:ui</code> 50 项全过。</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

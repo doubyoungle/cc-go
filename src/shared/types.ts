@@ -225,6 +225,11 @@ export type AgentEvent =
       delta: number
     }
   | {
+      /** Claude Code 自带的「下一句提示」预测（options.promptSuggestions → prompt_suggestion） */
+      type: 'prompt-suggestion'
+      text: string
+    }
+  | {
       type: 'result'
       subtype: string
       isError: boolean
@@ -311,8 +316,6 @@ export interface AppSettings {
   showArchived: boolean
   /** 发送键：enter = Enter 发送（Shift+Enter 换行）；ctrl-enter = Ctrl+Enter 发送（Enter 换行） */
   sendKey: 'enter' | 'ctrl-enter'
-  /** 最近发送过的提示词（最多 40 条）：输入建议（Tab / → 采纳）与 ↑↓ 翻历史用 */
-  promptHistory: string[]
 }
 
 export interface DiagnosticsEntry {

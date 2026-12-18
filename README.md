@@ -41,7 +41,7 @@ npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 en
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
-npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/输入框/状态行/输入建议/主题/诊断 52 项
+npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/输入框/状态行/输入建议/主题/诊断 50 项
 npm run icon                # 重新生成 build/icon.png、icon.ico、tray.png（零依赖）
 npm run dist:win            # 图标 + 构建 + NSIS 安装包（产物在 release/）
 ```
@@ -433,8 +433,8 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 | 检查 | 结果 |
 |---|---|
 | `npm run typecheck` | 0 error |
-| `npm run check:ui`（dev，52 项） | 新增 11 项全过：无原生 select + 两个芯片；模型面板（搜索框 / 分组 / 15 个模型 / 勾选 1）；模型面板点选模型后保持打开 + `Esc` 关闭 + 点外部关闭；思考强度 5 档 + 滑块 `aria-label`；权限菜单 6 档 + 勾选 + 关闭；状态行含环 / `上下文` / `生成速度`；详情面板含上下文窗口 / 输入 / 输出 / 缓存 / 速度 / 耗时；占位建议（`Tab 接受 · Esc 忽略`、`1/2` → `↓` → `2/2`）；幽灵补全（`M5.7` + 后缀）；`→` 与 `Tab` 都采纳；`Esc` 忽略后重新输入恢复 |
-| `check:ui`（打包版 `release/win-unpacked/cc-desktop.exe`） | 同样 **52/52**，stderr 可疑 0（重打后安装包 `release/cc-desktop-0.1.0-setup.exe` 250,434,520 字节） |
+| `npm run check:ui`（dev，50 项） | 输入框相关 11 项（M5.7 时期）：无原生 select + 两个芯片；模型面板（搜索框 / 分组 / 15 个模型 / 勾选 1）；模型面板点选模型后保持打开 + `Esc` 关闭 + 点外部关闭；思考强度 5 档 + 滑块 `aria-label`；权限菜单 6 档 + 勾选 + 关闭；状态行含环 / `上下文` / `生成速度`；详情面板含上下文窗口 / 输入 / 输出 / 缓存 / 速度 / 耗时；「无事件时不显示占位建议 / 幽灵补全」「设置里不再有 `promptHistory`」（原占位建议 / 幽灵补全 / `→`·`Tab` 采纳 / `Esc` 忽略 4 项随输入建议改为 Claude Code 自带提示而移除） |
+| `check:ui`（打包版） | 上次打包时 52/52（M5.7 时期），输入建议改动后只在 dev 跑过 50/50 |
 | usage 事件实测（`AgentHost` 直连一次真实回合） | 3 条 `usage`：`contextTokens=21165`；`result` 那条带 `contextWindow=4194304`、`durationMs=851`、`outputTokens=81`、`costUsd=0.10785`、`numTurns=1`（→ 约 95 tokens/s） |
 | 幽灵补全对齐（CDP computed style） | 镜像层与 textarea 字体 / 字号 / 行高（`14px/22.4px`）/ 内边距（`13px 16px 4px`）/ 字重一致，矩形同为 `766×62` 且位置重合 |
 | 几何自检（CDP） | 工具栏单行 `46px`、两个芯片都在工具栏内且不溢出、状态行在输入壳下方 28px 且在视口内、模型面板 `320×346` / 权限菜单 `220×221` / 用量详情 `320×278` 都完全在视口内 |
@@ -463,4 +463,5 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - ✅ **M5.7（输入框 PI 风格 + 状态行 + 输入建议）**（2026-12-18）：3 个原生 `<select>` 换成「模型 + 思考强度」合并芯片（弹出面板 = 搜索 + 按来源分组模型列表 + 底部 5 档思考强度滑块）与权限芯片（彩色圆点 + 6 档菜单）；模型面板点选模型后**不自动关闭**（再选思考强度不被打断），点面板外或按 `Esc` 才关闭；空输入显示历史提词占位建议（`Tab 接受 · Esc 忽略` + 候选 `‹1/N›`），输入中显示幽灵补全，`Tab` / `→` 采纳、`Esc` 忽略；输入框下方状态行显示上下文环 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`，点击展开用量详情；数据来自 `agent.ts` 新发的 `usage` 事件（assistant `message.usage` + result 的 `usage` / `modelUsage[].contextWindow` / `duration_ms` / `total_cost_usd` / `num_turns`）；新增应用设置 `promptHistory`（最近 40 条）；`check:ui` 升至 52 项
 - 🔧 **fix(packaging)（打包版无法启动 claude 原生二进制）**（2026-12-18）：打包版发消息报 `Claude Code native binary ... exists but failed to launch` —— SDK 在 asar 里用 `require.resolve` 拿到的是 `resources/app.asar/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe` 这个 asar 虚拟路径，无法 spawn；新增 `src/main/binary.ts` 的 `resolveClaudeExecutable()`，按 `resources/app.asar.unpacked/...`（打包）→ `node_modules/...`（开发）顺序找真实文件，并支持 `CC_DESKTOP_CLAUDE_PATH` 覆盖；`index.ts` 的 `agent:start` 通过 `pathToClaudeCodeExecutable` 传入。实测打包版（安装后）发消息成功拿到回复
 - 🔧 **fix(system 事件)**（2026-12-18）：界面曾弹「已忽略未知事件类型：system:status」「system:status, system:thinking_tokens」—— SDK 的 `system:status`（`compacting` / `requesting` / `null`，带 `compact_result` / `compact_error`）与 `system:thinking_tokens`（redacted thinking 的估算 token 进度）之前全落进未知分支。现在 `agent.ts` 显式归一化为 `status` / `thinking-tokens` 事件：状态行末尾显示 `压缩上下文…` / `请求中…` / `思考中 ≈ N tokens`，压缩失败发 `warn` 通知；同时把 SDK 定义的其余 `system` 子类型（`hook_started` / `hook_progress` / `hook_response` / `compact_boundary` / `task_*` 等 26 个）列入 `KNOWN_SYSTEM_SUBTYPES` 静默忽略，只有真正陌生的子类型才提示。探针（直接喂 `AgentHost.handle`）6 项断言全过
+- 🔄 **输入建议改为 Claude Code 自带提示**（2026-12-18）：原来的「输入建议」用的是本地保存的历史提词（`promptHistory`），不是 Claude Code 自己的提示 → 改接 SDK 的 `options.promptSuggestions: true`，CLI 在每轮 `result` 之后发 `prompt_suggestion`，`agent.ts` 归一化为 `prompt-suggestion` 事件，输入框空时作为占位建议（`Tab 接受 · Esc 忽略`）、输入前缀匹配时做幽灵补全；`promptHistory` 设置项与写入逻辑全部删除。实测一次真实回合拿到了 `prompt-suggestion`（`review those changes`），单元级归一化断言通过；`check:ui` 由 52 项调整为 50 项（去掉依赖预置历史的 4 项，新增 2 项：无事件时无占位建议/幽灵补全、设置里不再有 `promptHistory`）
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名
