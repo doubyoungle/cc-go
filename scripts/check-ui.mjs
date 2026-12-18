@@ -210,7 +210,8 @@ const EXPR = `(async () => {
     seen.push({
       setting: (await window.cc.getSettings()).theme,
       dataTheme: document.documentElement.dataset.theme,
-      bg: getComputedStyle(document.body).backgroundColor
+      bg: getComputedStyle(document.body).backgroundColor,
+      windowBorder: getComputedStyle(document.documentElement).getPropertyValue('--window-border').trim()
     });
   }
   out.themeCycle = seen;
@@ -218,6 +219,25 @@ const EXPR = `(async () => {
   await window.cc.setSettings({ theme: before.theme });
   await sleep(150);
   out.themeRestored = (await window.cc.getSettings()).theme;
+
+  // --- 窗口边框（M5.4）：无边框窗口的分隔线 ---
+  const wb = document.querySelector('.window-border');
+  if (wb) {
+    const r = wb.getBoundingClientRect();
+    const cs = getComputedStyle(wb);
+    out.windowBorder = {
+      width: cs.borderTopWidth,
+      style: cs.borderTopStyle,
+      color: cs.borderTopColor,
+      pointerEvents: cs.pointerEvents,
+      zIndex: cs.zIndex,
+      covers:
+        Math.abs(r.left) < 1 &&
+        Math.abs(r.top) < 1 &&
+        Math.round(r.width) === window.innerWidth &&
+        Math.round(r.height) === window.innerHeight
+    };
+  }
 
   // --- 侧栏底栏 ---
   const foot = document.querySelector('.sidebar-foot');
@@ -431,6 +451,8 @@ if (parsed && !parsed.error) {
   const expect = [1, 2, 3].map((k) => order[(startIdx + k) % 3])
   check('主题三轮循环 auto→dark→light→auto', cycle.length === 3 && cycle[0].setting === expect[0] && cycle[1].setting === expect[1] && cycle[2].setting === expect[2], JSON.stringify(cycle.map((c) => `${c.setting}:${c.dataTheme}`)))
   check('浅色主题切换了背景色', cycle.length === 3 && cycle[1].bg !== cycle[0].bg, `${cycle[0]?.bg} -> ${cycle[1]?.bg}`)
+  check('窗口边框分隔线（1px 实线、覆盖整个视口、不吃事件、置顶）', !!parsed.windowBorder && parseFloat(parsed.windowBorder.width) > 0 && parseFloat(parsed.windowBorder.width) <= 1.5 && parsed.windowBorder.style === 'solid' && parsed.windowBorder.color !== 'rgba(0, 0, 0, 0)' && parsed.windowBorder.pointerEvents === 'none' && Number(parsed.windowBorder.zIndex) >= 200 && parsed.windowBorder.covers === true, JSON.stringify(parsed.windowBorder))
+  check('窗口边框颜色随主题变化（深 / 浅两套）', cycle.length === 3 && !!cycle[0].windowBorder && !!cycle[1].windowBorder && cycle[0].windowBorder !== cycle[1].windowBorder, JSON.stringify((cycle || []).map((c) => c.windowBorder)))
   check('主题设置可持久化读回', parsed.themeRestored === (parsed.settingsBefore || {}).theme, `${parsed.themeRestored}`)
   check('侧栏底栏含 诊断/主题/通知/关闭到托盘/版本', parsed.hasFoot && (parsed.footButtons || []).length === 4 && /^v\d/.test(parsed.version || ''), `${JSON.stringify(parsed.footButtons)} ${parsed.version}`)
   check('诊断中心可打开、列 4 个 tab 与 4 个动作', parsed.diagOpen && parsed.diagRole === 'dialog' && (parsed.diagTabs || []).length === 4 && (parsed.diagActions || []).length === 4, JSON.stringify(parsed.diagTabs))

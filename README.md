@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.3 已完成**：左侧项目有了完整操作菜单（1:1 复刻 PI-Desktop 的 `project.openActions`：打开文件夹 / 编辑项目 / 置顶·取消置顶 / 归档·恢复 / 复制 ▸ 名称·路径 / 危险操作 ▸ 删除项目）。此前 M5.2 完成 KaTeX 数学公式，M5.1 完成助手消息 Markdown 渲染，M5 完成对话界面重排（限宽 820 对话流、限宽 768 圆角输入壳、去标签），M4 完成自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.4 已完成**：窗口加了 1px 边框分隔线（无边框窗口在纯黑 / 纯白桌面上也看得清边界）。此前 M5.3 完成左侧项目右键菜单（1:1 复刻 PI-Desktop 的 `project.openActions`），M5.2 KaTeX 数学公式，M5.1 助手消息 Markdown 渲染，M5 对话界面重排（限宽 820 对话流、限宽 768 圆角输入壳、去标签），M4 完成自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -302,6 +302,31 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - 新：`src/renderer/src/ProjectRow.tsx`、`ProjectDialogs.tsx`、`project.css`、`scripts/test-delete-project.mjs`
 - 改：`src/shared/types.ts`（`AppSettings` 加 3 个字段、`CcApi` 加 `deleteProject` / `openPath` / `copyText`）、`src/main/sessions.ts`（`deleteProjectByCwd`）、`src/main/index.ts`（3 个 IPC）、`src/main/settings.ts`（新字段校验）、`src/preload/index.ts`、`src/renderer/src/App.tsx`、`scripts/check-ui.mjs`
 
+## M5.4 验证记录（2026-12-18）· 窗口边框分隔线
+
+无边框窗口（`frame:false` + win32 `thickFrame:false`）在纯黑或纯白桌面上会和背景融在一起，看不出边界。加一条 1px 的窗口边框：
+
+| 项 | 实现 |
+|---|---|
+| 元素 | `App.tsx` 末尾渲染 `<div className="window-border" aria-hidden="true" />`：`position: fixed; inset: 0; z-index: 200; border: 1px solid var(--window-border); pointer-events: none` |
+| 为什么用独立浮层而不是给 `.app` 加 `box-shadow: inset` | 内阴影画在子元素下面，会被 `.titlebar` / `.sidebar` 这些铺满边缘的背景盖掉；独立浮层 + 高 z-index 才能盖在所有内容之上（含模态框） |
+| `pointer-events: none` | 不影响标题栏 `-webkit-app-region: drag` 的拖拽 / 双击最大化，也不挡边缘点击 |
+| 颜色 | 新 token `--window-border`：深色 `#3a4354`（对 `#0f1115` 底有明显界线，纯黑桌面上也看得见）、浅色 `#c3cad4`（纯白桌面上看得见），切主题跟着变 |
+| 高分屏 | 125% 缩放下 Chromium 把 1px 吸附为 1 个物理像素，computed 值是 `0.8px`（本机实测 `devicePixelRatio=1.25`） |
+| 最大化 | 保持同一条线（贴在屏幕边缘），没有为最大化单独隐藏 |
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run check:ui`（dev，36 项） | 新增 2 项通过：`.window-border` 存在、边框 `solid`、颜色非透明、`pointer-events: none`、`z-index: 200`、矩形正好覆盖整个视口；深 / 浅主题下 `--window-border` 不同 |
+| `check:ui`（打包版） | **36/36** |
+| `npm run typecheck` | 0 error |
+| 截图 | `scratch/.../shots/window-border-dark.png`（边框 `rgb(58,67,84)`）、`window-border-light.png`（`rgb(195,202,212)`） |
+| 设置未被污染 | 截图脚本只改 DOM 的 `data-theme` 做对比，`%APPDATA%\cc-desktop\settings.json` 仍是 `theme: auto` |
+
+改动的文件：`src/renderer/src/styles.css`（两个主题的 `--window-border` + `.window-border` 规则）、`src/renderer/src/App.tsx`（一行浮层）、`scripts/check-ui.mjs`（+2 项断言）。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -314,4 +339,5 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - ✅ **M5.1（Markdown 渲染）**（2026-12-18）：助手消息改用 react-markdown + remark-gfm + rehype-highlight 真实渲染（标题 / 列表 / 表格 / 任务列表 / 引用 / 行内代码 / 链接 / 图片 / 代码块高亮），代码块带语言标签 + 复制按钮，外链走系统浏览器（IPC `app:openExternal`）；新增 `npm run check:md`（16 项），`check:ui` 升至 28 项
 - ✅ **M5.2（数学公式 KaTeX）**（2026-12-18）：`remark-math` + `rehype-katex` + `katex 0.16.47`；行内 `$...$` / 块级 `$$...$$` / ` ```math ` 围栏，错误公式回退 `.katex-error`，金额（`$5 和 $10`）不误判；构建期只打包 woff2 字体（19 个 256 kB）；`check:md` 升至 20 项，`check:ui` 升至 30 项（新增 KaTeX 样式 + 字体加载断言）
 - ✅ **M5.3（项目右键菜单）**（2026-12-18）：1:1 复刻 PI-Desktop 的 `project.openActions`——打开文件夹 / 编辑项目 / 置顶·取消置顶 / 归档·恢复 / 复制 ▸ 名称·路径 / 危险操作 ▸ 删除项目（PI 文案确认框，运行中「停止任务并删除」）+ 项目行悬停 ＋ 新建会话；删除项目 = 删 `~/.claude/projects/<项目>`（按 jsonl 的 cwd 校验归属）+ 从 `~/.claude.json` 移除记录（写前备份），不删源码目录；新增 `npm run test:delproj`（9 项），`check:ui` 升至 34 项；未复刻 Git 子菜单（PI-Desktop 的会话 worktree 功能）
+- ✅ **M5.4（窗口边框分隔线）**（2026-12-18）：无边框窗口在纯黑 / 纯白桌面上看不清边界 → 独立浮层 `.window-border`（1px solid；`--window-border` 深 `#3a4354` / 浅 `#c3cad4`；`pointer-events:none` 不挡拖拽；`z-index:200` 压在内容与模态框之上）；`check:ui` 升至 36 项
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

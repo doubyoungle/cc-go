@@ -1228,6 +1228,7 @@ export function App(): React.JSX.Element {
         onReloadPreflight={() => void loadPreflight()}
         onClose={() => setDiagOpen(false)}
       />
+      <div className="window-border" aria-hidden="true" />
     </div>
   )
 }

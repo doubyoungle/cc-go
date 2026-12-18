@@ -787,6 +787,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td><strong>1:1 复刻 PI-Desktop 的 <code>project.openActions</code></strong>：打开文件夹（<code>shell.openPath</code>）/ 编辑项目（显示名称别名 + 项目路径）/ 置顶项目·取消置顶 / 归档项目·恢复项目（应用设置 <code>archivedProjects</code>，由侧栏「显示已归档」控制显隐）/ 复制 ▸ 复制项目名称·复制项目路径（<code>clipboard.writeText</code>）/ 危险操作 ▸ 删除项目（PI 原文案确认框 + 运行中「停止任务并删除」）；项目行悬停 ＋ = 在项目中新建会话（对应 <code>projectNewTask</code>）。<strong>未复刻</strong>：Git 子菜单（PI-Desktop 的会话 worktree 机制，CC Desktop 没有）</td>
 <td>删除项目 = 删 <code>~/.claude/projects/&lt;项目&gt;</code> 目录（归属按 jsonl 里的 <code>cwd</code> 校验，不靠目录名猜；只允许删 projects 之内的路径）+ 从 <code>~/.claude.json</code> 的 <code>projects</code> 移除该项目（先备份到 <code>%APPDATA%\\cc-desktop\\backups</code>，临时文件 + 原子 rename，保持 2 空格缩进），<strong>不删</strong>源码目录；新 IPC <code>sessions:deleteProject</code> / <code>app:openPath</code> / <code>app:copyText</code>；<code>test:delproj</code> 9 项 + <code>check:ui</code> +4 项（共 34 项）</td>
 </tr>
+<tr>
+<td>10.12</td>
+<td>窗口边框分隔线</td>
+<td><strong>独立浮层 <code>.window-border</code></strong>（<code>position:fixed; inset:0; z-index:200; border:1px solid var(--window-border); pointer-events:none</code>），而不是 <code>.app</code> 的 inset box-shadow（会被铺满边缘的标题栏 / 侧栏盖住）；新 token <code>--window-border</code>：深色 <code>#3a4354</code> / 浅色 <code>#c3cad4</code>；125% 缩放下 Chromium 把 1px 吸附为 1 物理像素（computed <code>0.8px</code>）</td>
+<td><code>check:ui</code> +2 项（1px 实线 / 覆盖视口 / 不吃事件 / z-index≥200 / 深浅两套颜色），共 36 项；截图 <code>window-border-dark.png</code>、<code>window-border-light.png</code></td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

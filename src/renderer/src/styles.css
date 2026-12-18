@@ -11,6 +11,7 @@
   --bg-elev: #1a1f27;
   --line: #262d38;
   --line-soft: #1e2530;
+  --window-border: #3a4354;
   --fg: #eceff3;
   --fg-dim: #9aa5b4;
   --fg-muted: #6e7787;
@@ -39,6 +40,7 @@
   --bg-elev: #ffffff;
   --line: #dfe3e8;
   --line-soft: #eaeef2;
+  --window-border: #c3cad4;
   --fg: #1f2328;
   --fg-dim: #5f6b7a;
   --fg-muted: #8a94a3;
@@ -192,6 +194,15 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+/* 窗口边框（M5.4）：无边框窗口在纯黑 / 纯白桌面上也要能看清边界；pointer-events:none 不影响标题栏拖拽 */
+.window-border {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  border: 1px solid var(--window-border);
+  pointer-events: none;
 }
 
 .titlebar {
