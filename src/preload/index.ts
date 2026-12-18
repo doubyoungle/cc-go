@@ -43,6 +43,9 @@ const api: CcApi = {
   deleteSession: (ref: SessionRef): Promise<MutationResult> => ipcRenderer.invoke('sessions:delete', ref),
   deleteProject: (ref: { cwd: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:deleteProject', ref),
+  registryBackups: () => ipcRenderer.invoke('registry:list'),
+  previewRegistry: (name:string) => ipcRenderer.invoke('registry:preview',name),
+  restoreRegistry: (keys:string[],version:string,name:string) => ipcRenderer.invoke('registry:restore',keys,version,name),
   scanProjects: () => ipcRenderer.invoke('projects:scan'),
   cleanProjects: (keys:string[], version:string) => ipcRenderer.invoke('projects:clean',keys,version),
   openRecord: (ref:SessionRef) => ipcRenderer.invoke('projects:record',ref),

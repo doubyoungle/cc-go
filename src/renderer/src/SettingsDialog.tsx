@@ -292,9 +292,9 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                 </div>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">已删除项目的会话备份</div>
+                    <div className="set-label">删除整个项目后的会话备份</div>
                     <div className="set-desc">
-                      删除项目前会把 <code>~/.claude/projects/&lt;项目&gt;</code> 整个目录复制到这里（保留最近 10 份 /
+                      清理空项目登记请使用上方「恢复项目登记」。删除整个项目前会把 <code>~/.claude/projects/&lt;项目&gt;</code> 整个目录复制到这里（保留最近 10 份 /
                       30 天）；把子目录拷回原处即可恢复对话。
                     </div>
                   </div>

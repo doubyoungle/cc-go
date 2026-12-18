@@ -284,6 +284,9 @@ export interface CcApi {
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
   deleteSession: (ref: SessionRef) => Promise<MutationResult>
   deleteProject: (ref: { cwd: string }) => Promise<ProjectDeleteResult>
+  registryBackups: () => Promise<string[]>
+  previewRegistry: (name:string) => Promise<RegistryPreview>
+  restoreRegistry: (keys:string[],version:string,name:string) => Promise<string>
   scanProjects: () => Promise<ProjectScan>
   cleanProjects: (keys:string[], version:string) => Promise<string>
   openRecord: (ref:SessionRef) => Promise<string>
@@ -400,4 +403,9 @@ export interface FileSearchInput {
 export interface ProjectScan {
   version:string
   rows:Array<{key:string;files:number;folder:boolean;memory:number;trusted:boolean;mcp:number}>
+}
+
+export interface RegistryPreview {
+  version:string
+  rows:Array<{key:string;trusted:boolean;mcp:boolean}>
 }

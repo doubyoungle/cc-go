@@ -64,20 +64,71 @@ export async function scanProjects():Promise<ProjectScan>{
   return {rows,version}
 }
 
+
+const backupPattern = /^claude-json-(\d{13})(?:-[a-f0-9-]{36})?\.bak\.json$/i
+
+export async function listRegistryBackups(dir:string){
+  const entries = await readdir(dir,{withFileTypes:true}).catch(err=>{
+    if(err.code==='ENOENT') return []
+    throw err
+  })
+  return entries.filter(e=>e.isFile() && backupPattern.test(e.name)).map(e=>e.name).sort().reverse()
+}
+
+async function compareBackup(dir:string,name:string){
+  if(!backupPattern.test(name) || !(await listRegistryBackups(dir)).includes(name)) throw Error('找不到登记备份')
+  const raw=await readFile(registry(),'utf8')
+  const saved=await readFile(path.join(dir,name),'utf8')
+  const json=JSON.parse(raw)
+  const projects=JSON.parse(saved).projects
+  for(const map of [json.projects,projects]){
+    if(!map || typeof map!=='object'||Array.isArray(map)) throw Error('登记表格式无效')
+  }
+  const existing=new Set(Object.keys(json.projects).map(normCwd))
+  const rows=Object.keys(projects).filter(k=>!existing.has(normCwd(k))).map(key=>{
+    const p=projects[key]
+    return {key,trusted:!!p?.hasTrustDialogAccepted,mcp:!!(Object.keys(p?.mcpServers??{}).length ||
+      p?.enabledMcpjsonServers?.length || p?.disabledMcpjsonServers?.length || p?.enableAllProjectMcpServers)}
+  })
+  const version=createHash('sha256').update(raw).update('\0').update(saved).digest('hex')
+  return {raw,json,projects,preview:{version,rows}}
+}
+
+export async function previewRegistry(dir:string,name:string){
+  return (await compareBackup(dir,name)).preview
+}
+
 let cleaning=false
-export async function cleanProjects(keys:string[],version:string,backupDir:string){
-  if(cleaning) throw Error('正在清理')
+export function cleanProjects(keys:string[],version:string,backupDir:string){
+  return updateRegistry(keys,version,backupDir)
+}
+
+export function restoreRegistry(keys:string[],version:string,backupDir:string,name:string){
+  if(!name) throw Error('请选择登记备份')
+  return updateRegistry(keys,version,backupDir,name)
+}
+
+async function updateRegistry(keys:string[],version:string,backupDir:string,name?:string){
+  if(cleaning) throw Error('正在更新项目登记')
   cleaning=true
   const tmp=registry()+'.'+randomUUID()+'.tmp'
   try{
-    const {raw,json,rows,version:latest}=await inspectRegistry()
-    if(version!==latest || !Array.isArray(keys)||!keys.length||keys.some(k=>!rows.some(r=>r.key===k&&!r.files)))
-      throw Error('登记或会话已变化，请重新扫描')
+    const source=name ? await compareBackup(backupDir,name) : await inspectRegistry()
+    const {raw,json}=source
+    const restoring='preview' in source
+    const latest=restoring ? source.preview.version : source.version
+    const allowed=new Set((restoring ? source.preview.rows : source.rows.filter(r=>!r.files)).map(r=>r.key))
+    if(version!==latest || !Array.isArray(keys)||!keys.length||keys.some(k=>!allowed.has(k)))
+      throw Error('登记、备份或会话已变化，请刷新列表')
     await mkdir(backupDir,{recursive:true})
     const backup=path.join(backupDir,'claude-json-'+Date.now()+'-'+randomUUID()+'.bak.json')
     await writeFile(backup,raw,{flag:'wx',mode:0o600})
     if(await readFile(backup,'utf8')!==raw) throw Error('备份校验失败')
-    for(const k of keys) delete json.projects[k]
+    if(restoring){
+      json.projects={...json.projects,...Object.fromEntries(keys.map(k=>[k,source.projects[k]]))}
+    } else {
+      for(const k of keys) delete json.projects[k]
+    }
     await writeFile(tmp,JSON.stringify(json,null,2),{flag:'wx',mode:0o600})
     if(await readFile(registry(),'utf8')!==raw) throw Error('登记已变化，请重新扫描')
     await rename(tmp,registry())

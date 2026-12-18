@@ -1,9 +1,9 @@
-import { cleanProjects, scanProjects, recordPath } from './projectData'
+import { listRegistryBackups, previewRegistry, restoreRegistry, cleanProjects, scanProjects, recordPath } from './projectData'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
 import { registerCodeActions } from './codeActions'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { AgentHost, type PermissionDecisionResult } from './agent'
 import { buildPreflight } from './preflight'
@@ -33,6 +33,7 @@ import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
 import { resolveClaudeExecutable } from './binary'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
 import {
+  DELETED_PROJECTS_BACKUP_SUBDIR,
   deleteProjectByCwd,
   deleteSessionById,
   forkSessionById,
@@ -352,6 +353,14 @@ function registerIpc(): void {
   })
 
   // 打开文件夹（项目右键「打开文件夹」/ 编辑项目里的路径）
+  const backupDir=path.join(app.getPath('userData'),'backups')
+  ipcMain.handle('registry:list',()=>listRegistryBackups(backupDir))
+  ipcMain.handle('registry:preview',(_,name:string)=>previewRegistry(backupDir,name))
+  ipcMain.handle('registry:restore',async (_,keys:string[],version:string,name:string)=>{
+    const backup=await restoreRegistry(keys,version,backupDir,name)
+    notifySessionsChanged()
+    return backup
+  })
   ipcMain.handle('projects:scan',()=>scanProjects())
   ipcMain.handle('projects:clean',async (_,keys:string[],version:string)=>{
     const backup=await cleanProjects(keys,version,path.join(app.getPath('userData'),'backups'))
@@ -372,6 +381,9 @@ function registerIpc(): void {
 
   ipcMain.handle('app:openPath', async (_event, target: string): Promise<MutationResult> => {
     try {
+      // 首次备份之前目录可能不存在。仅为应用自己的备份目录创建路径。
+      const backups = path.join(app.getPath('userData'), 'backups', DELETED_PROJECTS_BACKUP_SUBDIR)
+      if (target === backups) await mkdir(backups, { recursive: true })
       const err = await shell.openPath(target)
       return err ? { ok: false, error: err } : { ok: true }
     } catch (err) {
