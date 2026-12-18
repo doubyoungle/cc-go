@@ -72,14 +72,9 @@ function IconAuto(): React.JSX.Element {
 
 function IconGear(): React.JSX.Element {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.3" />
-      <path
-        d="M8 1.7v1.4M8 12.9v1.4M1.7 8h1.4M12.9 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10 2h4l.6 2.5 1.8.8 2.2-1.4 2.8 2.8-1.3 2.2.7 1.7 2.2.5v3.8l-2.2.5-.7 1.7 1.3 2.2-2.8 2.8-2.2-1.4-1.8.8L14 24h-4l-.6-2.5-1.8-.8-2.2 1.4-2.8-2.8 1.3-2.2-.7-1.7-2.2-.5v-3.8l2.2-.5.7-1.7-1.3-2.2 2.8-2.8 2.2 1.4 1.8-.8Z" transform="translate(0 -1)" />
+      <circle cx="12" cy="12" r="3.7" />
     </svg>
   )
 }
@@ -132,6 +127,7 @@ export interface TitleBarProps {
   onCycleTheme: () => void
   onOpenDiagnostics: () => void
   onOpenSettings: () => void
+  onFind: () => void
 }
 
 export function TitleBar({
@@ -142,7 +138,8 @@ export function TitleBar({
   onNewSession,
   onCycleTheme,
   onOpenDiagnostics,
-  onOpenSettings
+  onOpenSettings,
+  onFind
 }: TitleBarProps): React.JSX.Element {
   const platform = window.cc.platform
   const [maximized, setMaximized] = useState(false)
@@ -187,6 +184,11 @@ export function TitleBar({
       </div>
 
       <div className="titlebar-right no-drag">
+        <button className="title-nav-btn" title="会话内查找 (Ctrl+F)" aria-label="会话内查找" onClick={onFind}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <circle cx="6.7" cy="6.7" r="4.9" /><path d="m10.4 10.4 4 4" />
+          </svg>
+        </button>
         <button
           className="title-nav-btn"
           title="诊断中心 (Ctrl+D)"

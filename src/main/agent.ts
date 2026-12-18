@@ -18,6 +18,8 @@ import type {
   PermissionDestination,
   PermissionModeName
 } from '../shared/types'
+import { recordedPatch } from './recordedPatch'
+import { cliEnvironment } from './config'
 import { attachmentBlock } from './files'
 
 export const DEFAULT_APP_VERSION = '0.1.0'
@@ -30,10 +32,7 @@ export function buildChildEnv(
   appVersion: string = DEFAULT_APP_VERSION,
   base: NodeJS.ProcessEnv = process.env
 ): Record<string, string> {
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(base)) {
-    if (typeof v === 'string') env[k] = v
-  }
+  const env = cliEnvironment(base)
   env.CLAUDE_CODE_ENTRYPOINT = 'cc-go'
   env.CLAUDE_AGENT_SDK_CLIENT_APP = `cc-go/${appVersion}`
   return env
@@ -451,10 +450,13 @@ export class AgentHost {
         const content = (m.message as { content?: unknown } | undefined)?.content
         const parentId = (m.parent_tool_use_id as string | null | undefined) ?? null
         if (Array.isArray(content)) {
+          const singleResult = content.filter(b => b?.type === 'tool_result').length === 1
           for (const block of content as Array<Record<string, unknown>>) {
             if (block?.type === 'tool_result') {
               this.emit({
                 type: 'tool-result',
+                patch: !block.is_error && singleResult
+                  ? recordedPatch(m.tool_use_result) : undefined,
                 id: String(block.tool_use_id ?? ''),
                 ok: !block.is_error,
                 preview: previewOf(block.content),
@@ -503,6 +505,9 @@ export class AgentHost {
         }
         this.emit({
           type: 'result',
+          inputTokens: typeof ru?.input_tokens === 'number'
+            ? ru.input_tokens + Number(ru.cache_read_input_tokens ?? 0) + Number(ru.cache_creation_input_tokens ?? 0) : undefined,
+          outputTokens: typeof ru?.output_tokens === 'number' ? ru.output_tokens : undefined,
           subtype: String(m.subtype ?? ''),
           isError: Boolean(m.is_error),
           costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,

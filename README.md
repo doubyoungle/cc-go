@@ -2,7 +2,27 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.7 已完成**：输入框改成 PI-Desktop 风格（模型 + 思考强度合并芯片、权限芯片、空输入占位建议、输入中幽灵补全，`Tab` / `→` 采纳建议），输入框下方新增状态行（上下文窗口环 + tokens + 生成速度 + 点击展开用量详情）。此前 M5.6 设置浮窗，M5.5 修高 DPI 边框并恢复 Windows 原生阴影，M5.4 加 1px 边框，M5.3 复刻 PI-Desktop 项目右键菜单，M5.2 KaTeX 公式，M5.1 Markdown，M5 对话界面重排，M4 自绘标题栏 / 主题 / 快捷键 / 托盘 + 通知 / 诊断中心 / 图标 + NSIS。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**第三阶段开发者体验增强已完成**。包含历史会话搜索与 HTML 导出、文件修改 Diff、代码块工具栏、本轮摘要和消息队列。应用继续复用本机 `~/.claude` 配置与历史会话。自动更新、i18n、真正虚拟列表和代码签名尚未实现。
+
+## 文件差异与代码块
+
+- 展开 Edit、MultiEdit 或 Write 卡片可切换统一与左右视图。优先使用当次工具结果里的补丁。历史回放只读匹配本机 JSONL 中的消息与工具 ID，无需原文件仍然存在。缺少补丁时仅显示替换片段或写入预览，行号相对于片段。失败的操作标为未应用。
+- 点击路径打开本机当前文件，或选择 VS Code。脚本类文件优先走编辑器，避免直接执行。长差异可展开查看剩余行。
+- 超过 40 行的代码块默认折叠。代码工具栏支持行号、换行、折叠、完整复制、另存为和全屏阅读。HTML 导出保留完整代码及高亮。
+- 构建后运行 npm run check:developer 使用隔离数据检查两种视图、代码工具栏和保存结果。
+
+### 本轮摘要与消息队列
+
+- 点击「本轮摘要」查看文件、逐次 Diff、工具失败记录、识别到的测试与构建命令，以及可用的耗时和用量。行数按成功的 Edit、MultiEdit、Write 补丁累计。同一行多次修改会多次计入。历史耗时按消息时间估算。
+- 等待消息保存在当前窗口内存中，支持拖动或箭头排序、编辑、移除、暂停和清空。编辑时暂缓发送，任务失败或中断后需手动继续。切换会话时若有任务会提示确认，退出应用不会保留队列。
+- 构建后运行 npm run check:tasks 可在隔离窗口测试队列，不会向模型发送消息。
+
+## 搜索与阅读
+
+- Ctrl+K 在本机搜索项目、标题和已保存的用户及助手正文（含归档记录），不索引思考与工具输出。正文结果按会话汇总，显示匹配消息数。
+- Ctrl+F 查找当前渲染出的正文，Enter / Shift+Enter 前后定位，Esc 关闭。右侧短线跳转到对应用户提问。
+- Ctrl+P 打开最近会话。文本草稿和最近访问的会话 ID 保存在本机应用的 localStorage 中，开发服务器和安装版各自独立。附件只保留在当前窗口内。
+- 在会话的「⋯」中选「导出 HTML」。默认导出已保存的提问及回复，包含提问目录、代码、公式与打印样式。工具结果为预览，思考和工具默认不导出。自动隐藏常见凭据不能保证完全脱敏，分享前请复核。
 
 ## 目录
 
@@ -17,25 +37,17 @@
 ## 核心结论速览
 
 - 内核用 `@anthropic-ai/claude-agent-sdk`（0.3.352，自带 CLI 2.1.352）；桌面端只是 CLI 的宿主。
-- 会话读写走官方 SDK 会话 API；模型列表读 `~/.claude/settings.json` 的 `modelPicker.options` + `env`，可选 `GET /v1/models`。
+- 会话读写走官方 SDK 会话 API；模型列表读 `~/.claude/settings.json` 的 `modelPicker.options`、`model` 和 `env` 中的模型名，按完整名称去重，不请求供应商模型列表。默认优先使用 `model`，其次使用 `env.ANTHROPIC_MODEL`。
 - 启动子进程时注入 `CLAUDE_CODE_ENTRYPOINT=cc-go` + `CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/<version>`，让桌面端建的会话在终端 `/resume` 也看得见（实测可行）。
 - 命名：`CC Go` / `cc-go` / appId `com.ccgo.app` / 可执行文件 `cc-go.exe`。
 
 - 更名：2026-12-18 由 `CC Desktop` / `cc-desktop` 改为 `CC Go` / `cc-go`；更名前生成的会话在 `~/.claude/projects` 的 JSONL 里 `entrypoint` 仍是 `cc-desktop`（历史数据，不改写）。
 
-## 下一步（M0）
-
-1. `git init` + `.gitignore`
-2. `electron-vite` + React + TS 骨架，`electron-builder.yml`（NSIS）
-3. 主进程接入 SDK：`query()` 流式 + `canUseTool` 权限 + 注入上述 env
-4. 预检面板：`claude auth status`、CLI 版本、网关连通性
-5. 验收：窗口里能流式对话，会话文件落在 `~/.claude/projects`，`entrypoint=cc-go`
-
 ## 快速开始
 
 ```powershell
-cd C:\Users\Administrator\Documents\cc-go
-npm install                 # 依赖；Electron 二进制走 npmmirror（ELECTRON_MIRROR）
+cd cc-go
+npm ci
 npm run dev                 # 起开发模式窗口（electron-vite dev）
 npm run build               # 产物：out/main、out/preload/index.mjs、out/renderer
 npm run typecheck           # 主进程 + 渲染层类型检查
@@ -154,7 +166,7 @@ CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：
 |---|---|
 | 设置 | 应用自身设置落 `%APPDATA%\\cc-go\\settings.json`（`theme` / `notifications` / `minimizeToTray`），**不写** `~/.claude`；IPC `settings:get` / `settings:set`；`nativeTheme.themeSource` 同步原生层 |
 | 主题 | auto / light / dark：`<html data-theme>` + CSS 变量，浅色覆盖背景/边框/文字/diff 颜色；标题栏与侧栏底栏都可切换 |
-| 快捷键 | Ctrl+N 新会话、Ctrl+B 侧栏、Ctrl+K 聚焦输入、Ctrl+. 中断（运行中）、Ctrl+D 诊断中心 |
+| 快捷键 | Ctrl+N 新会话、Ctrl+B 侧栏、Ctrl+K 全局搜索、Ctrl+P 最近会话、Ctrl+F 会话内查找、Ctrl+L 聚焦输入、Ctrl+. 中断（运行中）、Ctrl+D 诊断中心 |
 | 托盘 | `build/tray.png`（dev 从 `build/`，打包从 `resources/`）；点击显示窗口；菜单 显示 CC Go / 新会话 / 诊断中心 / 退出 |
 | 通知 | 回合结束且窗口未聚焦时 `window.cc.notify` → 主进程 `Notification`（受 `notifications` 开关控制，点击聚焦窗口） |
 | 诊断中心 | 主进程环形缓冲（最近 200 条结构性事件 / 60 条 stderr 原文 / 20 条 API 错误）+ 环境版本、`claudeHome`、设置路径、会话；可 复制诊断报告 / 复制 `claude --resume <id>` / 刷新 / 清空；标题栏按钮、侧栏底栏、Ctrl+D 打开，Esc 或点遮罩关闭 |
@@ -186,7 +198,7 @@ CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：
 | 对话流 | `.messages > .thread`：`width:100%; max-width:820px; margin:0 auto; padding:8px 32px 24px`（对齐 PI-Desktop `thread-content` 的限宽居中思路）；`min-height:100%` 让空状态垂直居中 |
 | 消息 | 用户：右对齐气泡（圆角 `18px 18px 6px 18px`、背景 `--bubble`、最宽 78%）；助手：无头像无标签，正文 14.5px / 行高 1.75；思考折叠为 12.5px 胶囊；提示为 12px 浅底小条（error/warn 有色）；回合结算居中成 11.5px 圆角胶囊；`.row .tag` 全部移除 |
 | 工具卡片 | 去掉外层标签，改为圆角 12px、边框 `--line-soft` 的紧凑卡；头部单行：折叠箭头 + `ToolName` mono 胶囊 + mono 摘要（省略）+ 状态（运行中 accent / 完成 muted / 失败 bad）；展开后是参数预览与结果；Task 子代理时间线仍在卡内 |
-| 输入壳 | `.composer-stack`（`max-width:768px` 居中）→ `.composer-shell`：圆角 20px、`--composer-bg`、双层软阴影，`:focus-within` 加强并带 accent 边；内含附件 chip、无边框 textarea、工具行（＋附件、目录 chip、模型 / effort / 权限 3 个无边框下拉且权限按模式着色、队列 tag、中断按钮、圆形 accent 发送按钮）；壳下 11px 提示行 |
+| 输入壳 | `.composer-stack`（`max-width:768px` 居中）→ `.composer-shell`：圆角 20px、`--composer-bg`、双层软阴影，`:focus-within` 加强并带 accent 边；内含附件 chip、无边框 textarea、工具行（＋附件、目录 chip、模型 / effort / 权限 3 个无边框下拉且权限按模式着色、中断按钮、圆形 accent 发送按钮）；壳下 11px 提示行 |
 | 视觉 tokens | 半径刻度 8/10/12/16/20/24（对齐 PI-Desktop）；浅色主题同步重写 `--bubble` / `--composer-bg` / 阴影；diff 加减色在浅色下单独调过 |
 
 CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增）：
@@ -412,14 +424,14 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 
 新增 / 改动：`src/renderer/src/SettingsDialog.tsx`、`settings.css`（新）；`TitleBar.tsx`（齿轮按钮 + `onOpenSettings`）、`App.tsx`（`settingsOpen` / `snapshot`、Ctrl+,、发送键判定、`showArchived` 持久化）、`src/shared/types.ts` 与 `src/main/settings.ts`（`showArchived`、`sendKey`）。
 
-## M5.7 验证记录（2026-12-18）· 输入框改 PI-Desktop 风格 + 状态行 + 输入建议
+## M5.7 验证记录· 输入框改 PI-Desktop 风格 + 状态行 + 输入建议
 
 输入框从「3 个原生 `<select>` + 一行提示」改成 PI-Desktop 的形态：
 
 | 位置 | 内容 |
 |---|---|
 | 左下角 | 附件 ＋、工作目录芯片、**权限芯片**（彩色圆点 + 短标签，点开 6 档模式菜单，当前项打 ✓） |
-| 右下角 | **模型 + 思考强度合并芯片**（模型名 + 推理等级徽标），点开弹出面板：顶部搜索筛选、按来源分组的模型列表（`settings.json 的 modelPicker` / 环境变量 / 网关 / 当前默认，带 `ctx` 徽标与 ✓）、底部「思考强度」分格滑块（低 / 中 / 高 / 极高 / 最高 = `low/medium/high/xhigh/max`，档位跟随模型能力） |
+| 右下角 | **模型 + 思考强度合并芯片**（模型名 + 推理等级徽标），点开弹出面板：顶部搜索筛选、按来源分组的模型列表（`settings.json 的 modelPicker` / settings.json 的 env / 当前默认，带 `ctx` 徽标与 ✓）、底部「思考强度」分格滑块（低 / 中 / 高 / 极高 / 最高 = `low/medium/high/xhigh/max`，档位跟随模型能力） |
 | 输入框 | 空输入时显示历史提词的**占位建议**（`Tab 接受 · Esc 忽略` + `‹1/N›` 候选，`↑` / `↓` 翻候选）；输入中显示**幽灵补全**（已输入部分透明，补全后缀变淡） |
 | 输入框下方 | **状态行**：SVG 环 + 百分比 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`（有费用时附本轮费用），点击展开用量详情（上下文用量 / 输入 / 输出 / 缓存读取 / 缓存写入 / 生成速度 / 本轮耗时 / 轮次 · 费用） |
 
@@ -472,3 +484,4 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - 🔒 **单实例限制**（2026-12-18）：打包版启动时 `app.requestSingleInstanceLock()`，拿不到锁的第二个进程立刻 `app.quit()`（不建窗口/托盘/IPC）；已有实例收到 `second-instance` 后 `showMainWindow()`（还原最小化/从托盘显示并聚焦）。开发模式（`npm run dev` / `electron .`）不加锁，免得挡住 `check:ui` 这类自动化。实测：先开一个 → 再启动第二个 → 主进程数恒为 1、窗口恒为 1、第二个进程退出码 0；把窗口最小化后再启动第二个 → `IsIconic` 从 true 变 false（被还原聚焦）。**注意**：跑打包版自检前要先退出正在运行的 CC Go，否则测试进程会被单实例锁挡掉
 - 🗂 **修会话列表分组（M5.7 后）**（2026-12-18）：用户发现侧栏出现两个 SpaceMit 项目（其中一个空的），且 SpaceMit 下会话「不全」（如《SpaceMit 学习 模块3（授课）：虚拟到真实 ISA 教学》只在 CLI/Desktop 能看到）。**根因**：① `~/.claude.json` 里登记键用正斜杠 `C:/…/SpaceMit`，而会话 `cwd` 是反斜杠 `C:\…\SpaceMit`，`listProjectSessions` 的键直接 `toLowerCase()` 没归一化分隔符 → 同一项目被拆成两组（登记键那组空）；② SDK `listSessions` 有 20 个会话返回 `cwd: undefined`（这些 jsonl 开头被填 0，SDK 靠侧车 `custom-title.json` 列出会话却读不到 cwd），旧逻辑把它们全归到「(未知项目)」。**修**：`sessions.ts` 分组键改用 `normCwd()`（斜杠/大小写/末尾斜杠归一），登记项转换成 Windows 反斜杠后合并到同一分组；新增 `sessionCwdIndex()` 扫 `~/.claude/projects/*/*.jsonl` 补 cwd（首行 → 整文件找 `"cwd"` → 目录名对照已登记项目，带 mtime 缓存），摘要里的 `cwd` 也一并补上供打开会话时作 `dir`。另发现 2 个 SpaceMit 的 jsonl（`0430a27a…`、`98bc886c…`）连 12:23 卷影副本里就是开头/整文件填 0 的（与今天删除无关，SDK 也读不出）。验证：`npm run test:sync` 6 项全过，实测 SpaceMit 分组 12 → **31**（+ 子目录 `riscv-ime-extension-spec` 1 个独立项目），「(未知项目)」0 个，安装版 UI 里「SpaceMit | 31」且目标会话在首行
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名
+

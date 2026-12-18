@@ -26,11 +26,10 @@ export const EFFORT_DESC: Record<EffortLevelName, string> = {
 
 const SOURCE_LABEL: Record<ModelOption['source'], string> = {
   modelPicker: 'settings.json 的 modelPicker',
-  env: '环境变量',
-  gateway: '网关',
+  env: 'settings.json 的 env',
   current: '当前默认'
 }
-const SOURCE_ORDER: Array<ModelOption['source']> = ['current', 'modelPicker', 'env', 'gateway']
+const SOURCE_ORDER: Array<ModelOption['source']> = ['current', 'modelPicker', 'env']
 
 const PERM_LABEL: Record<PermissionModeName, string> = {
   default: '默认（逐次询问）',
@@ -406,7 +405,7 @@ export interface ContextStatusLineProps {
   thinkingTokens?: number
 }
 
-export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Element {
+export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Element | null {
   const { usage, busy, streamedChars, turnStartedAt, phase, thinkingTokens } = props
   const [open, setOpen] = useState(false)
   const [, setTick] = useState(0)
@@ -434,7 +433,7 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
     busy && turnStartedAt && streamedChars > 40
       ? Math.max(1, Math.round(streamedChars / 3 / Math.max(0.6, (Date.now() - turnStartedAt) / 1000)))
       : 0
-  const rate = busy && liveRate ? liveRate : (usage.throughput ?? 0)
+  const rate = busy ? liveRate : (usage.throughput ?? 0)
   const rateEstimated = busy && !!liveRate
 
   const ctxText =
@@ -444,6 +443,8 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
         : `上下文 ${fmtTokens(ctxTokens)} tokens`
       : '上下文 —'
   const rateText = rate > 0 ? `生成速度 ${rateEstimated ? '≈ ' : ''}${rate} tokens/s` : busy ? '生成中…' : '生成速度 —'
+
+  if (!busy && ctxTokens === undefined && !rate && !usage.costUsd) return null
 
   const R = 9
   const C = 2 * Math.PI * R
@@ -460,7 +461,7 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
 
   return (
     <div className="composer-statusline" role="status" aria-live="polite" ref={wrapRef}>
-      <div className="context-inspector" data-level={level}>
+      {ctxTokens !== undefined && <div className="context-inspector" data-level={level}>
         <button
           ref={btnRef}
           type="button"
@@ -484,35 +485,17 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
           </svg>
           <span className="context-inspector-ring-value">{ctxTokens !== undefined ? `${percent}%` : '—'}</span>
         </button>
-      </div>
-      <span className="statusline-text">{ctxText}</span>
-      <span className="statusline-sep" aria-hidden="true">
-        ·
-      </span>
-      <span className={`statusline-text statusline-rate ${rateEstimated ? 'estimated' : ''}`}>{rateText}</span>
-      {phase && (
-        <>
-          <span className="statusline-sep" aria-hidden="true">
-            ·
-          </span>
-          <span className="statusline-text statusline-phase">{phase}</span>
-        </>
+      </div>}
+      {ctxTokens !== undefined && <span className="statusline-text">{ctxText}</span>}
+      {(rate > 0 || (busy && !phase && !thinkingTokens)) && <span className={`statusline-text statusline-rate ${rateEstimated ? 'estimated' : ''}`}>{rateText}</span>}
+      {busy && phase && (
+        <span className="statusline-text statusline-phase">{phase}</span>
       )}
-      {!phase && (thinkingTokens ?? 0) > 0 && (
-        <>
-          <span className="statusline-sep" aria-hidden="true">
-            ·
-          </span>
-          <span className="statusline-text statusline-thinking">思考中 ≈ {fmtTokens(thinkingTokens ?? 0)} tokens</span>
-        </>
+      {busy && !phase && (thinkingTokens ?? 0) > 0 && (
+        <span className="statusline-text statusline-thinking">思考中 ≈ {fmtTokens(thinkingTokens ?? 0)} tokens</span>
       )}
       {usage.costUsd !== undefined && usage.costUsd > 0 && (
-        <>
-          <span className="statusline-sep" aria-hidden="true">
-            ·
-          </span>
-          <span className="statusline-text">本轮 ${usage.costUsd.toFixed(4)}</span>
-        </>
+        <span className="statusline-text">本轮 ${usage.costUsd.toFixed(4)}</span>
       )}
 
       {open && (

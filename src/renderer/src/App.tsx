@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AppSettings,
   AgentEvent,
-  AttachmentPayload,
   ChatItem,
   EffortLevelName,
   MenuAction,
@@ -16,9 +15,22 @@ import type {
   SessionSummary,
   ThemeMode
 } from '../../shared/types'
+import { CopyMessage, ExecutionRun, readingRows, SidebarGrip } from './Reading'
+import { MessageQueue, useMessageQueue } from './MessageQueue'
+import { TurnSummary, turnTools } from './TurnSummary'
+import './tasks.css'
+import './reading.css'
+import './developer.css'
+import { useReadingPosition } from './useReadingPosition'
+import { Library, visited } from './Library'
+import { ThreadSearch, QuestionRail } from './ThreadSearch'
+import { ExportDialog } from './ExportDialog'
+import { useDraft, discardDraft } from './useDraft'
+import './library.css'
 import { ToolCard, ToolPreview } from './ToolCard'
 import { TitleBar, THEME_LABEL } from './TitleBar'
 import { SessionRow } from './SessionRow'
+import { ProjectViewMenu } from './ProjectViewMenu'
 import { ProjectRow } from './ProjectRow'
 import { DeleteProjectDialog, EditProjectDialog } from './ProjectDialogs'
 import { Diagnostics } from './Diagnostics'
@@ -44,11 +56,9 @@ type DialogState =
 
 type PaletteState = { kind: 'slash' | 'file'; items: string[]; index: number } | null
 
-interface UiAttachment extends AttachmentPayload {
-  key: string
-}
 
 const PAGE_SIZE = 300
+const projectNames = new Intl.Collator('zh-CN-u-co-pinyin', { numeric: true, sensitivity: 'base' })
 const MENTION_RE = /(?:^|\s)@([^\s@]*)$/
 const PERMISSION_MODES: Array<{ value: PermissionModeName; label: string }> = [
   { value: 'default', label: '默认（逐次询问）' },
@@ -75,11 +85,16 @@ export function App(): React.JSX.Element {
   const [permissionMode, setPermissionMode] = useState<PermissionModeName>('default')
   const [slashCommands, setSlashCommands] = useState<string[]>([])
   const [items, setItems] = useState<Item[]>([])
-  const [input, setInput] = useState('')
-  const [attachments, setAttachments] = useState<UiAttachment[]>([])
   const [palette, setPalette] = useState<PaletteState>(null)
-  const [pending, setPending] = useState(0)
+  const {state: queue, actions: delivery} = useMessageQueue()
+  const toolsByTurn = useMemo(() => turnTools(items), [items])
   const [sessionId, setSessionId] = useState<string>('')
+  const draftKey = sessionId || activeSessionId || 'project:' + cwd.toLowerCase()
+  const { input, setInput, attachments, setAttachments, clearSent } = useDraft(draftKey)
+  const [library, setLibrary] = useState<'search' | 'recent' | null>(null)
+  const [find, setFind] = useState<string | null>(null)
+  const [exportSession, setExportSession] = useState<SessionSummary | null>(null)
+  const [openedSummary, setOpenedSummary] = useState<SessionSummary | null>(null)
   const [initModel, setInitModel] = useState<string>('')
   const [permission, setPermission] = useState<PermissionRequestPayload | null>(null)
   const [permDest, setPermDest] = useState<string>('')
@@ -89,7 +104,6 @@ export function App(): React.JSX.Element {
   const [dialogBusy, setDialogBusy] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [showArchived, setShowArchived] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null)
   const [settings, setSettings] = useState<AppSettings>({
@@ -100,6 +114,10 @@ export function App(): React.JSX.Element {
     archivedProjects: [],
     projectAliases: {},
     showArchived: false,
+    projectSort: 'recent',
+    showEmptyProjects: false,
+    sidebarWidth: 268,
+    compactSessions: true,
     sendKey: 'enter'
   })
   const [systemDark, setSystemDark] = useState(true)
@@ -115,13 +133,21 @@ export function App(): React.JSX.Element {
   const [promptSuggestion, setPromptSuggestion] = useState('')
   const settingsRef = useRef(settings)
   const titleRef = useRef('CC Go')
-  const stickRef = useRef(true)
+  const reading = useReadingPosition(items)
+  const historyRequest = useRef(0)
+  const [switching, setSwitching] = useState(false)
+  const rows = useMemo(() => readingRows(items), [items])
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const startedRef = useRef(false)
-  const scrollRef = useRef<HTMLDivElement | null>(null)
   const fileSearchSeq = useRef(0)
 
-  const busy = pending > 0
+  const busy = !!queue.active
+  const occupied = busy || queue.waiting.length > 0
+  const interrupt = async (): Promise<void> => {
+    if (!delivery.interrupt() || !startedRef.current) return
+    try { await window.cc.interrupt() }
+    catch { delivery.stopFailed(); pushNotice('error', '中断请求失败，队列已暂停') }
+  }
 
   const resolvedTheme: 'light' | 'dark' = settings.theme === 'auto' ? (systemDark ? 'dark' : 'light') : settings.theme
 
@@ -165,9 +191,10 @@ export function App(): React.JSX.Element {
       .catch(() => undefined)
   }, [settingsOpen])
 
-  // M4：全局快捷键（Ctrl+N 新会话 / Ctrl+B 侧栏 / Ctrl+K 聚焦输入 / Ctrl+. 中断 / Ctrl+D 诊断）
+  // M4：全局快捷键（Ctrl+N 新会话 / Ctrl+B 侧栏 / Ctrl+K 全局搜索 / Ctrl+F 会话内查找 / Ctrl+. 中断 / Ctrl+D 诊断）
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (e.isComposing || document.querySelector('dialog[open], .modal-backdrop, .settings-dialog')) return
       const mod = e.ctrlKey || e.metaKey
       if (!mod || e.altKey || e.shiftKey) return
       const k = e.key.toLowerCase()
@@ -177,13 +204,20 @@ export function App(): React.JSX.Element {
       } else if (k === 'b') {
         e.preventDefault()
         setSidebarOpen((v) => !v)
-      } else if (k === 'k') {
+      } else if (k === 'k' || k === 'p') {
+        e.preventDefault()
+        setLibrary(k === 'k' ? 'search' : 'recent')
+      } else if (k === 'f') {
+        e.preventDefault()
+        setFind(prev => prev ?? '')
+        document.querySelector<HTMLInputElement>('.thread-find input')?.select()
+      } else if (k === 'l') {
         e.preventDefault()
         composerRef.current?.focus()
       } else if (k === '.') {
-        if (startedRef.current) {
+        if (busy) {
           e.preventDefault()
-          void window.cc.interrupt()
+          void interrupt()
         }
       } else if (k === 'd') {
         e.preventDefault()
@@ -197,7 +231,7 @@ export function App(): React.JSX.Element {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cwd])
+  })
 
   const pushNotice = useCallback((level: 'info' | 'warn' | 'error', text: string) => {
     setItems((prev) => [...prev, { kind: 'notice', id: nextId(), level, text }])
@@ -210,7 +244,7 @@ export function App(): React.JSX.Element {
       const p = await window.cc.getPreflight()
       setPreflight(p)
       setPreflightError(null)
-      setModel((cur) => cur || p.settings.model || p.models[0]?.model || '')
+      setModel((cur) => p.models.some((m) => m.model === cur) ? cur : p.settings.model || p.models[0]?.model || '')
       if (p.settings.maxEffortLevel && ALL_EFFORTS.includes(p.settings.maxEffortLevel as EffortLevelName)) {
         setEffort(p.settings.maxEffortLevel as EffortLevelName)
       }
@@ -240,6 +274,7 @@ export function App(): React.JSX.Element {
             }
             const seen = new Set(exist.sessions.map((s) => s.sessionId))
             for (const s of p.sessions) if (!seen.has(s.sessionId)) exist.sessions.push(s)
+            exist.lastModified = Math.max(exist.lastModified, p.lastModified)
             exist.sessions.sort((a, b) => b.lastModified - a.lastModified)
           }
           const projects = [...merged.values()].sort((a, b) => b.lastModified - a.lastModified)
@@ -257,6 +292,7 @@ export function App(): React.JSX.Element {
       switch (ev.type) {
         case 'init':
           setSessionId(ev.sessionId)
+          visited(ev.sessionId)
           setInitModel(ev.model ?? '')
           {
             const terminal = new Set(ev.terminalSlashCommands ?? [])
@@ -285,14 +321,14 @@ export function App(): React.JSX.Element {
         }
         case 'tool-result': {
           if (ev.parentToolUseId) {
-            setItems((prev) => updateToolChildResult(prev, ev.id, ev.preview, ev.ok))
+            setItems((prev) => updateToolChildResult(prev, ev.id, ev.preview, ev.ok, ev.patch))
             return
           }
           setItems((prev) => {
             const idx = prev.findIndex((it) => it.kind === 'tool' && it.callId === ev.id)
             if (idx < 0) return prev
             const target = prev[idx] as Extract<Item, { kind: 'tool' }>
-            const updated: Item = { ...target, result: ev.preview, ok: ev.ok }
+            const updated: Item = { ...target, result: ev.preview, ok: ev.ok, patch: ev.patch }
             return [...prev.slice(0, idx), updated, ...prev.slice(idx + 1)]
           })
           return
@@ -319,24 +355,28 @@ export function App(): React.JSX.Element {
         case 'effort-changed':
           setEffort(ev.effort as EffortLevelName)
           return
-        case 'result':
+        case 'result': {
+          const interrupted = delivery.finish(ev.isError)
           // 本地斜杠命令（/cost、/rename、/clear…）不算「回合结束」：只收起正在进行的气泡，不补结果行
           if (ev.local) {
             setItems((prev) => closeAssistant(prev))
           } else {
             setItems((prev) => [
               ...closeAssistant(prev),
-              { kind: 'result', id: nextId(), isError: ev.isError, text: formatResult(ev) }
+              { kind: 'result', id: nextId(), isError: ev.isError || interrupted,
+                text: ev.isError ? '回合失败 · ' + ev.subtype : '回合结束',
+                metrics: { durationMs: ev.durationMs, costUsd: ev.costUsd,
+                  inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, interrupted } }
             ])
           }
-          setPending((n) => Math.max(0, n - 1))
           if (!ev.local && settingsRef.current.notifications && !document.hasFocus()) {
             void window.cc.notify({
               title: `CC Go · ${titleRef.current}`,
-              body: ev.isError ? '回合出错，回到窗口查看' : '回合已完成'
+              body: interrupted ? '已中断' : ev.isError ? '回合出错，回到窗口查看' : '回合已完成'
             })
           }
           return
+        }
         case 'usage': {
           setUsage((prev) => {
             const next: UsageSnapshot = { ...prev }
@@ -381,7 +421,8 @@ export function App(): React.JSX.Element {
           // /clear：CLI 开了新的 conversation，清空当前消息流
           setItems([])
           setActiveSessionId('')
-          if (ev.newSessionId) setSessionId(ev.newSessionId)
+          setSessionId(ev.newSessionId || '')
+          setFind(null)
           setStreamedChars(0)
           setThinkingTokens(0)
           pushNotice('info', '已清空上下文（/clear）')
@@ -389,13 +430,18 @@ export function App(): React.JSX.Element {
         }
         case 'closed':
           startedRef.current = false
-          setPending(0)
+          if (delivery.hasActive()) {
+            const interrupted = delivery.finish(true)
+            setItems(prev => [...closeAssistant(prev), {
+              kind:'result', id:nextId(), isError:true, text:'连接已结束 · 未收到回合结果', metrics:{ interrupted }
+            }])
+          }
           setPhase(null)
           setThinkingTokens(0)
           return
       }
     },
-    [pushNotice]
+    [pushNotice, delivery]
   )
 
   // 首屏：预检 + 列表 + 事件订阅
@@ -405,7 +451,6 @@ export function App(): React.JSX.Element {
     void window.cc.getSettings().then((s) => {
       settingsRef.current = s
       setSettings(s)
-      setShowArchived(s.showArchived)
     })
     const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
     const offPermission = window.cc.onPermissionRequest((req) => {
@@ -434,20 +479,6 @@ export function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuAction])
 
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [items])
-
-  useEffect(() => {
-    if (!list) return
-    setExpanded((prev) => {
-      if (Object.keys(prev).length) return prev
-      const next: Record<string, boolean> = {}
-      list.projects.slice(0, 3).forEach((p) => (next[p.cwd.toLowerCase()] = true))
-      return next
-    })
-  }, [list])
 
   /* ----------------------------- 命令面板 / 文件联想 ----------------------------- */
 
@@ -506,26 +537,42 @@ export function App(): React.JSX.Element {
   }
 
   const openSession = async (s: SessionSummary): Promise<void> => {
-    if (s.sessionId === activeSessionId) return
+    if (s.sessionId === (sessionId || activeSessionId)) return
+    if (!delivery.leave()) return
+    visited(s.sessionId)
+    setFind(null)
+    setOpenedSummary(s)
+    if (s.cwd) setExpanded(prev => ({ ...prev, [s.cwd!.toLowerCase()]: true }))
+    setSwitching(true)
+    const request = ++historyRequest.current
+    if (items.length) reading.remember(sessionId || activeSessionId)
     await window.cc.stopAgent()
+    if (request !== historyRequest.current) return
     startedRef.current = false
-    setPending(0)
     setPermission(null)
     setPalette(null)
-    setAttachments([])
-    stickRef.current = true
+    reading.prepare('')
+    setItems([])
+    setUsage({})
+    setPhase(null)
+    setThinkingTokens(0)
     setActiveSessionId(s.sessionId)
     setSessionId(s.sessionId)
     setInitModel('')
     if (s.cwd) setCwd(s.cwd)
     try {
       const history = await window.cc.loadMessages({ sessionId: s.sessionId, dir: s.cwd })
+      if (request !== historyRequest.current) return
+      reading.prepare(s.sessionId)
       bumpSeq(history)
       setItems(history)
       if (!history.length) pushNotice('info', '该会话没有可显示的消息。')
     } catch (err) {
+      if (request !== historyRequest.current) return
       setItems([])
       pushNotice('error', `读取历史失败：${(err as Error).message}`)
+    } finally {
+      if (request === historyRequest.current) setSwitching(false)
     }
   }
 
@@ -535,20 +582,30 @@ export function App(): React.JSX.Element {
       pushNotice('warn', '先在左侧选一个项目目录，或点「选择目录」。')
       return
     }
+    if (!delivery.leave()) return
+    setSwitching(true)
+    const request = ++historyRequest.current
+    if (items.length) reading.remember(sessionId || activeSessionId)
     await window.cc.stopAgent()
+    if (request !== historyRequest.current) return
     startedRef.current = false
-    stickRef.current = true
+    reading.prepare('')
+    setUsage({})
+    setPhase(null)
+    setThinkingTokens(0)
+    setFind(null)
     setActiveSessionId('')
     setSessionId('')
     setInitModel('')
     setItems([])
-    setPending(0)
-    setAttachments([])
     setPalette(null)
     setCwd(dir)
+    setPermission(null)
+    setSwitching(false)
   }
 
   const send = async (override?: string): Promise<void> => {
+    if (switching) return
     const text = (override ?? input).trim()
     const files = attachments
     if (!text && !files.length) return
@@ -556,40 +613,50 @@ export function App(): React.JSX.Element {
       pushNotice('warn', '先选择一个项目目录。')
       return
     }
-    if (!startedRef.current) {
-      const res = await window.cc.startAgent({
-        cwd,
-        model: model || undefined,
-        effort,
-        permissionMode,
-        resume: activeSessionId || undefined
-      })
-      if (!res.ok) {
-        pushNotice('error', res.error ?? '启动会话失败')
-        return
-      }
-      startedRef.current = true
-    }
-    setInput('')
-    setAttachments([])
+    delivery.enqueue({ text, attachments:files, cwd })
+    clearSent()
     setPalette(null)
     setPromptSuggestion('')
-    setStreamedChars(0)
-    setPhase(null)
-    setThinkingTokens(0)
-    setTurnStartedAt(Date.now())
     setSugIndex(0)
     setSugDismissed(false)
-    const label = files.length ? `[附件 ${files.map((f) => f.name).join(', ')}]` : ''
-    const shown = [text, label].filter(Boolean).join('\n')
-    setItems((prev) => [...closeAssistant(prev), { kind: 'user', id: nextId(), text: shown }])
-    setPending((n) => n + 1)
-    const res = await window.cc.sendPrompt({ text, attachments: files.length ? files : undefined })
-    if (!res.ok) {
-      setPending((n) => Math.max(0, n - 1))
-      pushNotice('error', res.error ?? '发送失败')
-    }
   }
+
+  useEffect(() => {
+    const message = delivery.take()
+    if (!message) return
+    const { id, text, cwd: directory, attachments: files = [] } = message
+    async function dispatch(): Promise<void> {
+      if (!startedRef.current) {
+        const res = await window.cc.startAgent({
+          cwd: directory, model: model || undefined, effort, permissionMode,
+          resume: sessionId || activeSessionId || undefined
+        })
+        if (!delivery.owns(id)) return
+        if (!res.ok) throw new Error(res.error || '启动会话失败')
+        startedRef.current = true
+      }
+      if (delivery.isStopping()) {
+        delivery.fail(id, '已中断，消息尚未发送')
+        return
+      }
+      setStreamedChars(0)
+      setPhase(null)
+      setThinkingTokens(0)
+      setTurnStartedAt(Date.now())
+      const label = files.length ? '[附件 ' + files.map(f=>f.name).join(', ') + ']' : ''
+      const shown = [text,label].filter(Boolean).join('\n')
+      const userId = nextId()
+      setItems(prev => [...closeAssistant(prev), {kind:'user', id:userId, text:shown}])
+      try {
+        const res = await window.cc.sendPrompt({ text, attachments: files })
+        if (!res.ok) throw new Error(res.error || '发送失败')
+      } catch (err) {
+        if (delivery.owns(id)) setItems(prev => prev.filter(it => it.id !== userId))
+        throw err
+      }
+    }
+    void dispatch().catch(err => delivery.fail(id, String(err)))
+  }, [queue, delivery, model, effort, permissionMode, activeSessionId, sessionId])
 
   const attachFiles = async (): Promise<void> => {
     try {
@@ -715,7 +782,8 @@ export function App(): React.JSX.Element {
       pushNotice('error', res.error ?? '删除失败')
       return
     }
-    if (target.sessionId === activeSessionId) {
+    discardDraft(target.sessionId)
+    if (target.sessionId === (sessionId || activeSessionId)) {
       setActiveSessionId('')
       setSessionId('')
       setItems([])
@@ -771,12 +839,18 @@ export function App(): React.JSX.Element {
     const project = dialog.project
     setDialogBusy(true)
     try {
-      if (dialog.running > 0) await window.cc.stopAgent()
+      if (dialog.running > 0) {
+        if (!delivery.leave()) return
+        await window.cc.stopAgent()
+        startedRef.current = false
+      }
       const res = await window.cc.deleteProject({ cwd: project.cwd })
       if (!res.ok) {
         pushNotice('error', res.error ?? '删除项目失败')
         return
       }
+      discardDraft('project:' + project.cwd.toLowerCase())
+      for (const s of project.sessions) discardDraft(s.sessionId)
       const key = project.cwd.toLowerCase()
       const cur = settingsRef.current
       const drop = (arr: string[]): string[] => (arr ?? []).filter((x) => x.toLowerCase() !== key)
@@ -828,7 +902,8 @@ export function App(): React.JSX.Element {
 
   const activeSummary = list?.projects
     .flatMap((p) => p.sessions)
-    .find((s) => s.sessionId === activeSessionId)
+    .find((s) => s.sessionId === (sessionId || activeSessionId)) ??
+    (openedSummary?.sessionId === activeSessionId ? openedSummary : undefined)
 
   // 项目显示状态：置顶 / 归档 / 别名（都存在应用自身设置里，不写 ~/.claude）
   const pinnedSet = useMemo(
@@ -844,6 +919,45 @@ export function App(): React.JSX.Element {
     for (const [k, v] of Object.entries(settings.projectAliases ?? {})) m.set(k.toLowerCase(), v)
     return m
   }, [settings.projectAliases])
+
+  const { projectSort, showArchived, showEmptyProjects } = settings
+  const projectRows = useMemo(() => {
+    const projects = [...(list?.projects ?? [])]
+    const current = cwd.toLowerCase()
+    // 新选目录在首次发送前尚未登记，只在界面中临时补一行。
+    if (cwd && !projects.some((p) => p.cwd.toLowerCase() === current)) {
+      projects.push({ cwd, name: cwd.split(/[\\/]/).filter(Boolean).pop() || cwd, sessions: [], lastModified: 0 })
+    }
+    return projects
+      .map((p) => {
+        const key = p.cwd.toLowerCase()
+        const visible = p.sessions.filter((s) => showArchived || !s.archived)
+        return { p, key, name: aliasMap.get(key) ?? p.name, visible, total: p.sessions.length, shown: visible.length }
+      })
+      .filter(({ key, total, shown }) => {
+        if (!showArchived && archivedSet.has(key)) return false
+        if (pinnedSet.has(key) || key === current) return true
+        // 只有归档会话的项目由归档开关控制。后续分页加载后重新计算。
+        return total ? shown > 0 : showEmptyProjects
+      })
+      .sort((a, b) => {
+        const pinned = Number(pinnedSet.has(b.key)) - Number(pinnedSet.has(a.key))
+        if (pinned) return pinned
+        const names = projectNames.compare(a.name, b.name) || projectNames.compare(a.key, b.key)
+        if (projectSort === 'recent') return b.p.lastModified - a.p.lastModified || names
+        return projectSort === 'asc' ? names : -names
+      })
+  }, [list, cwd, aliasMap, archivedSet, pinnedSet, showArchived, showEmptyProjects, projectSort])
+
+  useEffect(() => {
+    if (!list) return
+    setExpanded((prev) => {
+      if (Object.keys(prev).length) return prev
+      const next: Record<string, boolean> = {}
+      projectRows.filter((row) => row.shown).slice(0, 3).forEach(({ key }) => (next[key] = true))
+      return next
+    })
+  }, [list, projectRows])
 
   useEffect(() => {
     titleRef.current = activeSummary?.title ?? 'CC Go'
@@ -908,27 +1022,31 @@ export function App(): React.JSX.Element {
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onNewSession={() => void startFreshSession(cwd || undefined)}
         onCycleTheme={() => void cycleTheme()}
+        onFind={() => setFind('')}
         onOpenDiagnostics={() => setDiagOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className={`layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
-        <aside className="sidebar">
+      <main style={{ '--sidebar-width': settings.sidebarWidth + 'px' } as React.CSSProperties} className={`layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
+        <aside className={settings.compactSessions ? 'sidebar compact' : 'sidebar'}>
+          <SidebarGrip width={settings.sidebarWidth} save={(sidebarWidth) => void changeSetting({ sidebarWidth })} />
+          <div className="library-buttons">
+            <button onClick={() => setLibrary('search')} title="全局搜索 (Ctrl+K)">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <circle cx="6.7" cy="6.7" r="4.9" /><path d="m10.4 10.4 4 4" />
+              </svg>
+              搜索会话 <kbd>Ctrl K</kbd>
+            </button>
+            <button aria-label="最近会话" title="最近会话 (Ctrl+P)" onClick={() => setLibrary('recent')}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" /><path d="M8 4v4l3 1.5" />
+              </svg>
+            </button>
+          </div>
           <div className="sidebar-head">
             <span>项目 / 会话</span>
             <div className="sidebar-head-actions">
-              <button
-                className={`archived-toggle ${showArchived ? 'on' : ''}`}
-                title="显示或隐藏已归档的会话与项目"
-                aria-pressed={showArchived}
-                onClick={async () => {
-                  const next = !settingsRef.current.showArchived
-                  setShowArchived(next)
-                  setSettings(await window.cc.setSettings({ showArchived: next }))
-                }}
-              >
-                {showArchived ? '隐藏已归档' : '显示已归档'}
-              </button>
+              <ProjectViewMenu settings={settings} onChange={changeSetting} />
               <button onClick={() => void loadSessions(false)} title="刷新列表">
                 刷新
               </button>
@@ -937,85 +1055,74 @@ export function App(): React.JSX.Element {
           {listError && <p className="bad sidebar-msg">列表读取失败：{listError}</p>}
           {!list && !listError && <p className="sidebar-msg">加载中…</p>}
           <div className="projects">
-            {(list?.projects ?? [])
-              .map((p) => ({ ...p, visible: p.sessions.filter((s) => showArchived || !s.archived) }))
-              .map((p) => {
-                const key = p.cwd.toLowerCase()
-                const open = expanded[key] ?? false
-                const total = p.sessions.length
-                const shown = p.visible.length
-                return { p, key, open, total, shown }
-              })
-              .filter(({ key }) => showArchived || !archivedSet.has(key))
-              .sort((a, b) => {
-                const pa = pinnedSet.has(a.key) ? 0 : 1
-                const pb = pinnedSet.has(b.key) ? 0 : 1
-                return pa - pb || b.p.lastModified - a.p.lastModified
-              })
-              .map(({ p, key, open, total, shown }) => {
-                const name = aliasMap.get(key) ?? p.name
-                return (
-                  <div key={p.cwd} className="project">
-                    <ProjectRow
-                      cwd={p.cwd}
-                      name={name}
-                      baseName={p.name}
-                      open={open}
-                      current={cwd === p.cwd}
-                      pinned={pinnedSet.has(key)}
-                      archived={archivedSet.has(key)}
-                      count={shown}
-                      total={total}
-                      onToggle={() => {
-                        setExpanded((prev) => ({ ...prev, [key]: !open }))
-                        setCwd(p.cwd)
-                      }}
-                      onNewTask={() => void startFreshSession(p.cwd)}
-                      onOpenFolder={() => void openProjectFolder(p.cwd)}
-                      onEdit={() => {
-                        setDialogValue(aliasMap.get(key) ?? p.name)
-                        setDialog({ kind: 'editProject', project: p })
-                      }}
-                      onTogglePin={() => void togglePinnedProject(p)}
-                      onToggleArchive={() => void toggleArchivedProject(p)}
-                      onCopyName={() => void copyProjectText(name, '项目名称')}
-                      onCopyPath={() => void copyProjectText(p.cwd, '项目路径')}
-                      onDelete={() =>
-                        setDialog({
-                          kind: 'deleteProject',
-                          project: p,
-                          running: busy && cwd !== '' && cwd.toLowerCase() === key ? 1 : 0
-                        })
-                      }
-                    />
-                    {open && (
-                      <div className="sessions">
-                        {shown === 0 && (
-                          <div className="session-empty">
-                            {total === 0 ? '（暂无会话）' : `（已归档 ${total} 个，点上方「显示已归档」）`}
-                          </div>
-                        )}
-                        {p.visible.map((s) => (
-                          <SessionRow
-                            key={s.sessionId}
-                            s={s}
-                            active={s.sessionId === activeSessionId}
-                            running={s.sessionId === activeSessionId && pending > 0}
-                            onOpen={() => void openSession(s)}
-                            onRename={() => {
-                              setDialogValue(s.customTitle || s.title)
-                              setDialog({ kind: 'rename', session: s })
-                            }}
-                            onFork={() => void doFork(s)}
-                            onArchive={() => void toggleArchive(s)}
-                            onDelete={() => setDialog({ kind: 'delete', session: s })}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+            {list && !projectRows.length && !listError && (
+              <p className="sidebar-msg">{list.hasMore ? '请加载更多会话' : '暂无可见项目，可在排序菜单中调整显示选项。'}</p>
+            )}
+            {projectRows.map(({ p, key, name, total, shown, visible }) => {
+              const open = expanded[key] ?? false
+              return (
+                <div key={p.cwd} className="project">
+                  <ProjectRow
+                    cwd={p.cwd}
+                    name={name}
+                    baseName={p.name}
+                    open={open}
+                    current={cwd === p.cwd}
+                    pinned={pinnedSet.has(key)}
+                    archived={archivedSet.has(key)}
+                    count={shown}
+                    total={total}
+                    onToggle={() => {
+                      setExpanded((prev) => ({ ...prev, [key]: !open }))
+                      if (!occupied) setCwd(p.cwd)
+                    }}
+                    onNewTask={() => void startFreshSession(p.cwd)}
+                    onOpenFolder={() => void openProjectFolder(p.cwd)}
+                    onEdit={() => {
+                      setDialogValue(aliasMap.get(key) ?? p.name)
+                      setDialog({ kind: 'editProject', project: p })
+                    }}
+                    onTogglePin={() => void togglePinnedProject(p)}
+                    onToggleArchive={() => void toggleArchivedProject(p)}
+                    onCopyName={() => void copyProjectText(name, '项目名称')}
+                    onCopyPath={() => void copyProjectText(p.cwd, '项目路径')}
+                    onDelete={() =>
+                      setDialog({
+                        kind: 'deleteProject',
+                        project: p,
+                        running: occupied && cwd !== '' && cwd.toLowerCase() === key ? 1 : 0
+                      })
+                    }
+                  />
+                  {open && (
+                    <div className="sessions">
+                      {shown === 0 && (
+                        <div className="session-empty">
+                          {total === 0 ? (list?.hasMore ? '（当前页暂无会话）' : '（暂无会话）') : `（已归档 ${total} 个，在「排序」中开启「显示已归档」）`}
+                        </div>
+                      )}
+                      {visible.map((s) => (
+                        <SessionRow
+                          key={s.sessionId}
+                          s={s}
+                          active={s.sessionId === (sessionId || activeSessionId)}
+                          running={s.sessionId === (sessionId || activeSessionId) && occupied}
+                          onOpen={() => void openSession(s)}
+                          onRename={() => {
+                            setDialogValue(s.customTitle || s.title)
+                            setDialog({ kind: 'rename', session: s })
+                          }}
+                          onExport={() => setExportSession(s)}
+                          onFork={() => void doFork(s)}
+                          onArchive={() => void toggleArchive(s)}
+                          onDelete={() => setDialog({ kind: 'delete', session: s })}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
           {list?.hasMore && (
             <button className="load-more" onClick={() => void loadMore()} disabled={loadingMore}>
@@ -1055,15 +1162,13 @@ export function App(): React.JSX.Element {
         </aside>
 
         <section className="chat">
+          {find !== null && <ThreadSearch initial={find} key={find} items={items} close={() => setFind(null)} />}
           <div
             className="messages"
-            ref={scrollRef}
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-            }}
+            ref={reading.scrollRef}
+            onScroll={reading.onScroll}
           >
-            <div className="thread">
+            <div className="thread" key={activeSessionId}>
               {items.length === 0 && (
                 <div className="empty">
                   <div className="empty-mark">&gt;_</div>
@@ -1082,14 +1187,33 @@ export function App(): React.JSX.Element {
                   </p>
                 </div>
               )}
-              {items.map((it) => (
+              {rows.map((it) => it.kind === 'result' ? (
+                <TurnSummary key={it.id} item={it} tools={toolsByTurn.get(it.id) ?? []} />
+              ) : it.kind === 'run' ? (
+                <ExecutionRun key={it.callId} run={it} live={busy}>
+                  {it.parts.map((part) => (
+                    <MessageRow key={part.id} item={part} onLoadSubagents={loadSubagentsFor} />
+                  ))}
+                </ExecutionRun>
+              ) : (
                 <MessageRow key={it.id} item={it} onLoadSubagents={loadSubagentsFor} />
               ))}
             </div>
           </div>
 
+          <QuestionRail items={items} />
+          {reading.away && (
+            <div className="jump-anchor">
+              <button className="jump-bottom" aria-label="回到底部" title="回到底部" onClick={reading.scrollBottom}>
+                <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="M8 2v12m-5-5 5 5 5-5" />
+                </svg>
+              </button>
+            </div>
+          )}
           <footer className="composer">
             <div className="composer-stack">
+              <MessageQueue state={queue} actions={delivery} />
               {palette && palette.items.length > 0 && (
                 <div className="palette" role="listbox">
                   {palette.items.map((it, i) => (
@@ -1258,6 +1382,7 @@ export function App(): React.JSX.Element {
                     <button
                       className="composer-chip"
                       title={cwd ? `工作目录：${cwd}（点击更换）` : '选择工作目录'}
+                      disabled={occupied}
                       onClick={pickDirectory}
                     >
                       <span className="chip-label">
@@ -1280,23 +1405,23 @@ export function App(): React.JSX.Element {
                       onEffort={(l) => void changeEffort(l)}
                       disabled={!preflight}
                     />
-                    {pending > 1 && <span className="queue-tag">队列 {pending - 1}</span>}
                     {busy && (
                       <button
                         className="composer-icon stop"
                         title="中断 (Ctrl+.)"
                         aria-label="中断"
-                        onClick={() => void window.cc.interrupt()}
+                        disabled={queue.stopping}
+                        onClick={() => void interrupt()}
                       >
                         <IconStop />
                       </button>
                     )}
                     <button
                       className="send-btn"
-                      title="发送 (Enter)"
+                      title={occupied ? "加入等待队列" : "发送 (Enter)"}
                       aria-label="发送"
                       onClick={() => void send()}
-                      disabled={!input.trim() && attachments.length === 0}
+                      disabled={switching || (!input.trim() && attachments.length === 0)}
                     >
                       <IconSend />
                     </button>
@@ -1439,6 +1564,19 @@ export function App(): React.JSX.Element {
         />
       )}
 
+      {library && <Library currentId={sessionId || activeSessionId} aliases={aliasMap} recentOnly={library === 'recent'} onClose={() => setLibrary(null)}
+        onChoose={async ({ session, cwd: dir }, query) => {
+          setLibrary(null)
+          setSidebarOpen(true)
+          if (session) {
+            await openSession(session)
+            if (query) setFind(query)
+          } else {
+            setExpanded(prev => ({ ...prev, [dir.toLowerCase()]: true }))
+            await startFreshSession(dir)
+          }
+        }} />}
+      {exportSession && <ExportDialog session={exportSession} close={() => setExportSession(null)} />}
       <SettingsDialog
         open={settingsOpen}
         settings={settings}
@@ -1498,32 +1636,34 @@ const MessageRow = memo(function MessageRow({
 }: {
   item: Item
   onLoadSubagents?: (callId: string) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   switch (item.kind) {
     case 'user':
       return (
         <div className="row user">
+          <CopyMessage text={item.text} />
           <div className="bubble">{item.text}</div>
         </div>
       )
-    case 'assistant':
+    case 'assistant': {
+      const hasText = Boolean(item.text.trim())
+      const hasThinking = Boolean(item.thinking.trim())
+      if (!hasText && !hasThinking && !item.open) return null
       return (
-        <div className="row assistant">
+        <div className={hasText ? 'row assistant' : 'row assistant thinking-only'}>
           <div className="content">
-            {item.thinking && (
+            {hasThinking && (
               <details className="thinking">
                 <summary>思考 · {item.thinking.length} 字</summary>
                 <div className="pre">{item.thinking}</div>
               </details>
             )}
-            {item.text ? (
-              <Markdown text={item.text} />
-            ) : (
-              <div className="text">{item.open ? '…' : '(空回复)'}</div>
-            )}
+            {hasText ? <Markdown text={item.text} /> : item.open && <div className="text">…</div>}
+            {hasText && !item.open && <CopyMessage text={item.text} />}
           </div>
         </div>
       )
+    }
     case 'tool':
       return <ToolCard item={item} onLoadSubagents={onLoadSubagents} />
     case 'notice':
@@ -1532,12 +1672,7 @@ const MessageRow = memo(function MessageRow({
           <div className="text">{item.text}</div>
         </div>
       )
-    case 'result':
-      return (
-        <div className="row result">
-          <span className={`pill ${item.isError ? 'bad' : ''}`}>{item.text}</span>
-        </div>
-      )
+    case 'result': return null
   }
 })
 
@@ -1568,15 +1703,6 @@ function closeAssistant(items: Item[]): Item[] {
     return [...items.slice(0, -1), { ...last, open: false }]
   }
   return items
-}
-
-function formatResult(ev: Extract<AgentEvent, { type: 'result' }>): string {
-  const parts: string[] = [ev.isError ? `回合失败 (${ev.subtype})` : `回合结束 (${ev.subtype})`]
-  if (ev.durationMs !== undefined) parts.push(`${(ev.durationMs / 1000).toFixed(1)}s`)
-  if (ev.numTurns !== undefined) parts.push(`${ev.numTurns} 轮`)
-  if (ev.costUsd !== undefined) parts.push(`$${ev.costUsd.toFixed(4)}`)
-  if (ev.contextWindow !== undefined) parts.push(`窗口 ${ev.contextWindow.toLocaleString()}`)
-  return parts.join(' · ')
 }
 
 function destLabel(d: string): string {
@@ -1621,14 +1747,14 @@ function mergeChild(children: Item[], child: Item): Item[] {
   return [...children, child]
 }
 
-function updateToolChildResult(items: Item[], callId: string, result: string, ok: boolean): Item[] {
+function updateToolChildResult(items: Item[], callId: string, result: string, ok: boolean, patch?: Extract<Item, { kind: 'tool' }>['patch']): Item[] {
   return items.map((it) => {
     if (it.kind !== 'tool' || !it.children) return it
     if (!it.children.some((c) => c.kind === 'tool' && c.callId === callId)) return it
     return {
       ...it,
       children: it.children.map((c) =>
-        c.kind === 'tool' && c.callId === callId ? { ...c, result, ok } : c
+        c.kind === 'tool' && c.callId === callId ? { ...c, result, ok, patch } : c
       )
     }
   })

@@ -16,6 +16,10 @@ const DEFAULTS: AppSettings = {
   archivedProjects: [],
   projectAliases: {},
   showArchived: false,
+  projectSort: 'recent',
+  showEmptyProjects: false,
+  sidebarWidth: 268,
+  compactSessions: true,
   sendKey: 'enter'
 }
 
@@ -47,6 +51,11 @@ function coerce(raw: unknown): AppSettings {
     pinnedProjects: stringList(o.pinnedProjects),
     archivedProjects: stringList(o.archivedProjects),
     projectAliases: stringRecord(o.projectAliases),
+    projectSort: o.projectSort === 'asc' || o.projectSort === 'desc' ? o.projectSort : DEFAULTS.projectSort,
+    sidebarWidth: typeof o.sidebarWidth === 'number' && Number.isFinite(o.sidebarWidth)
+      ? Math.min(460, Math.max(220, Math.round(o.sidebarWidth))) : DEFAULTS.sidebarWidth,
+    compactSessions: o.compactSessions !== false,
+    showEmptyProjects: o.showEmptyProjects === true,
     showArchived: typeof o.showArchived === 'boolean' ? o.showArchived : DEFAULTS.showArchived,
     sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey
   }

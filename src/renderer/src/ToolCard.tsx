@@ -1,71 +1,9 @@
 /** M3：工具卡片的按工具渲染（Edit/Write diff、Bash/PowerShell 命令、Task 子代理嵌套） */
-import { memo, useState } from 'react'
+import { ChangeCount, FileDiff, fileChange } from './FileDiff'
+import { memo, useMemo, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-
-interface DiffLine {
-  type: 'same' | 'add' | 'del'
-  text: string
-}
-
-function splitLines(text: string): string[] {
-  return text.replace(/\r\n/g, '\n').split('\n')
-}
-
-/** 行级 LCS diff；规模过大时退化为「全删 + 全增」避免卡顿 */
-function diffLines(before: string, after: string): DiffLine[] {
-  const a = splitLines(before)
-  const b = splitLines(after)
-  const out: DiffLine[] = []
-  if (a.length * b.length > 250000) {
-    for (const line of a) out.push({ type: 'del', text: line })
-    for (const line of b) out.push({ type: 'add', text: line })
-    return out
-  }
-  const n = a.length
-  const m = b.length
-  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
-    }
-  }
-  let i = 0
-  let j = 0
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      out.push({ type: 'same', text: a[i] })
-      i++
-      j++
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      out.push({ type: 'del', text: a[i] })
-      i++
-    } else {
-      out.push({ type: 'add', text: b[j] })
-      j++
-    }
-  }
-  while (i < n) out.push({ type: 'del', text: a[i++] })
-  while (j < m) out.push({ type: 'add', text: b[j++] })
-  return out
-}
-
-function DiffView({ before, after, maxLines = 200 }: { before: string; after: string; maxLines?: number }): React.JSX.Element {
-  const lines = diffLines(before, after)
-  const shown = lines.slice(0, maxLines)
-  return (
-    <div className="diff">
-      {shown.map((l, idx) => (
-        <div key={idx} className={`diff-line ${l.type}`}>
-          <span className="diff-sign">{l.type === 'add' ? '+' : l.type === 'del' ? '-' : ' '}</span>
-          <span>{l.text}</span>
-        </div>
-      ))}
-      {lines.length > shown.length && <div className="diff-more">…还有 {lines.length - shown.length} 行</div>}
-    </div>
-  )
-}
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : v === undefined || v === null ? '' : JSON.stringify(v, null, 2)
@@ -122,47 +60,9 @@ export function ToolPreview({
   input: Record<string, unknown>
   maxLines?: number
 }): React.JSX.Element {
+  const change = fileChange(name, input)
+  if (change) return <FileDiff change={change} file={str(input.file_path)} limit={maxLines} />
   switch (name) {
-    case 'Edit': {
-      const before = str(input.old_string)
-      const after = str(input.new_string)
-      return (
-        <>
-          <div className="tool-file">{str(input.file_path)}</div>
-          <DiffView before={before} after={after} maxLines={maxLines} />
-          {input.replace_all === true && <div className="hint">replace_all = true</div>}
-        </>
-      )
-    }
-    case 'MultiEdit': {
-      const edits = Array.isArray(input.edits) ? (input.edits as Array<Record<string, unknown>>) : []
-      return (
-        <>
-          <div className="tool-file">{str(input.file_path)}</div>
-          {edits.slice(0, 20).map((e, i) => (
-            <DiffView key={i} before={str(e.old_string)} after={str(e.new_string)} maxLines={maxLines} />
-          ))}
-        </>
-      )
-    }
-    case 'Write': {
-      const content = str(input.content)
-      const lines = splitLines(content)
-      return (
-        <>
-          <div className="tool-file">{str(input.file_path)}</div>
-          <div className="diff">
-            {lines.slice(0, maxLines).map((l, i) => (
-              <div key={i} className="diff-line add">
-                <span className="diff-sign">+</span>
-                <span>{l}</span>
-              </div>
-            ))}
-            {lines.length > maxLines && <div className="diff-more">…共 {lines.length} 行</div>}
-          </div>
-        </>
-      )
-    }
     case 'Bash':
     case 'PowerShell':
       return (
@@ -195,17 +95,19 @@ export const ToolCard = memo(function ToolCard({
 }): React.JSX.Element {
   const input = (item.input ?? {}) as Record<string, unknown>
   const shape = shapeOf(item.name, input)
+  const change = useMemo(() => fileChange(item.name, input, item.patch), [item.name, input, item.patch])
   const [open, setOpen] = useState(item.ok === undefined && item.result === undefined)
   const isTask = item.name === 'Task'
   const children = item.children ?? []
 
   return (
-    <div className="row tool">
+    <div className="row tool" data-call-id={item.callId}>
       <div className={`tool-card ${item.ok === false ? 'failed' : ''}`}>
           <button className="tool-head" onClick={() => setOpen((v) => !v)} title="展开/收起">
             <span className="tool-caret">{open ? '▾' : '▸'}</span>
             <code className="tool-name">{item.name}</code>
-            <span className="tool-summary">{shape.summary}</span>
+            <span className="tool-summary" title={shape.file}>{shape.summary}</span>
+            {change && item.ok && <ChangeCount change={change} />}
             <span
               className={`tool-status ${item.ok === false ? 'failed' : item.result !== undefined ? 'done' : 'running'}`}
             >
@@ -215,7 +117,8 @@ export const ToolCard = memo(function ToolCard({
 
           {open && (
             <div className="tool-body">
-              <ToolPreview name={item.name} input={input} />
+              {change ? <FileDiff change={change} file={shape.file || ''} failed={item.ok === false} /> :
+                <ToolPreview name={item.name} input={input} />}
               {item.result !== undefined && (
                 <div className="tool-result">
                   <div className="tool-result-label">结果</div>
@@ -266,6 +169,7 @@ function SubagentChild({ item }: { item: ChatItem }): React.JSX.Element {
         </div>
       )
     case 'tool':
+      if (['Edit', 'MultiEdit', 'Write'].includes(item.name)) return <ToolCard item={item} />
       return (
         <div className="sub-item tool">
           <span className="sub-tag">具</span>

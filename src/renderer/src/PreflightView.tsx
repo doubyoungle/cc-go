@@ -6,7 +6,7 @@ export function PreflightView({ p }: { p: PreflightSnapshot }): React.JSX.Elemen
     <dl className="kv">
       <dt>设置文件</dt>
       <dd className="mono" title={p.settings.configPath}>
-        {p.settings.exists ? p.settings.configPath : '（未找到 settings.json）'}
+        {p.settings.error ?? (p.settings.exists ? p.settings.configPath : '（未找到 settings.json）')}
       </dd>
       <dt>默认模型</dt>
       <dd className="mono">{p.settings.model ?? '（未设置）'}</dd>
@@ -21,14 +21,6 @@ export function PreflightView({ p }: { p: PreflightSnapshot }): React.JSX.Elemen
         {p.auth.loggedIn === undefined
           ? p.auth.error ?? '未知'
           : `${p.auth.loggedIn ? '已登录' : '未登录'} · ${p.auth.authMethod ?? '?'} · ${p.auth.apiProvider ?? '?'}`}
-      </dd>
-      <dt>网关</dt>
-      <dd>
-        {p.gateway.baseUrl
-          ? p.gateway.reachable
-            ? `可连通${p.gateway.httpStatus ? ` (HTTP ${p.gateway.httpStatus})` : ''} · ${p.gateway.modelCount} 个模型${p.gateway.error ? ` · ${p.gateway.error}` : ''}`
-            : `不可达：${p.gateway.error ?? '连接失败'}`
-          : '未配置 ANTHROPIC_BASE_URL'}
       </dd>
       <dt>CLI 版本</dt>
       <dd className="mono">

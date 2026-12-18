@@ -267,14 +267,14 @@ const EXPR = `(async () => {
   await sleep(120);
   out.diagClosedByEsc = !document.querySelector('.modal-diag');
 
-  // --- 快捷键 Ctrl+D 打开诊断、Ctrl+K 聚焦输入 ---
+  // --- 快捷键 Ctrl+D 打开诊断、Ctrl+L 聚焦输入 ---
   key('d', { ctrlKey: true });
   await sleep(250);
   out.diagOpenByShortcut = !!document.querySelector('.modal-diag');
   key('d', { ctrlKey: true });
   await sleep(120);
   out.diagToggledOff = !document.querySelector('.modal-diag');
-  key('k', { ctrlKey: true });
+  key('l', { ctrlKey: true });
   await sleep(80);
   out.focusedTag = document.activeElement?.tagName ?? null;
   out.focusedIsComposer = document.activeElement?.classList?.contains('composer-textarea') ?? document.activeElement?.tagName === 'TEXTAREA';
@@ -547,28 +547,7 @@ const EXPR = `(async () => {
   await sleep(250);
   m57.permMenuClosed = !document.querySelector('.composer-permission-menu');
 
-  const sl = document.querySelector('.composer-statusline');
-  m57.statusline = sl
-    ? {
-        ring: !!sl.querySelector('.context-inspector-ring'),
-        percent: (sl.querySelector('.context-inspector-ring-value') || {}).textContent || null,
-        text: sl.textContent.trim(),
-        hasCtx: /上下文/.test(sl.textContent),
-        hasRate: /生成速度/.test(sl.textContent)
-      }
-    : null;
-  const slBtn = sl ? sl.querySelector('.context-inspector-trigger') : null;
-  if (slBtn) {
-    slBtn.click();
-    await sleep(300);
-  }
-  m57.usagePopover = {
-    open: !!document.querySelector('.context-inspector-popover'),
-    text: (document.querySelector('.context-inspector-popover') || {}).textContent || ''
-  };
-  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-  await sleep(250);
-  m57.usagePopoverClosed = !document.querySelector('.context-inspector-popover');
+  m57.statusline = !!document.querySelector('.composer-statusline');
 
   // 输入建议改由 Claude Code 自带的 prompt_suggestion 提供（不再用本地历史提词）。
   // 自检不触发真实回合，这里断言「没有建议时不显示占位建议 / 幽灵补全」。
@@ -632,7 +611,7 @@ if (parsed && !parsed.error) {
   check('诊断快照含 Electron/设置路径', /Electron/.test(parsed.diagKv || '') && /settings\.json/.test(parsed.diagKv || ''), (parsed.diagKv || '').slice(0, 80))
   check('诊断中心 Esc 关闭', parsed.diagClosedByEsc === true)
   check('Ctrl+D 开关诊断中心', parsed.diagOpenByShortcut === true && parsed.diagToggledOff === true)
-  check('Ctrl+K 聚焦输入框', parsed.focusedTag === 'TEXTAREA', String(parsed.focusedTag))
+  check('Ctrl+L 聚焦输入框', parsed.focusedTag === 'TEXTAREA', String(parsed.focusedTag))
   check('设置浮窗：左导航 7 个分类 + role=dialog + Esc 关闭', parsed.hasSettingsBtn === true && parsed.settingsOpen === true && parsed.settingsRole === 'dialog' && JSON.stringify(parsed.settingsTabs) === JSON.stringify(['通用', '对话', '侧栏与项目', '快捷键', '模型与供应商', '路径与数据', '关于']) && parsed.settingsClosedByEsc === true, JSON.stringify(parsed.settingsTabs))
   check('设置开关即时生效并持久化（通用 tab 的关闭到托盘）', parsed.settingsToggle && parsed.settingsToggle.before !== parsed.settingsToggle.after && parsed.settingsToggle.restored === parsed.settingsToggle.before, JSON.stringify(parsed.settingsToggle))
   check('设置内容：快捷键表 + 关于页版本信息', (parsed.settingsShortcuts || 0) >= 6 && /CC Go/.test(parsed.settingsAbout || '') && /Electron/.test(parsed.settingsAbout || ''), JSON.stringify({ shortcuts: parsed.settingsShortcuts, about: (parsed.settingsAbout || '').slice(0, 80) }))
@@ -659,8 +638,7 @@ if (parsed && !parsed.error) {
   check('模型面板：点选模型后保持打开（Esc 关闭），点外部再关闭', !!m57.modelPickKeepsOpen && m57.modelPickKeepsOpen.picked === true && m57.modelPickKeepsOpen.open === true && m57.modelPickKeepsOpen.checked === 1 && m57.modelMenuEscClosed === true && m57.modelMenuReopened === true && m57.modelMenuClosed === true, JSON.stringify({ pick: m57.modelPickKeepsOpen, esc: m57.modelMenuEscClosed, reopened: m57.modelMenuReopened, outside: m57.modelMenuClosed }))
   check('思考强度滑块 5 档（低/中/高/极高/最高）', !!m57.modelMenu && m57.modelMenu.reasoningLabel === '思考强度' && JSON.stringify(m57.modelMenu.ticks) === JSON.stringify(['低', '中', '高', '极高', '最高']) && !!m57.modelMenu.range && m57.modelMenu.range.label === '思考强度' && Number(m57.modelMenu.range.max) >= 2 && !!m57.modelMenu.activeTick, JSON.stringify({ ticks: m57.modelMenu && m57.modelMenu.ticks, range: m57.modelMenu && m57.modelMenu.range, active: m57.modelMenu && m57.modelMenu.activeTick }))
   check('权限芯片菜单：6 种模式 + 当前项勾选 + 关闭', !!m57.permMenu && m57.permMenu.open === true && (m57.permMenu.options || []).length === 6 && m57.permMenu.checked === 1 && m57.permMenuClosed === true, JSON.stringify(m57.permMenu))
-  check('输入框下方状态行：上下文环 + 上下文 tokens + 生成速度', !!m57.statusline && m57.statusline.ring === true && m57.statusline.hasCtx === true && m57.statusline.hasRate === true && /上下文/.test(m57.statusline.text) && /生成速度/.test(m57.statusline.text), JSON.stringify(m57.statusline))
-  check('状态行点击展开用量详情（输入/输出/缓存/速度/耗时/轮次/费用）', !!m57.usagePopover && m57.usagePopover.open === true && /上下文窗口/.test(m57.usagePopover.text) && /输入/.test(m57.usagePopover.text) && /输出/.test(m57.usagePopover.text) && /缓存/.test(m57.usagePopover.text) && /生成速度/.test(m57.usagePopover.text) && /耗时/.test(m57.usagePopover.text) && m57.usagePopoverClosed === true, (m57.usagePopover && m57.usagePopover.text || '').slice(0, 80))
+  check('无用量数据时隐藏状态行', !m57.statusline, JSON.stringify(m57.statusline))
   check('输入建议改由 Claude Code 自带提示：无本地历史提词（无事件时无占位建议 / 幽灵补全）', !!m57.noLocalSuggestion && m57.noLocalSuggestion.placeholderSuggestion === false && m57.noLocalSuggestion.ghost === false && (m57.noLocalSuggestion.placeholder || '').length > 0, JSON.stringify(m57.noLocalSuggestion))
   check('应用设置不再保存本地提词 promptHistory', (() => { try { const f = path.join(process.env.APPDATA || '', 'cc-go', 'settings.json'); if (!fs.existsSync(f)) return true; return !Object.prototype.hasOwnProperty.call(JSON.parse(fs.readFileSync(f, 'utf8')), 'promptHistory') } catch { return true } })())
 } else {

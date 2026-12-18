@@ -9,7 +9,6 @@ import path from 'node:path'
 import type {
   AuthSnapshot,
   CliSnapshot,
-  GatewaySnapshot,
   ModelOption,
   SettingsSnapshot
 } from '../shared/types'
@@ -24,6 +23,16 @@ export interface RunResult {
   stderr: string
 }
 
+export function cliEnvironment(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  // CLI 自行读取用户设置。避免旧终端中的供应商、凭据或模型覆盖文件中的值。
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(base)) {
+    if (/^(ANTHROPIC_|CLAUDE_CODE_(?:USE_|SUBAGENT_MODEL$|MODEL_|EFFORT_LEVEL$|AUTO_COMPACT_WINDOW$|OAUTH_TOKEN)|CLAUDE_CONFIG_DIR$)/i.test(key)) continue
+    if (typeof value === 'string') env[key] = value
+  }
+  return env
+}
+
 /**
  * 运行本机 `claude` CLI（只用于预检：auth status / --version）。
  * Windows 上通过 cmd.exe 解析 PATH 中的 `.exe` / `.cmd`，避免 shell:true 的参数拼接告警。
@@ -36,7 +45,7 @@ export function runClaude(args: string[], timeoutMs = 8000): Promise<RunResult> 
     execFile(
       file,
       argv,
-      { timeout: timeoutMs, windowsHide: true },
+      { env: cliEnvironment(), timeout: timeoutMs, windowsHide: true },
       (err, stdout, stderr) => {
         const code = err && typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
           ? Number((err as unknown as { code: number }).code)
@@ -67,8 +76,7 @@ export async function readAuthStatus(): Promise<AuthSnapshot> {
   }
 }
 
-export async function resolveClaudeHome(auth?: AuthSnapshot): Promise<string> {
-  if (auth?.configDirectory) return auth.configDirectory
+export async function resolveClaudeHome(): Promise<string> {
   return path.join(os.homedir(), '.claude')
 }
 
@@ -80,6 +88,7 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
     authTokenPresent: false,
     envKeys: [],
     modelPicker: [],
+    envModels: [],
     modelCapabilities: {}
   }
   let raw: string
@@ -89,8 +98,13 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
     return base
   }
   try {
-    const j = JSON.parse(raw) as Record<string, unknown>
+    const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as Record<string, unknown>
     const env = (j.env ?? {}) as Record<string, string>
+    const envModels = Object.entries(env)
+      .filter(([key, value]) =>
+        /^(ANTHROPIC_(MODEL|DEFAULT_[A-Z0-9_]+_MODEL)|CLAUDE_CODE_SUBAGENT_MODEL)$/.test(key)
+        && typeof value === 'string' && value.trim())
+      .map(([, value]) => value.trim())
     const picker = (j.modelPicker as { options?: Array<Record<string, string>> } | undefined)?.options ?? []
     const capsRaw = env.CLAUDE_CODE_MODEL_CAPABILITIES ?? ''
     const modelCapabilities: Record<string, string[]> = {}
@@ -108,69 +122,25 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
     return {
       ...base,
       exists: true,
-      model: typeof j.model === 'string' ? j.model : undefined,
+      model: (typeof j.model === 'string' && j.model.trim()) || env.ANTHROPIC_MODEL?.trim() || undefined,
+      envModels,
       maxEffortLevel: typeof j.maxEffortLevel === 'string' ? j.maxEffortLevel : undefined,
       autoCompactWindow: typeof j.autoCompactWindow === 'number' ? j.autoCompactWindow : undefined,
       baseUrl: env.ANTHROPIC_BASE_URL,
       authTokenPresent: Boolean(env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY),
       envKeys: Object.keys(env),
       modelPicker: picker
-        .filter((o) => typeof o?.model === 'string' && o.model.length > 0)
+        .filter((o) => typeof o?.model === 'string' && o.model.trim().length > 0)
         .map<ModelOption>((o) => ({
-          model: o.model,
+          model: o.model.trim(),
           label: o.label,
           description: o.description,
           source: 'modelPicker'
         })),
       modelCapabilities
     }
-  } catch (err) {
-    return { ...base, exists: true, error: `settings.json 解析失败：${(err as Error).message}` }
-  }
-}
-
-/** 探测 `ANTHROPIC_BASE_URL` 的 /v1/models（只读、2 秒超时，失败不影响主流程） */
-export async function probeGateway(settings: SettingsSnapshot): Promise<GatewaySnapshot & { catalog: ModelOption[] }> {
-  const baseUrl = settings.baseUrl
-  if (!baseUrl) {
-    return { reachable: true, modelCount: 0, catalog: [] }
-  }
-  const url = `${baseUrl.replace(/\/+$/, '')}/v1/models`
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'anthropic-version': '2023-06-01',
-        authorization: `Bearer ${await readToken(settings)}`,
-        'x-api-key': await readToken(settings)
-      },
-      signal: AbortSignal.timeout(2000)
-    })
-    if (!res.ok) return { baseUrl, reachable: true, httpStatus: res.status, modelCount: 0, catalog: [], error: `HTTP ${res.status}` }
-    const j = (await res.json()) as { data?: Array<Record<string, unknown>> }
-    const catalog: ModelOption[] = (j.data ?? [])
-      .filter((m) => typeof m.id === 'string')
-      .map<ModelOption>((m) => ({
-        model: String(m.id),
-        label: typeof m.display_name === 'string' ? m.display_name : undefined,
-        description: typeof m.owned_by === 'string' ? `via ${m.owned_by}` : undefined,
-        source: 'gateway',
-        contextWindow: typeof m.context_window === 'number' ? m.context_window : undefined
-      }))
-    return { baseUrl, reachable: true, httpStatus: res.status, modelCount: catalog.length, catalog }
-  } catch (err) {
-    return { baseUrl, reachable: false, modelCount: 0, catalog: [], error: (err as Error).message }
-  }
-}
-
-/** 读取 settings.env 里的 token（仅用于本地探测，不落盘、不显示） */
-async function readToken(settings: SettingsSnapshot): Promise<string> {
-  try {
-    const raw = await readFile(settings.configPath, 'utf8')
-    const env = (JSON.parse(raw) as { env?: Record<string, string> }).env ?? {}
-    return env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY || ''
   } catch {
-    return ''
+    return { ...base, exists: true, error: 'settings.json 解析失败，请检查 JSON 格式和字段类型' }
   }
 }
 
@@ -198,17 +168,14 @@ export async function readCliSnapshot(): Promise<CliSnapshot> {
   return snapshot
 }
 
-/** 合并模型列表：modelPicker 优先 → env 别名 → 网关 /v1/models → 当前 model */
-export async function listModels(settings: SettingsSnapshot, catalog: ModelOption[]): Promise<ModelOption[]> {
-  const seen = new Set<string>()
-  const out: ModelOption[] = []
-  const push = (m: ModelOption): void => {
-    if (seen.has(m.model)) return
-    seen.add(m.model)
-    out.push(m)
+/** 保留显式选项的标签，按完整模型名去重（包括 [1m] 后缀）。 */
+export function listModels(settings: SettingsSnapshot): ModelOption[] {
+  const models = new Map<string, ModelOption>()
+  function add(option: ModelOption): void {
+    if (!models.has(option.model)) models.set(option.model, option)
   }
-  settings.modelPicker.forEach(push)
-  if (settings.model) push({ model: settings.model, label: 'settings.json 的 model', source: 'current' })
-  catalog.forEach(push)
-  return out
+  settings.modelPicker.forEach(add)
+  if (settings.model) add({ model: settings.model, source: 'current' })
+  for (const model of settings.envModels) add({ model, source: 'env' })
+  return [...models.values()]
 }

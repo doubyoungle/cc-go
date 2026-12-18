@@ -2,6 +2,7 @@
  * 会话与项目：读取/管理 Claude Code 的会话（全部走官方 SDK 会话 API，不手改 JSONL）。
  * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
  */
+import { attachRecordedPatches } from './recordedPatch'
 import { watch, type Dirent, type FSWatcher } from 'node:fs'
 import { cp, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -231,7 +232,7 @@ function previewOf(content: unknown): string {
  *  - tool_use → tool 卡片；tool_result 回填到对应 callId
  */
 /** 把 SDK 会话消息映射成 ChatItem[]（主会话与子代理共用） */
-function mapSessionMessages(messages: SessionMessage[]): ChatItem[] {
+function mapSessionMessages(messages: SessionMessage[], summaries = false): ChatItem[] {
 
   const items: ChatItem[] = []
   let seq = 0
@@ -240,7 +241,33 @@ function mapSessionMessages(messages: SessionMessage[]): ChatItem[] {
   let lastMessageId = ''
   const toolIndex = new Map<string, Extract<ChatItem, { kind: 'tool' }>>()
 
+  // SDK splits a single model response into blocks carrying the same message ID and usage.
+  const usage = new Map<string, { input: number; output: number }>()
+  let started = false, start = NaN, end = NaN, stop = ''
+  const finishTurn = (): void => {
+    if (!summaries || !started || !stop || stop === 'tool_use') return
+    const complete = stop === 'end_turn' || stop === 'stop_sequence'
+    const totals = [...usage.values()]
+    items.push({
+      kind: 'result', id: nextId(), text: complete ? '回合结束' : '回合停止 · ' + stop, isError: !complete,
+      metrics: {
+        history: true,
+        durationMs: end > start ? end - start : undefined,
+        inputTokens: totals.length ? totals.reduce((n, u) => n + u.input, 0) : undefined,
+        outputTokens: totals.length ? totals.reduce((n, u) => n + u.output, 0) : undefined
+      }
+    })
+  }
+  function beginTurn(timestamp: number): void {
+    finishTurn()
+    started = true
+    start = timestamp
+    stop = ''
+    end = NaN
+    usage.clear()
+  }
   for (const m of messages) {
+    const timestamp = Date.parse((m as SessionMessage & { timestamp?: string }).timestamp ?? '')
     const raw = m.message as Record<string, unknown> | string | undefined
     const content = typeof raw === 'string' ? raw : (raw?.content as unknown)
     const messageId = typeof raw === 'object' && raw !== null && typeof (raw as { id?: unknown }).id === 'string'
@@ -265,14 +292,16 @@ function mapSessionMessages(messages: SessionMessage[]): ChatItem[] {
           if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text)
         }
         const joined = texts.join('\n\n').trim()
-        if (joined) {
-          items.push({ kind: 'user', id: nextId(), text: joined })
+        if (joined || blocks.some(b => b?.type === 'image' || b?.type === 'document')) {
+          beginTurn(timestamp)
+          items.push({ kind: 'user', id: nextId(), text: joined || '[附件]' })
           lastAssistant = null
           lastMessageId = ''
         }
       } else {
         const text = blockText(content).trim()
         if (text) {
+          beginTurn(timestamp)
           items.push({ kind: 'user', id: nextId(), text })
           lastAssistant = null
           lastMessageId = ''
@@ -282,6 +311,17 @@ function mapSessionMessages(messages: SessionMessage[]): ChatItem[] {
     }
 
     if (m.type === 'assistant') {
+      if (summaries && raw && typeof raw === 'object') {
+        end = timestamp
+        stop = typeof raw.stop_reason === 'string' ? raw.stop_reason : ''
+        const u = raw.usage as Record<string, number> | undefined
+        if (messageId && u && typeof u.input_tokens === 'number' && typeof u.output_tokens === 'number') {
+          usage.set(messageId, {
+            input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+            output: u.output_tokens
+          })
+        }
+      }
       const blocks = Array.isArray(content) ? (content as Array<Record<string, unknown>>) : []
       let assistant: Extract<ChatItem, { kind: 'assistant' }> | null = null
       const ensureAssistant = (): Extract<ChatItem, { kind: 'assistant' }> => {
@@ -330,15 +370,28 @@ function mapSessionMessages(messages: SessionMessage[]): ChatItem[] {
     }
   }
 
+  finishTurn()
   return items
 }
 
-export async function loadSessionItems(ref: SessionRef): Promise<ChatItem[]> {
-  const messages = await getSessionMessages(ref.sessionId, {
-    ...(ref.dir ? { dir: ref.dir } : {}),
-    limit: HISTORY_LIMIT
-  })
-  return mapSessionMessages(messages)
+export async function loadSessionItems(ref: SessionRef, withPatches = true): Promise<ChatItem[]> {
+  // Load every page so older messages remain searchable and exports are complete.
+  const messages = []
+  for (;;) {
+    const page = await getSessionMessages(ref.sessionId, {
+      ...(ref.dir ? { dir: ref.dir } : {}),
+      offset: messages.length, limit: HISTORY_LIMIT
+    })
+    messages.push(...page)
+    if (page.length < HISTORY_LIMIT) break
+  }
+  const items = mapSessionMessages(messages, withPatches)
+  if (withPatches) {
+    const ids = new Set(messages.filter(m => m.type === 'user').map(m => m.uuid))
+    // Missing local transcripts must not prevent SDK history from opening.
+    await attachRecordedPatches(ref.sessionId, items, ids).catch(() => undefined)
+  }
+  return items
 }
 
 /** M3：列出会话里的子代理 id */

@@ -13,6 +13,7 @@ export interface SessionRowProps {
   onOpen: () => void
   onRename: () => void
   onFork: () => void
+  onExport: () => void
   onArchive: () => void
   onDelete: () => void
 }
@@ -24,6 +25,8 @@ interface MenuPos {
 
 export function SessionRow(props: SessionRowProps): React.JSX.Element {
   const { s, active, running } = props
+  const branch = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : ''
+  const meta = [branch, s.tag && '#' + s.tag, s.archived && '已归档'].filter(Boolean)
   const [menu, setMenu] = useState<MenuPos | null>(null)
   const [confirming, setConfirming] = useState(false)
   const kebabRef = useRef<HTMLButtonElement | null>(null)
@@ -82,14 +85,11 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
       <button
         className="session-main"
         onClick={props.onOpen}
-        title={`${s.title}\n${s.sessionId}`}
+        title={[s.title, new Date(s.lastModified).toLocaleString(), ...meta, s.sessionId].join('\n')}
       >
         <span className="session-title">{s.title}</span>
         <span className="session-meta">
-          {relTime(s.lastModified)}
-          {s.gitBranch ? ` · ${s.gitBranch}` : ''}
-          {s.tag ? ` · #${s.tag}` : ''}
-          {s.archived ? ' · 已归档' : ''}
+          {[relTime(s.lastModified), ...meta].join(' · ')}
         </span>
       </button>
 
@@ -121,6 +121,9 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
           </button>
           <button role="menuitem" onClick={() => runAndClose(props.onFork)}>
             从此处分叉
+          </button>
+          <button role="menuitem" onClick={() => runAndClose(props.onExport)}>
+            导出 HTML
           </button>
           <button role="menuitem" onClick={() => runAndClose(props.onArchive)}>
             {s.archived ? '恢复' : '归档'}
@@ -165,7 +168,7 @@ function relTime(ms: number): string {
 }
 
 const MENU_W = 200
-const MENU_H = 230
+const MENU_H = 266
 
 function clampMenu(x: number, y: number): MenuPos {
   const vw = window.innerWidth

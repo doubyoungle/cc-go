@@ -1,0 +1,74 @@
+/// <reference types="vite/client" />
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { ChatItem } from '../../shared/types'
+import { Markdown } from './Markdown'
+import markdown from './markdown.css?inline'
+import style from './offline.css?inline'
+
+async function mathStyle(): Promise<string> {
+  const css = (await import('katex/dist/katex.min.css?inline')).default
+  const fonts = import.meta.glob<string>('../../../node_modules/katex/dist/fonts/*.woff2', { query: '?inline', import: 'default' })
+  const files = new Map(await Promise.all(Object.entries(fonts).map(async ([path, load]) =>
+    [path.split('/').pop()!, await load()] as const)))
+  return css.replace(/src:url\(([^)]+)\)[^}]+/g, (_, url: string) => {
+    const first = url.replace(/["']/g, '')
+    const file = [...files.keys()].find(f => first.includes(f.replace('.woff2', '')))
+    const data = first.startsWith('data:') ? first : file && files.get(file)
+    if (!data || !data.startsWith('data:')) throw new Error('无法内嵌公式字体')
+    return 'src:url(' + data + ') format("woff2")'
+  })
+}
+
+const script = `
+const root=document.documentElement;
+document.querySelector('#theme').onclick=()=>root.dataset.theme=root.dataset.theme==='light'?'dark':'light';
+document.querySelector('#print').onclick=()=>window.print();
+document.querySelectorAll('.code-copy').forEach(b=>b.onclick=async()=>{
+  try {await navigator.clipboard.writeText(b.closest('.code-block').querySelector('pre').textContent);b.textContent='已复制'}
+  catch {b.textContent='请手动复制'}
+  setTimeout(()=>b.textContent='复制',1600)
+});
+`
+
+export interface ExportOptions { thoughts: boolean; tools: boolean; mask: boolean }
+
+export async function exportHtml(title: string, items: ChatItem[], opts: ExportOptions): Promise<string> {
+  const clean = (s: string) => !opts.mask ? s : s
+    .replace(/\b(?:sk|ghp|github_pat|xoxb)[_-][A-Za-z0-9_-]{12,}/g, '[已隐藏]')
+    .replace(/(\bBearer\s+)[^\s"']+/gi, '$1[已隐藏]')
+    .replace(/((?:password|passwd|api[_-]?key|auth[_-]?token|cookie|密码|口令)["']?\s*[:=：]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1[已隐藏]')
+  const users = items.filter(i => i.kind === 'user')
+  const nonce = crypto.randomUUID().replaceAll('-', '')
+  const body = renderToStaticMarkup(
+    <body>
+      <header><span>CC Go　/　会话记录</span><button id="theme">切换主题</button><button id="print">打印</button></header>
+      <main>
+        <h1>{clean(title)}</h1>
+        <p className="meta">{users.length} 条提问 · {items.filter(i => i.kind === 'assistant' && i.text.trim()).length} 条回复</p>
+        <nav><strong>提问目录</strong><ol>{users.map(u => <li key={u.id}><a href={'#q'+u.id}>{clean(u.text).slice(0,88)}</a></li>)}</ol></nav>
+        {items.map(i => {
+          if (i.kind === 'user') return <article key={i.id} id={'q'+i.id} className="question"><b>用户</b><div>{clean(i.text)}</div></article>
+          if (i.kind === 'assistant' && (i.text.trim() || (opts.thoughts && i.thinking.trim()))) {
+            return <article key={i.id} className="answer">
+              {opts.thoughts && i.thinking && <details><summary>思考</summary><pre>{clean(i.thinking)}</pre></details>}
+              {i.text.trim() && <><b>助手</b><Markdown text={clean(i.text)} offline /></>}
+            </article>
+          }
+          if (i.kind === 'tool' && opts.tools) return <details key={i.id} className="tool">
+            <summary>{clean(i.name)} · {i.ok === false ? '失败' : i.result === undefined ? '无结果' : '完成'}</summary>
+            <pre>{clean(JSON.stringify(i.input ?? {}, null, 2))}</pre>
+            {i.result && <pre>{clean(i.result)}</pre>}
+          </details>
+          return null
+        })}
+      </main>
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: script }} />
+    </body>
+  )
+  const math = body.includes('class="katex') ? await mathStyle() : ''
+  const heading = renderToStaticMarkup(<title>{clean(title)}</title>)
+  return '<!doctype html><html lang="zh-CN" data-theme="light"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">` +
+    heading + '<style>' + math + markdown + style + '</style></head>' + body + '</html>'
+}

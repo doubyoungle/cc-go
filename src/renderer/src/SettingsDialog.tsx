@@ -22,7 +22,10 @@ const TABS: Array<{ id: TabId; label: string }> = [
 const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl + N', '新建会话'],
   ['Ctrl + B', '折叠 / 展开侧栏'],
-  ['Ctrl + K', '聚焦输入框'],
+  ['Ctrl + K', '全局搜索'],
+  ['Ctrl + P', '快速切换最近会话'],
+  ['Ctrl + F', '会话内查找'],
+  ['Ctrl + L', '聚焦输入框'],
   ['Ctrl + .', '中断当前回合'],
   ['Ctrl + D', '诊断中心'],
   ['Ctrl + ,', '设置'],
@@ -179,33 +182,18 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
             )}
 
             {tab === 'sidebar' && (
-              <>
-                <div className="set-row">
-                  <div>
-                    <div className="set-label">显示已归档的会话与项目</div>
-                    <div className="set-desc">开启后，标记为已归档的会话和项目也会出现在侧栏（带「已归档」标签）。</div>
-                  </div>
-                  <button
-                    className={`switch ${settings.showArchived ? 'on' : ''}`}
-                    role="switch"
-                    aria-checked={settings.showArchived}
-                    aria-label="显示已归档的会话与项目"
-                    onClick={() => set({ showArchived: !settings.showArchived })}
-                  />
-                </div>
-                <div className="set-row">
-                  <div>
-                    <div className="set-label">置顶 / 归档 / 别名</div>
-                    <div className="set-desc">
-                      项目右键菜单里设置，存在本应用设置中（不动 <code>~/.claude</code>）。
-                    </div>
-                  </div>
-                  <div className="set-readout">
-                    置顶 {(settings.pinnedProjects ?? []).length} · 归档 {(settings.archivedProjects ?? []).length} · 别名{' '}
-                    {Object.keys(settings.projectAliases ?? {}).length}
+              <div className="set-row">
+                <div>
+                  <div className="set-label">置顶 / 归档 / 别名</div>
+                  <div className="set-desc">
+                    项目右键菜单里设置，存在本应用设置中（不动 <code>~/.claude</code>）。
                   </div>
                 </div>
-              </>
+                <div className="set-readout">
+                  置顶 {(settings.pinnedProjects ?? []).length} · 归档 {(settings.archivedProjects ?? []).length} · 别名{' '}
+                  {Object.keys(settings.projectAliases ?? {}).length}
+                </div>
+              </div>
             )}
 
             {tab === 'shortcuts' && (

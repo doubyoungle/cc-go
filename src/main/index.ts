@@ -1,6 +1,8 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
+import { registerCodeActions } from './codeActions'
+import { writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { AgentHost, type PermissionDecisionResult } from './agent'
 import { buildPreflight } from './preflight'
@@ -269,6 +271,36 @@ function registerIpc(): void {
     listProjectSessions(opts)
   )
 
+  registerCodeActions()
+  ipcMain.handle('sessions:search', async (_event, ref: SessionRef, query: string) => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return null
+    let count = 0
+    let snippet = ''
+    for (const item of await loadSessionItems(ref, false)) {
+      if (item.kind !== 'assistant' && item.kind !== 'user') continue
+      const at = item.text.toLowerCase().indexOf(needle)
+      if (at < 0) continue
+      count++
+      if (!snippet) snippet = (at > 35 ? '…' : '') + item.text.slice(Math.max(0, at - 35), at + needle.length + 70)
+    }
+    return count ? { snippet, count } : null
+  })
+
+  ipcMain.handle('sessions:saveHtml', async (event, title: string, html: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return null
+    const name = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 90) || 'CC Go'
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: '导出离线 HTML', defaultPath: name + '.html',
+      filters: [{ name: 'HTML', extensions: ['html'] }]
+    })
+    if (canceled || !filePath) return null
+    if (path.extname(filePath).toLowerCase() !== '.html') throw new Error('请选择 .html 文件')
+    await writeFile(filePath, html, 'utf8')
+    return filePath
+  })
+
   ipcMain.handle('sessions:messages', async (_event, ref: SessionRef): Promise<ChatItem[]> => {
     try {
       return await loadSessionItems(ref)
@@ -361,6 +393,7 @@ function registerIpc(): void {
         appVersion: app.getVersion(),
         executablePath: resolveClaudeExecutable(app.getAppPath(), process.resourcesPath),
         onEvent: (event) => {
+          if (host !== next) return
           recordEvent(event)
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('agent:event', event)
         },

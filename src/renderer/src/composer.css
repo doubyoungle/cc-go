@@ -520,8 +520,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.statusline-sep {
-  opacity: 0.5;
+.statusline-text + .statusline-text::before {
+  content: '·';
+  margin-right: 6px;
+  opacity: 0.65;
 }
 
 .statusline-rate.estimated {

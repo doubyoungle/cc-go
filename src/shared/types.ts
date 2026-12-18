@@ -1,6 +1,6 @@
 /** 主进程 / 预加载 / 渲染进程共享的类型定义 */
 
-export type ModelSource = 'modelPicker' | 'env' | 'gateway' | 'current'
+export type ModelSource = 'modelPicker' | 'env' | 'current'
 
 export interface ModelOption {
   model: string
@@ -21,6 +21,7 @@ export interface SettingsSnapshot {
   authTokenPresent: boolean
   envKeys: string[]
   modelPicker: ModelOption[]
+  envModels: string[]
   /** 原始 JSON 解析失败时的错误信息 */
   error?: string
   /** 由 env.CLAUDE_CODE_MODEL_CAPABILITIES 解析：模型 → 支持的 effort 档位 token */
@@ -33,14 +34,6 @@ export interface AuthSnapshot {
   apiProvider?: string
   configDirectory?: string
   projectsDirectory?: string
-  error?: string
-}
-
-export interface GatewaySnapshot {
-  baseUrl?: string
-  reachable: boolean
-  httpStatus?: number
-  modelCount: number
   error?: string
 }
 
@@ -59,7 +52,6 @@ export interface PreflightSnapshot {
   claudeHome: string
   settings: SettingsSnapshot
   auth: AuthSnapshot
-  gateway: GatewaySnapshot
   cli: CliSnapshot
   models: ModelOption[]
   /** 桌面应用版本（CC Go，不是 CLI） */
@@ -103,12 +95,24 @@ export interface SessionListResult {
   hasMore: boolean
 }
 
+export interface PatchHunk { oldStart: number; newStart: number; lines: string[] }
+export interface FilePatch { hunks: PatchHunk[]; created?: boolean }
+
+export interface TurnMetrics {
+  durationMs?: number
+  inputTokens?: number
+  outputTokens?: number
+  costUsd?: number
+  history?: boolean
+  interrupted?: boolean
+}
+
 export type ChatItem =
   | { kind: 'user'; id: number; text: string }
   | { kind: 'assistant'; id: number; text: string; thinking: string; open?: boolean }
-  | { kind: 'tool'; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean; children?: ChatItem[]; subagentLoaded?: boolean; subagentIds?: string[] }
+  | { kind: 'tool'; patch?: FilePatch; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean; children?: ChatItem[]; subagentLoaded?: boolean; subagentIds?: string[] }
   | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
-  | { kind: 'result'; id: number; text: string; isError: boolean }
+  | { kind: 'result'; metrics?: TurnMetrics; id: number; text: string; isError: boolean }
 
 export interface SessionRef {
   sessionId: string
@@ -196,7 +200,7 @@ export type AgentEvent =
   | { type: 'text-delta'; text: string }
   | { type: 'thinking-delta'; text: string }
   | { type: 'tool-use'; id: string; name: string; input: unknown; parentToolUseId?: string | null }
-  | { type: 'tool-result'; id: string; ok: boolean; preview: string; parentToolUseId?: string | null }
+  | { type: 'tool-result'; patch?: FilePatch; id: string; ok: boolean; preview: string; parentToolUseId?: string | null }
   | { type: 'subagent-text'; parentToolUseId: string; text: string }
   | { type: 'notice'; level: 'info' | 'warn' | 'error'; text: string }
   | { type: 'stderr'; text: string }
@@ -247,6 +251,8 @@ export type AgentEvent =
   | {
       type: 'result'
       subtype: string
+      inputTokens?: number
+      outputTokens?: number
       isError: boolean
       costUsd?: number
       durationMs?: number
@@ -268,6 +274,10 @@ export interface CcApi {
 
   // 会话与项目
   listSessions: (opts?: { limit?: number; offset?: number }) => Promise<SessionListResult>
+  searchMessages: (ref: SessionRef, query: string) => Promise<{ snippet: string; count: number } | null>
+  saveCode: (language: string, code: string) => Promise<boolean>
+  openSource: (file: string, editor: 'default' | 'vscode') => Promise<MutationResult>
+  saveConversation: (title: string, html: string) => Promise<string | null>
   loadMessages: (ref: SessionRef) => Promise<ChatItem[]>
   renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
   forkSession: (ref: SessionRef & { title?: string }) => Promise<ForkResult>
@@ -331,6 +341,10 @@ export interface AppSettings {
   projectAliases: Record<string, string>
   /** 侧栏是否显示已归档的会话与项目 */
   showArchived: boolean
+  projectSort: 'recent' | 'asc' | 'desc'
+  showEmptyProjects: boolean
+  sidebarWidth: number
+  compactSessions: boolean
   /** 发送键：enter = Enter 发送（Shift+Enter 换行）；ctrl-enter = Ctrl+Enter 发送（Enter 换行） */
   sendKey: 'enter' | 'ctrl-enter'
 }

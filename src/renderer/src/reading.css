@@ -1,0 +1,84 @@
+.sidebar-grip {
+  position: absolute;
+  z-index: 5;
+  inset: 0 -4px 0 auto;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.sidebar-grip:is(:hover, :active, :focus-visible)::before {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  background: var(--accent);
+}
+
+.compact .session-meta { display: none; }
+.compact .session-main { padding-block: 6px; }
+.compact .session-title { line-height: 18px; }
+.compact .session.active { box-shadow: inset 2px 0 var(--accent); }
+.sidebar-head { flex-wrap: wrap; }
+
+.execution-run { padding-block: 4px; }
+.execution-run .run-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px 5px 4px;
+  color: var(--fg-dim);
+  background: transparent;
+  border: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.execution-run .run-toggle:hover { background: var(--bg-soft); color: var(--fg); }
+.run-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.run-progress { color: var(--accent); }
+.run-error { color: var(--bad); font-weight: 500; }
+.run-steps {
+  margin: 4px 0 5px 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+  min-width: 0;
+}
+
+.row.assistant, .row.user { position: relative; }
+.row .message-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  background: var(--bg);
+  color: var(--fg-dim);
+  border: none;
+  font-size: 11px;
+  padding: 5px;
+  opacity: 0;
+  transition: opacity .12s;
+}
+
+.thread > .row.assistant { margin-left: -28px; padding-left: 28px; }
+.row.assistant .message-copy { position: absolute; left: 0; bottom: 10px; }
+.row.user .message-copy { margin-right: 6px; }
+.row:hover .message-copy, .message-copy:focus-visible, .row .message-copy:not(:has(svg)) { opacity: 1; }
+.row .message-copy:hover { background: var(--bg-soft); color: var(--fg); }
+
+.jump-anchor { position: relative; height: 0; z-index: 3; }
+.jump-anchor .jump-bottom {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  border-color: var(--line);
+  box-shadow: 0 2px 9px #0002;
+}
