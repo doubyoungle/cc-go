@@ -266,7 +266,10 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
     end = NaN
     usage.clear()
   }
+  let previous: string | undefined
   for (const m of messages) {
+    const before = previous
+    previous = m.uuid
     const timestamp = Date.parse((m as SessionMessage & { timestamp?: string }).timestamp ?? '')
     const raw = m.message as Record<string, unknown> | string | undefined
     const content = typeof raw === 'string' ? raw : (raw?.content as unknown)
@@ -294,7 +297,7 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
         const joined = texts.join('\n\n').trim()
         if (joined || blocks.some(b => b?.type === 'image' || b?.type === 'document')) {
           beginTurn(timestamp)
-          items.push({ kind: 'user', id: nextId(), text: joined || '[附件]' })
+          items.push({ kind: 'user', id: nextId(), uuid: m.uuid, before, hasFiles: blocks.some(b => b?.type === 'image' || b?.type === 'document'), text: joined || '[附件]' })
           lastAssistant = null
           lastMessageId = ''
         }
@@ -302,7 +305,7 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
         const text = blockText(content).trim()
         if (text) {
           beginTurn(timestamp)
-          items.push({ kind: 'user', id: nextId(), text })
+          items.push({ kind: 'user', id: nextId(), uuid: m.uuid, before, text })
           lastAssistant = null
           lastMessageId = ''
         }
@@ -423,9 +426,10 @@ export async function renameSessionTitle(ref: SessionRef & { title: string }): P
   }
 }
 
-export async function forkSessionById(ref: SessionRef & { title?: string }): Promise<ForkResult> {
+export async function forkSessionById(ref: SessionRef & { title?: string; upToMessageId?: string }): Promise<ForkResult> {
   try {
     const res = await forkSession(ref.sessionId, {
+      upToMessageId: ref.upToMessageId,
       ...(ref.dir ? { dir: ref.dir } : {}),
       ...(ref.title ? { title: ref.title } : {})
     })

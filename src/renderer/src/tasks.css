@@ -37,3 +37,16 @@
 .prompt-queue button:hover:enabled,.summary-path:hover,.turn-heading:hover,.summary-label button:hover { background:var(--accent-soft) }
 .turn-heading:hover { border-radius:12px }
 .prompt-queue .bad,.turn-summary .bad,.turn-failures summary { color:var(--danger,#d45649) }
+
+.branch-action,.branch-nav button { font-size:12px; color:var(--fg-dim); background:transparent; border:0; padding:4px 8px; white-space:nowrap; align-self:center }
+.branch-action { opacity:0 }
+.row:hover .branch-action,.branch-action:focus-visible { opacity:1 }
+.branch-action:hover,.branch-nav button:hover { background:var(--accent-soft); color:var(--accent) }
+.branch-nav { display:flex; overflow:auto; flex:none; border-bottom:1px solid var(--line); padding:4px 12px }
+.branch-nav button { max-width:280px; overflow:hidden; text-overflow:ellipsis; flex:none }
+.branch-editor { width:min(540px,90vw); margin:auto; border:1px solid var(--line); border-radius:16px; padding:22px; color:var(--fg); background:var(--bg-elev) }
+.branch-editor::backdrop { background:#0005 }
+.branch-editor p { color:var(--fg-dim); font-size:13px; margin:12px 0 }
+.branch-editor textarea { width:100%; background:var(--bg); color:inherit; padding:12px; font:inherit; border:1px solid var(--line); border-radius:8px }
+.branch-editor footer { display:flex; justify-content:flex-end; gap:8px; margin-top:14px }
+.branch-editor footer button:last-child { color:white; background:var(--accent) }

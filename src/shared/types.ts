@@ -108,7 +108,7 @@ export interface TurnMetrics {
 }
 
 export type ChatItem =
-  | { kind: 'user'; id: number; text: string }
+  | { kind: 'user'; id: number; text: string; uuid?: string; before?: string; hasFiles?: boolean }
   | { kind: 'assistant'; id: number; text: string; thinking: string; open?: boolean }
   | { kind: 'tool'; patch?: FilePatch; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean; children?: ChatItem[]; subagentLoaded?: boolean; subagentIds?: string[] }
   | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
@@ -280,7 +280,7 @@ export interface CcApi {
   saveConversation: (title: string, html: string) => Promise<string | null>
   loadMessages: (ref: SessionRef) => Promise<ChatItem[]>
   renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
-  forkSession: (ref: SessionRef & { title?: string }) => Promise<ForkResult>
+  forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
   deleteSession: (ref: SessionRef) => Promise<MutationResult>
   deleteProject: (ref: { cwd: string }) => Promise<ProjectDeleteResult>

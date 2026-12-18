@@ -2,7 +2,19 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**第三阶段开发者体验增强已完成**。包含历史会话搜索与 HTML 导出、文件修改 Diff、代码块工具栏、本轮摘要和消息队列。应用继续复用本机 `~/.claude` 配置与历史会话。自动更新、i18n、真正虚拟列表和代码签名尚未实现。
+**[下载 CC Go v0.1.1 · Windows x64](https://github.com/doubyoungle/cc-go/releases/tag/v0.1.1)**
+
+本版支持编辑历史提问、重新生成回答和切换会话分支。也可在本机搜索历史、导出 HTML、查看文件 Diff 与本轮摘要，以及管理等待消息。安装包尚未签名，更新时请从 Releases 下载新版本。
+
+## 构建与发布
+
+使用 Node.js 22.12 以上版本和 npm。执行 `npm ci`、`npm run build` 后，可通过 `npm run check:branches` 在隔离环境中验证分叉。
+
+[GitHub Actions](https://github.com/doubyoungle/cc-go/actions/workflows/release.yml) 支持手动构建。推送与项目版本一致的 `vX.Y.Z` 标签会自动发布 Windows x64 安装包和 SHA-256 校验文件。
+
+## 编辑与分支
+
+悬停在提问或回答上选择「编辑」或「重新生成」，确认后在新分支发送。第一轮从空会话开始，后续轮次保留提问之前的上下文。原会话仍可查看，工作目录不会回滚，历史附件需另行提供。通过聊天区顶部的来源和分支按钮切换。导航关系保存在当前应用的本地存储中，仅记录在此处创建的分支。
 
 ## 文件差异与代码块
 
@@ -484,4 +496,3 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - 🔒 **单实例限制**（2026-12-18）：打包版启动时 `app.requestSingleInstanceLock()`，拿不到锁的第二个进程立刻 `app.quit()`（不建窗口/托盘/IPC）；已有实例收到 `second-instance` 后 `showMainWindow()`（还原最小化/从托盘显示并聚焦）。开发模式（`npm run dev` / `electron .`）不加锁，免得挡住 `check:ui` 这类自动化。实测：先开一个 → 再启动第二个 → 主进程数恒为 1、窗口恒为 1、第二个进程退出码 0；把窗口最小化后再启动第二个 → `IsIconic` 从 true 变 false（被还原聚焦）。**注意**：跑打包版自检前要先退出正在运行的 CC Go，否则测试进程会被单实例锁挡掉
 - 🗂 **修会话列表分组（M5.7 后）**（2026-12-18）：用户发现侧栏出现两个 SpaceMit 项目（其中一个空的），且 SpaceMit 下会话「不全」（如《SpaceMit 学习 模块3（授课）：虚拟到真实 ISA 教学》只在 CLI/Desktop 能看到）。**根因**：① `~/.claude.json` 里登记键用正斜杠 `C:/…/SpaceMit`，而会话 `cwd` 是反斜杠 `C:\…\SpaceMit`，`listProjectSessions` 的键直接 `toLowerCase()` 没归一化分隔符 → 同一项目被拆成两组（登记键那组空）；② SDK `listSessions` 有 20 个会话返回 `cwd: undefined`（这些 jsonl 开头被填 0，SDK 靠侧车 `custom-title.json` 列出会话却读不到 cwd），旧逻辑把它们全归到「(未知项目)」。**修**：`sessions.ts` 分组键改用 `normCwd()`（斜杠/大小写/末尾斜杠归一），登记项转换成 Windows 反斜杠后合并到同一分组；新增 `sessionCwdIndex()` 扫 `~/.claude/projects/*/*.jsonl` 补 cwd（首行 → 整文件找 `"cwd"` → 目录名对照已登记项目，带 mtime 缓存），摘要里的 `cwd` 也一并补上供打开会话时作 `dir`。另发现 2 个 SpaceMit 的 jsonl（`0430a27a…`、`98bc886c…`）连 12:23 卷影副本里就是开头/整文件填 0 的（与今天删除无关，SDK 也读不出）。验证：`npm run test:sync` 6 项全过，实测 SpaceMit 分组 12 → **31**（+ 子目录 `riscv-ime-extension-spec` 1 个独立项目），「(未知项目)」0 个，安装版 UI 里「SpaceMit | 31」且目标会话在首行
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名
-

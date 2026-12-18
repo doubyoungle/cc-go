@@ -320,7 +320,7 @@ function registerIpc(): void {
 
   ipcMain.handle(
     'sessions:fork',
-    async (_event, ref: SessionRef & { title?: string }): Promise<ForkResult> => {
+    async (_event, ref: SessionRef & { title?: string; upToMessageId?: string }): Promise<ForkResult> => {
       const res = await forkSessionById(ref)
       if (res.ok) notifySessionsChanged()
       return res

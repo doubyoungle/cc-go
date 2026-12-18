@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { OutgoingMessage } from '../../shared/types'
 
-type Entry = OutgoingMessage & { cwd: string; id: number; error?: string }
+type Entry = OutgoingMessage & { cwd: string; branchTarget?:string|null; id: number; error?: string }
 interface QueueState {
   active?: Entry
   waiting: Entry[]
@@ -28,7 +28,7 @@ export function useMessageQueue() {
         editing: waiting.some(i => i.id === ref.current.editing) ? ref.current.editing : undefined })
     }
     return {
-      enqueue(message: OutgoingMessage & { cwd:string }) {
+      enqueue(message: OutgoingMessage & { cwd:string; branchTarget?:string|null }) {
         replace([...ref.current.waiting, { ...message, id: ++sequence }])
       },
       take() {

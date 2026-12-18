@@ -36,7 +36,7 @@ const api: CcApi = {
   loadMessages: (ref: SessionRef): Promise<ChatItem[]> => ipcRenderer.invoke('sessions:messages', ref),
   renameSession: (ref: SessionRef & { title: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:rename', ref),
-  forkSession: (ref: SessionRef & { title?: string }): Promise<ForkResult> =>
+  forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }): Promise<ForkResult> =>
     ipcRenderer.invoke('sessions:fork', ref),
   setArchived: (ref: SessionRef & { archived: boolean }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:archive', ref),

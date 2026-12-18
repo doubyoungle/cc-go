@@ -292,6 +292,11 @@ export function App(): React.JSX.Element {
       switch (ev.type) {
         case 'init':
           setSessionId(ev.sessionId)
+          if(firstBranch.current){
+            const parent=firstBranch.current
+            firstBranch.current=null
+            rememberBranch(parent,{sessionId:ev.sessionId,title:parent.title+' · 首轮分支',cwd:parent.cwd,lastModified:Date.now()})
+          }
           visited(ev.sessionId)
           setInitModel(ev.model ?? '')
           {
@@ -583,6 +588,7 @@ export function App(): React.JSX.Element {
       return
     }
     if (!delivery.leave()) return
+    firstBranch.current=null
     setSwitching(true)
     const request = ++historyRequest.current
     if (items.length) reading.remember(sessionId || activeSessionId)
@@ -622,6 +628,7 @@ export function App(): React.JSX.Element {
   }
 
   useEffect(() => {
+    if (!queue.waiting.length || switching) return
     const message = delivery.take()
     if (!message) return
     const { id, text, cwd: directory, attachments: files = [] } = message
@@ -629,7 +636,7 @@ export function App(): React.JSX.Element {
       if (!startedRef.current) {
         const res = await window.cc.startAgent({
           cwd: directory, model: model || undefined, effort, permissionMode,
-          resume: sessionId || activeSessionId || undefined
+          resume: message!.branchTarget === null ? undefined : message!.branchTarget || sessionId || activeSessionId || undefined
         })
         if (!delivery.owns(id)) return
         if (!res.ok) throw new Error(res.error || '启动会话失败')
@@ -656,7 +663,7 @@ export function App(): React.JSX.Element {
       }
     }
     void dispatch().catch(err => delivery.fail(id, String(err)))
-  }, [queue, delivery, model, effort, permissionMode, activeSessionId, sessionId])
+  }, [queue, switching, delivery, model, effort, permissionMode, activeSessionId, sessionId])
 
   const attachFiles = async (): Promise<void> => {
     try {
@@ -753,6 +760,7 @@ export function App(): React.JSX.Element {
       pushNotice('error', res.error ?? '分叉失败')
       return
     }
+    rememberBranch(s,{...s,sessionId:res.sessionId,title:s.title+" (branch)"})
     await loadSessions(false)
     pushNotice('info', `已分叉为 ${res.sessionId.slice(0, 8)}…`)
     await openSession({
@@ -905,6 +913,48 @@ export function App(): React.JSX.Element {
     .find((s) => s.sessionId === (sessionId || activeSessionId)) ??
     (openedSummary?.sessionId === activeSessionId ? openedSummary : undefined)
 
+  const [branchEdit,setBranchEdit]=useState<{prompt:Prompt;retry:boolean}|null>(null)
+  const firstBranch=useRef<SessionSummary|null>(null)
+  const currentId=sessionId||activeSessionId
+  const links=readLinks().filter(l=>l.child.sessionId===currentId||l.parent.sessionId===currentId)
+  const targets=new Map<number,Prompt>()
+  let question:Prompt|undefined
+  let answer:number|undefined
+  for(const row of items){
+    if(row.kind==='user'){question=row;answer=undefined}
+    if(row.kind==='assistant' && row.text.trim() && question){
+      if(answer!==undefined) targets.delete(answer)
+      answer=row.id
+      targets.set(answer,question)
+    }
+  }
+  async function branchSend(text:string){
+    if(!branchEdit||occupied||switching||!currentId) throw Error('请等待当前任务结束')
+    const parent=activeSummary??{sessionId:currentId,cwd,title:'原会话',lastModified:Date.now()}
+    const dir=parent.cwd||cwd
+    const history=await window.cc.loadMessages({sessionId:currentId,dir})
+    const prompts=history.filter((i):i is Prompt=>i.kind==='user')
+    const source=branchEdit.prompt
+    const index=items.filter(i=>i.kind==='user').indexOf(source)
+    const saved=source.uuid?prompts.find(p=>p.uuid===source.uuid):prompts[index]
+    if(!saved || (!source.uuid && saved.text!==source.text)) throw Error('无法定位原消息，请重新打开会话后重试')
+    let branchTarget:string|null=null
+    if(saved !== prompts[0] && saved.before){
+      const title=parent.title+' · 分支 '+(links.filter(l=>l.parent.sessionId===currentId).length+1)
+      const result=await window.cc.forkSession({sessionId:currentId,dir,title,upToMessageId:saved.before})
+      if(!result.ok||!result.sessionId) throw Error(result.error||'分叉失败')
+      const child={sessionId:result.sessionId,title,cwd:dir,lastModified:Date.now()}
+      branchTarget=child.sessionId
+      rememberBranch(parent,child)
+      await openSession(child)
+      void loadSessions(false)
+    } else {
+      if(prompts[0]!==saved) throw Error('找不到分叉位置')
+      await startFreshSession(dir)
+      firstBranch.current=parent
+    }
+    delivery.enqueue({text,cwd:dir,attachments:[],branchTarget})
+  }
   // 项目显示状态：置顶 / 归档 / 别名（都存在应用自身设置里，不写 ~/.claude）
   const pinnedSet = useMemo(
     () => new Set((settings.pinnedProjects ?? []).map((x) => x.toLowerCase())),
@@ -1162,6 +1212,14 @@ export function App(): React.JSX.Element {
         </aside>
 
         <section className="chat">
+          {branchEdit && <BranchEditor {...branchEdit} close={()=>setBranchEdit(null)} submit={branchSend}/>}
+          {!!links.length && <nav className="branch-nav">{links.map(l=>{
+            const back=l.child.sessionId===currentId
+            const dest=back?l.parent:l.child
+            const target=list?.projects.flatMap(p=>p.sessions).find(s=>s.sessionId===dest.sessionId)??dest
+            return <button key={dest.sessionId} title={target.title} onClick={()=>void openSession(target)}>
+              {back?'← 来源':'↳ 分支'} · {target.title}</button>
+          })}</nav>}
           {find !== null && <ThreadSearch initial={find} key={find} items={items} close={() => setFind(null)} />}
           <div
             className="messages"
@@ -1196,7 +1254,8 @@ export function App(): React.JSX.Element {
                   ))}
                 </ExecutionRun>
               ) : (
-                <MessageRow key={it.id} item={it} onLoadSubagents={loadSubagentsFor} />
+                <MessageRow key={it.id} item={it} branch={currentId&&!occupied&&!switching&&(it.kind==='user'||targets.has(it.id))?
+                  ()=>setBranchEdit({prompt:it.kind==='user'?it:targets.get(it.id)!,retry:it.kind!=='user'}):undefined} onLoadSubagents={loadSubagentsFor} />
               ))}
             </div>
           </div>
@@ -1630,10 +1689,47 @@ function IconPlusSmall(): React.JSX.Element {
   )
 }
 
+type Prompt = Extract<Item,{kind:'user'}>
+type Link = { parent:SessionSummary; child:SessionSummary }
+const branchKey = 'cc-go.branches.v1'
+function readLinks(): Link[] {
+  try { return JSON.parse(localStorage.getItem(branchKey) || '[]') } catch { return [] }
+}
+function rememberBranch(parent:SessionSummary, child:SessionSummary) {
+  const minimal = ({sessionId,title,cwd,lastModified}:SessionSummary) => ({sessionId,title,cwd,lastModified})
+  try { localStorage.setItem(branchKey,JSON.stringify([...readLinks(),{parent:minimal(parent),child:minimal(child)}])) }
+  catch { window.alert('分支已创建，但无法保存导航记录') }
+}
+
+function BranchEditor({prompt, retry, submit, close}:{
+  prompt:Prompt; retry:boolean; submit:(text:string)=>Promise<void>; close:()=>void
+}) {
+  const [value,setValue]=useState(prompt.hasFiles && prompt.text==='[附件]' ? '' : prompt.text)
+  const [pending,setPending]=useState(false)
+  const [error,setError]=useState('')
+  const ref=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{ref.current?.showModal()},[])
+  return <dialog ref={ref} className="branch-editor" onCancel={e=>pending?e.preventDefault():close()}>
+    <strong>{retry?'重新生成':'编辑历史消息'}</strong>
+    <p>从这条提问之前创建新分支，保留原会话。发送后模型可能再次执行工具，工作目录中的文件不会回滚。</p>
+    {prompt.hasFiles && <p>原附件无法自动带入，本次仅发送文字。</p>}
+    <textarea autoFocus rows={7} value={value} onChange={e=>setValue(e.target.value)} disabled={pending}/>
+    {error && <p role="alert">{error}</p>}
+    <footer><button disabled={pending} onClick={close}>取消</button>
+    <button disabled={pending||!value.trim()} onClick={async()=>{
+      setPending(true)
+      try { await submit(value.trim()); close() }
+      catch(err){setError(String(err));setPending(false)}
+    }}>{pending?'创建中…':'在新分支发送'}</button></footer>
+  </dialog>
+}
+
 const MessageRow = memo(function MessageRow({
+  branch,
   item,
   onLoadSubagents
 }: {
+  branch?:()=>void
   item: Item
   onLoadSubagents?: (callId: string) => void
 }): React.JSX.Element | null {
@@ -1641,6 +1737,7 @@ const MessageRow = memo(function MessageRow({
     case 'user':
       return (
         <div className="row user">
+          {branch && <button className="branch-action" onClick={branch}>编辑</button>}
           <CopyMessage text={item.text} />
           <div className="bubble">{item.text}</div>
         </div>
@@ -1659,6 +1756,7 @@ const MessageRow = memo(function MessageRow({
               </details>
             )}
             {hasText ? <Markdown text={item.text} /> : item.open && <div className="text">…</div>}
+            {branch && <button className="branch-action" onClick={branch}>重新生成</button>}
             {hasText && !item.open && <CopyMessage text={item.text} />}
           </div>
         </div>

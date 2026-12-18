@@ -1,6 +1,6 @@
 {
   "name": "cc-go",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "CC Go — Claude Code CLI 宿主桌面应用（复用 ~/.claude 配置与会话）",
   "type": "module",
@@ -23,6 +23,7 @@
     "smoke": "node scripts/smoke-agent.mjs",
     "icon": "node scripts/make-icon.mjs",
     "check:ui": "node scripts/check-ui.mjs",
+    "check:branches": "electron scripts/check-branches.cjs",
     "check:tasks": "electron scripts/check-tasks.cjs",
     "check:developer": "electron scripts/check-developer.cjs",
     "check:md": "node scripts/check-markdown.mjs",
