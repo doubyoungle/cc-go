@@ -41,6 +41,8 @@ export default defineConfig({
   renderer: {
     root: path.resolve(root, 'src/renderer'),
     plugins: [katexWoff2Only()],
+    // dev server 固定绑 IPv4 回环：Node 24 下 localhost 优先解析成 ::1，而 Electron 走 IPv4 会 ERR_CONNECTION_REFUSED
+    server: { host: '127.0.0.1' },
     build: {
       rollupOptions: {
         input: { index: path.resolve(root, 'src/renderer/index.html') }

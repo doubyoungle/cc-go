@@ -41,10 +41,12 @@ npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 en
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
-npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/主题/快捷键/诊断中心/开关 19 项
+npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/主题/诊断 40 项
 npm run icon                # 重新生成 build/icon.png、icon.ico、tray.png（零依赖）
 npm run dist:win            # 图标 + 构建 + NSIS 安装包（产物在 release/）
 ```
+
+`npm run dev` 的 dev server 固定绑 `127.0.0.1:5173`（`electron.vite.config.ts` 的 `renderer.server.host`）：Node 24 下 `localhost` 优先解析成 `::1`，而 Electron 走 IPv4 连 `localhost:5173` 会 `ERR_CONNECTION_REFUSED`。
 
 首次用 Electron 时若 `node_modules/electron/dist` 缺失（npm 11 的 allow-scripts 门禁会跳过 postinstall），执行：
 
