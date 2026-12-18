@@ -234,6 +234,17 @@ export type AgentEvent =
       text: string
     }
   | {
+      /** /rename 之后 CLI 发的会话改名（system:session_title_changed） */
+      type: 'session-title'
+      title: string
+    }
+  | {
+      /** /clear 等触发的会话重置（conversation_reset） */
+      type: 'conversation-reset'
+      newSessionId: string
+      trigger?: string
+    }
+  | {
       type: 'result'
       subtype: string
       isError: boolean
@@ -242,6 +253,8 @@ export type AgentEvent =
       numTurns?: number
       contextWindow?: number
       stopReason?: string
+      /** 本地斜杠命令（num_turns=0 且无 modelUsage）造成的回合 */
+      local?: boolean
       text?: string
     }
   | { type: 'closed'; reason: 'idle' | 'error' | 'disposed' }

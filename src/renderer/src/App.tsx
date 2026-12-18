@@ -320,12 +320,17 @@ export function App(): React.JSX.Element {
           setEffort(ev.effort as EffortLevelName)
           return
         case 'result':
-          setItems((prev) => [
-            ...closeAssistant(prev),
-            { kind: 'result', id: nextId(), isError: ev.isError, text: formatResult(ev) }
-          ])
+          // 本地斜杠命令（/cost、/rename、/clear…）不算「回合结束」：只收起正在进行的气泡，不补结果行
+          if (ev.local) {
+            setItems((prev) => closeAssistant(prev))
+          } else {
+            setItems((prev) => [
+              ...closeAssistant(prev),
+              { kind: 'result', id: nextId(), isError: ev.isError, text: formatResult(ev) }
+            ])
+          }
           setPending((n) => Math.max(0, n - 1))
-          if (settingsRef.current.notifications && !document.hasFocus()) {
+          if (!ev.local && settingsRef.current.notifications && !document.hasFocus()) {
             void window.cc.notify({
               title: `CC Desktop · ${titleRef.current}`,
               body: ev.isError ? '回合出错，回到窗口查看' : '回合已完成'
@@ -365,6 +370,21 @@ export function App(): React.JSX.Element {
         case 'prompt-suggestion': {
           // Claude Code 自带的「下一句提示」预测
           setPromptSuggestion(ev.text.trim())
+          return
+        }
+        case 'session-title': {
+          // /rename 之后 CLI 发来的新标题（侧栏由 watchProjects 自动刷新）
+          if (ev.title) pushNotice('info', `会话已重命名为「${ev.title}」`)
+          return
+        }
+        case 'conversation-reset': {
+          // /clear：CLI 开了新的 conversation，清空当前消息流
+          setItems([])
+          setActiveSessionId('')
+          if (ev.newSessionId) setSessionId(ev.newSessionId)
+          setStreamedChars(0)
+          setThinkingTokens(0)
+          pushNotice('info', '已清空上下文（/clear）')
           return
         }
         case 'closed':
@@ -465,8 +485,11 @@ export function App(): React.JSX.Element {
 
   const pickPaletteItem = (item: string): void => {
     if (palette?.kind === 'slash') {
+      // 已经完整敲了命令（如 /compact）时，回车直接执行；否则补全成「/名字 」让用户接着敲参数
+      const exact = input.slice(1).trim().toLowerCase() === item.toLowerCase()
       setInput('/' + item + ' ')
       setPalette(null)
+      if (exact) void send('/' + item)
       return
     }
     setInput((cur) => cur.replace(/@[^\s@]*$/, '@' + item + ' '))
@@ -525,8 +548,8 @@ export function App(): React.JSX.Element {
     setCwd(dir)
   }
 
-  const send = async (): Promise<void> => {
-    const text = input.trim()
+  const send = async (override?: string): Promise<void> => {
+    const text = (override ?? input).trim()
     const files = attachments
     if (!text && !files.length) return
     if (!cwd) {

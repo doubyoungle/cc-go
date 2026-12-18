@@ -144,6 +144,10 @@ export class AgentHost {
   private readonly abort = new AbortController()
   private readonly unknownTypes = new Set<string>()
   private sessionId = ''
+  /** 上一条 assistant 消息是否收到过流式 text_delta（本地斜杠命令没有 delta，只有整段 assistant 文本） */
+  private streamedTextSinceAssistant = false
+  /** 上一次通过 session_title_changed 报给渲染层的标题（CLI 会重复发同一条） */
+  private lastSessionTitle = ''
 
   constructor(private readonly opts: AgentHostOptions) {}
 
@@ -305,6 +309,13 @@ export class AgentHost {
         if (text) this.emit({ type: 'prompt-suggestion', text })
         return
       }
+      case 'conversation_reset': {
+        // /clear 等触发的会话重置：CLI 会给一个新的 conversation id
+        const next = String(m.new_conversation_id ?? '')
+        if (next) this.sessionId = next
+        this.emit({ type: 'conversation-reset', newSessionId: next, trigger: String(m.trigger ?? '') })
+        return
+      }
       case 'system': {
         const subtype = String(m.subtype ?? '')
         if (subtype === 'init') {
@@ -348,6 +359,17 @@ export class AgentHost {
               delta: Number(m.estimated_tokens_delta ?? 0) || 0
             })
           }
+        } else if (subtype === 'local_command_output') {
+          // 本地斜杠命令（/voice、/usage…）的输出：当作助手正文显示
+          const text = typeof m.content === 'string' ? m.content : ''
+          if (text.trim()) this.emit({ type: 'text-delta', text })
+        } else if (subtype === 'session_title_changed') {
+          // /rename 之后 CLI 发的会话改名（侧栏由 watchProjects 自动刷新）；同一标题只发一次
+          const title = String(m.title ?? '')
+          if (title && title !== this.lastSessionTitle) {
+            this.lastSessionTitle = title
+            this.emit({ type: 'session-title', title })
+          }
         } else if (KNOWN_SYSTEM_SUBTYPES.has(subtype)) {
           // 已知但当前不在 UI 呈现，静默忽略
         } else {
@@ -360,6 +382,7 @@ export class AgentHost {
         if (ev?.type === 'content_block_delta') {
           const delta = ev.delta
           if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+            this.streamedTextSinceAssistant = true
             this.emit({ type: 'text-delta', text: delta.text })
           } else if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string') {
             this.emit({ type: 'thinking-delta', text: delta.thinking })
@@ -390,6 +413,17 @@ export class AgentHost {
             }
           }
         }
+        // 本地斜杠命令（/compact、/cost、/rename…）直接给整段 assistant 文本、没有流式 delta；
+        // 补发成 text-delta，渲染层才显示得出命令输出
+        if (!parentId && !this.streamedTextSinceAssistant && Array.isArray(content)) {
+          const joined = (content as Array<Record<string, unknown>>)
+            .filter((b) => b?.type === 'text' && typeof b.text === 'string')
+            .map((b) => String(b.text))
+            .join('\n')
+            .trim()
+          if (joined) this.emit({ type: 'text-delta', text: joined })
+        }
+        this.streamedTextSinceAssistant = false
         // 用量：assistant 消息带本轮 prompt 侧 token 计数（上下文用量 = input + cache_read + cache_creation）
         const u = (m.message as { usage?: Record<string, unknown> } | undefined)?.usage
         if (u) {
@@ -399,14 +433,17 @@ export class AgentHost {
           const cr = num('cache_read_input_tokens')
           const cw = num('cache_creation_input_tokens')
           const ctx = (input ?? 0) + (cr ?? 0) + (cw ?? 0)
-          this.emit({
-            type: 'usage',
-            inputTokens: input,
-            outputTokens: out,
-            cacheReadTokens: cr,
-            cacheWriteTokens: cw,
-            contextTokens: ctx > 0 ? ctx : undefined
-          })
+          // 本地命令的 synthetic 消息全是 0，别把状态行里的用量清零
+          if (ctx + (out ?? 0) > 0) {
+            this.emit({
+              type: 'usage',
+              inputTokens: input,
+              outputTokens: out,
+              cacheReadTokens: cr,
+              cacheWriteTokens: cw,
+              contextTokens: ctx > 0 ? ctx : undefined
+            })
+          }
         }
         return
       }
@@ -441,7 +478,9 @@ export class AgentHost {
         )
         // 整轮聚合用量 + 耗时 → 渲染层算 tokens/s 与上下文用量
         const ru = m.usage as Record<string, unknown> | undefined
-        if (ru) {
+        const numTurns = typeof m.num_turns === 'number' ? m.num_turns : undefined
+        const localTurn = numTurns === 0 && usage.length === 0
+        if (ru && !localTurn) {
           const num = (k: string): number | undefined =>
             typeof ru[k] === 'number' ? (ru[k] as number) : undefined
           const input = num('input_tokens')
@@ -459,7 +498,7 @@ export class AgentHost {
             contextWindow: usage[0]?.contextWindow,
             durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : undefined,
             costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
-            numTurns: typeof m.num_turns === 'number' ? m.num_turns : undefined
+            numTurns
           })
         }
         this.emit({
@@ -468,10 +507,12 @@ export class AgentHost {
           isError: Boolean(m.is_error),
           costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
           durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : undefined,
-          numTurns: typeof m.num_turns === 'number' ? m.num_turns : undefined,
+          numTurns,
           contextWindow: usage[0]?.contextWindow,
           stopReason: m.stop_reason as string | undefined,
-          text: typeof m.result === 'string' ? m.result : undefined
+          text: typeof m.result === 'string' ? m.result : undefined,
+          /** 本地斜杠命令（/cost、/rename…）造成的“回合”：渲染层不显示「回合结束」行 */
+          local: localTurn
         })
         return
       }
