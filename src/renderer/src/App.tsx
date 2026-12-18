@@ -111,6 +111,8 @@ export function App(): React.JSX.Element {
   const [turnStartedAt, setTurnStartedAt] = useState<number | null>(null)
   const [sugIndex, setSugIndex] = useState(0)
   const [sugDismissed, setSugDismissed] = useState(false)
+  const [phase, setPhase] = useState<string | null>(null)
+  const [thinkingTokens, setThinkingTokens] = useState(0)
   const settingsRef = useRef(settings)
   const titleRef = useRef('CC Desktop')
   const stickRef = useRef(true)
@@ -265,6 +267,8 @@ export function App(): React.JSX.Element {
           return
         case 'text-delta':
           setStreamedChars((n) => n + ev.text.length)
+          // 开始出正文 → 不再处于思考阶段
+          setThinkingTokens((n) => (n === 0 ? n : 0))
           setItems((prev) => appendDelta(prev, 'text', ev.text))
           return
         case 'thinking-delta':
@@ -348,9 +352,21 @@ export function App(): React.JSX.Element {
           })
           return
         }
+        case 'status': {
+          setPhase(
+            ev.status === 'compacting' ? '压缩上下文…' : ev.status === 'requesting' ? '请求中…' : null
+          )
+          return
+        }
+        case 'thinking-tokens': {
+          setThinkingTokens(ev.estimated)
+          return
+        }
         case 'closed':
           startedRef.current = false
           setPending(0)
+          setPhase(null)
+          setThinkingTokens(0)
           return
       }
     },
@@ -537,6 +553,8 @@ export function App(): React.JSX.Element {
       })
     }
     setStreamedChars(0)
+    setPhase(null)
+    setThinkingTokens(0)
     setTurnStartedAt(Date.now())
     setSugIndex(0)
     setSugDismissed(false)
@@ -1274,6 +1292,8 @@ export function App(): React.JSX.Element {
                 busy={busy}
                 streamedChars={streamedChars}
                 turnStartedAt={turnStartedAt}
+                phase={phase}
+                thinkingTokens={thinkingTokens}
               />
             </div>
           </footer>

@@ -39,6 +39,41 @@ export function buildChildEnv(
   return env
 }
 
+/**
+ * SDK 会发的 `system` 子类型（见 node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts）。
+ * init / api_error / status / thinking_tokens 在 handle() 里显式处理；下面这些是
+ * 「已知但当前不在 UI 呈现」的，静默忽略，不再弹「已忽略未知事件类型」；
+ * 只有真正陌生的子类型才走 noteUnknown。
+ */
+const KNOWN_SYSTEM_SUBTYPES = new Set([
+  'api_retry',
+  'background_tasks_changed',
+  'commands_changed',
+  'compact_boundary',
+  'control_request_progress',
+  'elicitation_complete',
+  'files_persisted',
+  'hook_progress',
+  'hook_response',
+  'hook_started',
+  'informational',
+  'local_command_output',
+  'memory_recall',
+  'mirror_error',
+  'model_refusal_fallback',
+  'model_refusal_no_fallback',
+  'notification',
+  'permission_denied',
+  'plugin_install',
+  'session_state_changed',
+  'session_writes_lost',
+  'task_notification',
+  'task_progress',
+  'task_started',
+  'task_updated',
+  'worker_shutting_down'
+])
+
 /** 可暂停/续写的消息队列，作为 query() 的流式输入 */
 class PromptStream implements AsyncIterable<SDKUserMessage> {
   private readonly items: SDKUserMessage[] = []
@@ -284,6 +319,30 @@ export class AgentHost {
         } else if (subtype === 'api_error') {
           const error = m.error as { message?: string } | undefined
           this.emit({ type: 'notice', level: 'error', text: String(error?.message ?? 'api_error') })
+        } else if (subtype === 'status') {
+          // 阶段提示：status 为 'compacting' | 'requesting' | null，null 表示阶段结束
+          const compactResult = typeof m.compact_result === 'string' ? m.compact_result : undefined
+          const compactError = typeof m.compact_error === 'string' ? m.compact_error : undefined
+          this.emit({
+            type: 'status',
+            status: typeof m.status === 'string' ? m.status : null,
+            compactResult,
+            compactError
+          })
+          if (compactResult === 'failed' && compactError) {
+            this.emit({ type: 'notice', level: 'warn', text: `上下文压缩失败：${compactError}` })
+          }
+        } else if (subtype === 'thinking_tokens') {
+          const estimated = Number(m.estimated_tokens ?? 0)
+          if (Number.isFinite(estimated)) {
+            this.emit({
+              type: 'thinking-tokens',
+              estimated,
+              delta: Number(m.estimated_tokens_delta ?? 0) || 0
+            })
+          }
+        } else if (KNOWN_SYSTEM_SUBTYPES.has(subtype)) {
+          // 已知但当前不在 UI 呈现，静默忽略
         } else {
           this.noteUnknown(`system:${subtype}`)
         }

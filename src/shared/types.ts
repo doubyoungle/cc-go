@@ -212,6 +212,19 @@ export type AgentEvent =
       numTurns?: number
     }
   | {
+      /** system:status —— 压缩上下文 / 请求中 等阶段提示（null 表示阶段结束） */
+      type: 'status'
+      status: string | null
+      compactResult?: string
+      compactError?: string
+    }
+  | {
+      /** system:thinking_tokens —— 思考阶段（redacted thinking）的估算 token 进度 */
+      type: 'thinking-tokens'
+      estimated: number
+      delta: number
+    }
+  | {
       type: 'result'
       subtype: string
       isError: boolean

@@ -823,6 +823,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>打包版发消息时报 <code>Claude Code native binary at ...\app.asar\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe exists but failed to launch</code>：SDK 在 asar 内 <code>require.resolve</code> 得到的是 asar 虚拟路径，文件“存在”但无法 spawn（<code>asarUnpack</code> 已把二进制解到 <code>app.asar.unpacked</code>）。</td>
 <td>新增 <code>src/main/binary.ts</code> 的 <code>resolveClaudeExecutable(appPath, resourcesPath)</code>：<code>CC_DESKTOP_CLAUDE_PATH</code> 覆盖 → <code>resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe</code>（打包）→ <code>&lt;appPath&gt;/node_modules/...</code>（开发）；<code>index.ts</code> 的 <code>agent:start</code> 以 <code>pathToClaudeCodeExecutable</code> 传给 SDK。实测：打包版（<code>electron-builder --dir</code> + NSIS 安装到 <code>%LOCALAPPDATA%\Programs\cc-desktop</code>）发消息成功拿到回复。</td>
 </tr>
+<tr>
+<td>10.17</td>
+<td>fix(system 事件)：<code>system:status</code> / <code>system:thinking_tokens</code> 不再报「未知事件类型」</td>
+<td>这两类 system 事件原先落进 <code>noteUnknown</code>，界面弹「已忽略未知事件类型：system:status, system:thinking_tokens」。</td>
+<td><code>agent.ts</code>：<code>status</code> → 新 <code>status</code> 事件（<code>compacting</code> / <code>requesting</code> / <code>null</code>，压缩失败再发 <code>warn</code> 通知）；<code>thinking_tokens</code> → 新 <code>thinking-tokens</code> 事件（<code>estimated</code> / <code>delta</code>）；SDK 里其余 26 个 <code>system</code> 子类型进 <code>KNOWN_SYSTEM_SUBTYPES</code> 静默忽略。<code>types.ts</code> 扩展 <code>AgentEvent</code>；<code>App.tsx</code> 新增 <code>phase</code> / <code>thinkingTokens</code> 状态并在发送 / 出正文 / 结果 / 关闭时清空；<code>ContextStatusLine</code> 末尾显示阶段或「思考中 ≈ N tokens」。探针 <code>sys-events-probe.mjs</code> 6 项断言全过；<code>check:ui</code> 仍 52/52。</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

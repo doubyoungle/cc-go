@@ -400,10 +400,14 @@ export interface ContextStatusLineProps {
   /** 本轮已流式输出的字符数（估算实时速度用） */
   streamedChars: number
   turnStartedAt: number | null
+  /** system:status 阶段提示（如「压缩上下文…」），null 表示无 */
+  phase?: string | null
+  /** system:thinking_tokens 估算的思考 token 数（0 表示未在思考） */
+  thinkingTokens?: number
 }
 
 export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Element {
-  const { usage, busy, streamedChars, turnStartedAt } = props
+  const { usage, busy, streamedChars, turnStartedAt, phase, thinkingTokens } = props
   const [open, setOpen] = useState(false)
   const [, setTick] = useState(0)
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -486,6 +490,22 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
         ·
       </span>
       <span className={`statusline-text statusline-rate ${rateEstimated ? 'estimated' : ''}`}>{rateText}</span>
+      {phase && (
+        <>
+          <span className="statusline-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="statusline-text statusline-phase">{phase}</span>
+        </>
+      )}
+      {!phase && (thinkingTokens ?? 0) > 0 && (
+        <>
+          <span className="statusline-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="statusline-text statusline-thinking">思考中 ≈ {fmtTokens(thinkingTokens ?? 0)} tokens</span>
+        </>
+      )}
       {usage.costUsd !== undefined && usage.costUsd > 0 && (
         <>
           <span className="statusline-sep" aria-hidden="true">
