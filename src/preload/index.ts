@@ -89,6 +89,7 @@ const api: CcApi = {
   notify: (payload: { title: string; body: string }): Promise<void> => ipcRenderer.invoke('notify', payload),
   getDiagnostics: (): Promise<DiagnosticsSnapshot> => ipcRenderer.invoke('diagnostics:get'),
   clearDiagnostics: (): Promise<void> => ipcRenderer.invoke('diagnostics:clear'),
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', url),
   onMenuAction: (cb: (action: MenuAction) => void) => {
     const listener = (_event: unknown, payload: MenuAction): void => cb(payload)
     ipcRenderer.on('menu:action', listener)

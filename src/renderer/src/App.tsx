@@ -19,6 +19,7 @@ import { ToolCard, ToolPreview } from './ToolCard'
 import { TitleBar, THEME_LABEL } from './TitleBar'
 import { SessionRow } from './SessionRow'
 import { Diagnostics } from './Diagnostics'
+import { Markdown } from './Markdown'
 
 type Item = ChatItem
 
@@ -1113,7 +1114,11 @@ const MessageRow = memo(function MessageRow({
                 <div className="pre">{item.thinking}</div>
               </details>
             )}
-            <div className="text">{item.text || (item.open ? '…' : '(空回复)')}</div>
+            {item.text ? (
+              <Markdown text={item.text} />
+            ) : (
+              <div className="text">{item.open ? '…' : '(空回复)'}</div>
+            )}
           </div>
         </div>
       )

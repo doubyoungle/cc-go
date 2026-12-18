@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5（对话界面重排）已完成**：单列限宽对话流 + PI-Desktop 风格圆角输入壳，去掉右栏与顶部工具栏，消息去标签。此前 M4 已完成（自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包）。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.1 已完成**：对话界面按 PI-Desktop / ChatGPT Desktop 重排（两栏布局、限宽 820 对话流、限宽 768 圆角输入壳、去标签），并且**助手消息现在是真实 Markdown 渲染**（GFM 表格/列表/任务列表、代码高亮、代码块语言标签 + 复制、外链走系统浏览器）。此前 M4 已完成（自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包）。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -196,6 +196,35 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 | 诊断中心 | 4 个 tab（最近事件 / stderr / API 错误 / 预检），预检页显示 `设置文件 …/settings.json` |
 
 检查：`npm run typecheck` 0 error；`electron-vite build` 通过（renderer 646 kB、css 27.1 kB）；dev 与打包版 `check:ui` 均 25/25、stderr 可疑 0。截图在 `%USERPROFILE%\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\shots\`（chat-dark.png / chat-light.png / empty-dark.png / gallery.html）。
+## M5.1 验证记录（2026-12-18）· 助手消息 Markdown 渲染
+
+此前助手消息是 `white-space: pre-wrap` 的纯文本（`code`、`## 标题`、表格都按原文显示）。现在改为真实 Markdown 渲染：
+
+| 项 | 实现 |
+|---|---|
+| 渲染器 | `react-markdown` 10 + `remark-gfm` 4（表格 / 任务列表 / 删除线 / 自动链接）+ `rehype-highlight` 7（highlight.js 代码高亮，`detect: true`、`ignoreMissing: true`） |
+| 组件 | 新增 `src/renderer/src/Markdown.tsx`（`memo`，流式增量也实时渲染）；代码块外包 `.code-block`：头部 = 语言标签（取 `language-xxx`）+ 复制按钮（`navigator.clipboard`）；`table` 包 `.md-table-wrap` 支持横向滚动 |
+| 外链 | Markdown 里的 `<a>` 不导航应用窗口：`preventDefault` → IPC `app:openExternal` → `shell.openExternal`（仅 `http(s):` / `mailto:`） |
+| 样式 | 新增 `src/renderer/src/markdown.css`（由 `Markdown.tsx` 引入）：标题 / 段落 / 列表 / 任务列表 checkbox / 引用 / 表格 / 行内代码 / 链接 / 图片 / 代码块 / hljs token 配色，深色 + 浅色两套 |
+| 用户消息 | 仍为纯文本气泡（不渲染 Markdown） |
+| 依赖 | 均在 devDependencies（Vite 打进 renderer，不进 app 的 dependencies）：`react-markdown ^10.1.0`、`remark-gfm ^4.0.1`、`rehype-highlight ^7.0.2`；renderer 包 646 kB → 1,547 kB |
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run check:md`（新增，无 GUI） | **16/16**：esbuild 打包 `Markdown.tsx` + `react-dom/server` 渲染 GFM 样例，断言 h1/h2、`<strong>/<em>/<del>`、行内 `<code>`、`<a href>`、嵌套 `<ul>`、`<ol>`、任务列表 checkbox、`<blockquote>`、`<table>/<th>/<td>`、代码块语言标签、复制按钮、`hljs-*` token、`<hr>`、`<img>`、无围栏泄漏、纯文本也走 `<p>` |
+| `npm run check:ui`（dev，28 项） | 新增 3 项全过：真实会话 `.md` 块 9、标题 20、段落 44、列表 9、表格 2、链接 6、加粗 20、行内代码 42、代码块 6 / hljs 6、代码头 `text复制`、无源码围栏 / `## ` 泄漏；用户气泡无 `.md` |
+| `check:ui`（打包版） | 同样 **28/28** 通过 |
+| `npm run typecheck` | 0 error |
+| `electron-vite build` | 通过：renderer 1,547.56 kB、css 34.00 kB；`out/` 全部文件无 NUL |
+| NSIS | 重打 `release/cc-desktop-0.1.0-setup.exe`（含本次渲染器） |
+| 截图 | `scratch/.../shots/` 三张已重抓（现在能看到渲染后的标题、列表、表格、代码块高亮） |
+
+顺带处理的两件事：
+- 编辑工具把 `src/renderer/src/styles.css` 整文件写成了 NUL 字节（第二次发生，上一次是 `out/renderer/index.html`），导致样式完全失效；已用 git 恢复，并把 Markdown 样式放进独立 `markdown.css` 不再动大文件。`check:ui` 开头新增守卫：构建产物含 NUL 字节立即失败。
+- `check:ui` 的通知 / 托盘开关断言改为按原始值恢复（不再假设默认 true/false）。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -205,4 +234,5 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - ✅ **M4（UI/UX）**（2026-12-18）：无系统边框 + 自绘 46 px 标题栏（拖拽区、侧栏开关/新会话按钮、诊断/主题按钮、120 px 窗口控制区、`window:control` IPC 与 `window:maximized` 事件）、PI-Desktop 风格会话操作（「⋯」/右键菜单：重命名 / 从此处分叉（标题 `(branch)`）/ 归档·恢复 / 删除行内二次确认，运行中禁删，Esc·外部点击关闭）、侧栏「显示已归档」开关、目录/模型/effort/权限移入 `.chat-toolbar`
 - ✅ **M4（打磨与分发主体）**（2026-12-18）：应用设置（`%APPDATA%\\cc-desktop\\settings.json`）、主题 auto/light/dark、全局快捷键（Ctrl+N/B/K/./D）、托盘（显示/新会话/诊断/退出）、系统通知、诊断中心（环形缓冲 + 复制报告 + 剪贴板 `claude --resume`）、性能（memo + content-visibility + 智能滚动）、应用图标（零依赖生成 PNG/ICO）与 NSIS 安装包 `release/cc-desktop-0.1.0-setup.exe`
 - ✅ **M5（对话界面重排）**（2026-12-18）：去掉右栏预检面板与顶部工具栏；对话流限宽 820px 居中，输入壳限宽 768px 悬浮居中（附件 / 目录 / 模型 / effort / 权限 / 中断 / 发送全部收进壳内）；消息去标签（用户右对齐气泡、助手纯正文、提示小条、结算胶囊）；工具卡改为单行摘要 + 展开详情；整份 CSS 重写（tokens 对齐 PI-Desktop，浅色主题同步）
+- ✅ **M5.1（Markdown 渲染）**（2026-12-18）：助手消息改用 react-markdown + remark-gfm + rehype-highlight 真实渲染（标题 / 列表 / 表格 / 任务列表 / 引用 / 行内代码 / 链接 / 图片 / 代码块高亮），代码块带语言标签 + 复制按钮，外链走系统浏览器（IPC `app:openExternal`）；新增 `npm run check:md`（16 项），`check:ui` 升至 28 项
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

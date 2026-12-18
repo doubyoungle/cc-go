@@ -22,6 +22,22 @@ if (!exeFromEnv && !fs.existsSync(path.join(ROOT, 'out', 'main', 'index.js'))) {
   process.exit(1)
 }
 
+// 产物完整性：此前编辑工具两次把构建/源文件写成 NUL 字节，导致样式或页面空白；这里先挡一道
+if (!exeFromEnv) {
+  const genDir = path.join(ROOT, 'out', 'renderer')
+  const assetsDir = path.join(genDir, 'assets')
+  const generated = [
+    path.join(genDir, 'index.html'),
+    ...(fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir).map((f) => path.join(assetsDir, f)) : [])
+  ]
+  for (const f of generated) {
+    if (fs.readFileSync(f).includes(0)) {
+      console.error(`构建产物损坏（含 NUL 字节）：${f} —— 请重新运行 npm run build`)
+      process.exit(1)
+    }
+  }
+}
+
 // CC_UI_EXE 指向打包后的 cc-desktop.exe 时，直接用该可执行文件启动（启动参数不带 '.'）
 const appArgs = exeFromEnv ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`]
 const child = spawn(exe, appArgs, { cwd: exeFromEnv ? path.dirname(exeFromEnv) : ROOT, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -261,6 +277,25 @@ const EXPR = `(async () => {
         };
       })()
     : null;
+  // --- Markdown 渲染（M5.1）：助手消息应产出真实 HTML，而不是纯文本 ---
+  const mdEl = document.querySelector('.md');
+  out.md = {
+    blocks: document.querySelectorAll('.md').length,
+    headings: document.querySelectorAll('.md h1, .md h2, .md h3, .md h4').length,
+    paras: document.querySelectorAll('.md p').length,
+    lists: document.querySelectorAll('.md ul, .md ol').length,
+    tables: document.querySelectorAll('.md table').length,
+    links: document.querySelectorAll('.md a').length,
+    strong: document.querySelectorAll('.md strong').length,
+    inlineCode: document.querySelectorAll('.md :not(pre) > code').length,
+    codeBlocks: document.querySelectorAll('.code-block').length,
+    hljs: document.querySelectorAll('.code-block code[class*="hljs"]').length,
+    codeHead: document.querySelector('.code-block .code-head')?.textContent?.trim() ?? null,
+    rawFence: (mdEl?.textContent || '').includes(String.fromCharCode(96, 96, 96)),
+    rawHeading: (mdEl?.textContent || '').includes('## '),
+    mdOverflowX: mdEl ? Math.round(mdEl.getBoundingClientRect().width) : null,
+    userBubbleHasMd: !!document.querySelector('.row.user .bubble .md')
+  };
 
   // --- 性能样式：离屏消息跳过渲染 ---
   const msg = document.querySelector('.messages');
@@ -314,14 +349,18 @@ if (parsed && !parsed.error) {
   check('诊断中心 Esc 关闭', parsed.diagClosedByEsc === true)
   check('Ctrl+D 开关诊断中心', parsed.diagOpenByShortcut === true && parsed.diagToggledOff === true)
   check('Ctrl+K 聚焦输入框', parsed.focusedTag === 'TEXTAREA', String(parsed.focusedTag))
-  check('通知开关可切换并持久化', parsed.notifToggle && parsed.notifToggle.before !== parsed.notifToggle.after && parsed.notifToggle.persisted === (parsed.notifToggle.after === 'true') && parsed.notifRestored === true, JSON.stringify(parsed.notifToggle))
-  check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === false, JSON.stringify(parsed.trayToggle))
+  check('通知开关可切换并持久化', parsed.notifToggle && parsed.notifToggle.before !== parsed.notifToggle.after && parsed.notifToggle.persisted === (parsed.notifToggle.after === 'true') && parsed.notifRestored === (parsed.notifToggle.before === 'true'), JSON.stringify(parsed.notifToggle))
+  check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === (parsed.trayToggle.before === 'true'), JSON.stringify(parsed.trayToggle))
   check('消息行启用 content-visibility', parsed.contentVisibility === 'auto', String(parsed.contentVisibility))
   check('对话区：无右栏/无工具栏/无消息标签', parsed.noChatToolbar === true && parsed.noSidePanel === true && parsed.layoutChildren === 2 && parsed.rows && parsed.rows.tag === 0, JSON.stringify({ noToolbar: parsed.noChatToolbar, noSide: parsed.noSidePanel, layout: parsed.layoutChildren, rows: parsed.rows }))
   check('对话流限宽 820px 且居中', parsed.threadMaxWidth === '820px' && parsed.threadWidth <= 820 && Math.abs(parsed.threadLeftGap - parsed.threadRightGap) <= 2, `${parsed.threadWidth}px / gaps ${parsed.threadLeftGap}:${parsed.threadRightGap}`)
   check('输入壳限宽 768px、3 个下拉 + 发送按钮', parsed.composerMaxWidth === '768px' && parsed.composerWidth <= 768 && parsed.composerSelects === 3 && parsed.hasSendBtn === true, `${parsed.composerWidth}px / selects ${parsed.composerSelects}`)
   check('会话消息渲染：用户气泡右对齐 + 无标签', parsed.rows && parsed.rows.tag === 0 && parsed.rows.user + parsed.rows.assistant + parsed.rows.tool > 0 && (!parsed.bubble || (parsed.bubble.rightGap <= 4 && /^18px/.test(parsed.bubble.radius))), JSON.stringify({ rows: parsed.rows, bubble: parsed.bubble }))
   check('工具卡片单行摘要（圆角 12px、头部 ≤ 40px）', !parsed.toolCard || (parsed.toolCard.radius === '12px' && parsed.toolCard.headHeight !== null && parsed.toolCard.headHeight <= 40), JSON.stringify(parsed.toolCard))
+  const md = parsed.md || {}
+  check('助手消息渲染 Markdown（.md 块、无源码围栏/标题泄漏）', md.blocks > 0 && md.rawFence === false && md.rawHeading === false && md.paras + md.headings > 0, JSON.stringify({ blocks: md.blocks, paras: md.paras, headings: md.headings, rawFence: md.rawFence, rawHeading: md.rawHeading }))
+  check('Markdown 结构：列表 + 代码块 + hljs 高亮 + 代码头', md.lists > 0 && md.codeBlocks > 0 && md.hljs > 0 && typeof md.codeHead === 'string' && md.codeHead.length > 0, JSON.stringify({ lists: md.lists, codeBlocks: md.codeBlocks, hljs: md.hljs, codeHead: md.codeHead }))
+  check('用户气泡保持纯文本（不渲染 Markdown）', md.userBubbleHasMd === false)
   check('Ctrl+N 新建会话清空消息', /开始新的对话|还没有消息/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))

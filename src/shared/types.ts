@@ -241,6 +241,8 @@ export interface CcApi {
   notify: (payload: { title: string; body: string }) => Promise<void>
   getDiagnostics: () => Promise<DiagnosticsSnapshot>
   clearDiagnostics: () => Promise<void>
+  /** 用系统浏览器打开 Markdown 里的外链 */
+  openExternal: (url: string) => Promise<void>
   onMenuAction: (cb: (action: MenuAction) => void) => () => void
 }
 

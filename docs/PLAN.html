@@ -770,6 +770,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>参照 PI-Desktop 的 <code>thread-content</code>/<code>composer-stack</code>/<code>composer-shell</code>/<code>tool-row-summary</code> 实测值；<code>check:ui</code> 增加 6 项布局/风格断言（共 25 项）；不改变任何会话/权限/协议行为</td>
 </tr>
 </tbody></table>
+<p>| 10.9 | 助手消息渲染 | <strong>真实 Markdown</strong>：<code>react-markdown</code> + <code>remark-gfm</code> + <code>rehype-highlight</code>（devDependencies，由 Vite 打进 renderer）；流式增量也实时解析；代码块头部带语言标签 + 复制按钮；GFM 表格包横向滚动容器；外链经 IPC <code>app:openExternal</code> 交系统浏览器；样式独立在 <code>markdown.css</code>（深/浅两套 token）；用户气泡保持纯文本 | <code>check:md</code> 16 项无 GUI 断言 + <code>check:ui</code> 3 项真实会话断言（<code>.md</code> 9 块 / 20 标题 / 44 段落 / 6 代码块全高亮）；未引入 KaTeX（公式仍按源码显示，需要时再加 remark-math + rehype-katex） |</p>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>
 <p><strong>隐藏规则（源码级确认）</strong>：SDK 与 CLI 共用的判定函数 <code>_K(head, tail)</code>（<code>sdk.mjs</code> 内）只在以下任一条件成立时才把会话从默认列表中隐藏：</p>

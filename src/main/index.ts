@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -192,6 +192,13 @@ function registerIpc(): void {
     buildDiagnostics(await getClaudeHome(), appSettingsPath())
   )
   ipcMain.handle('diagnostics:clear', () => clearDiagnostics())
+
+  // Markdown 里的链接用系统浏览器打开，避免把应用窗口导航走
+  ipcMain.handle('app:openExternal', async (_event, url: string) => {
+    if (typeof url !== 'string') return
+    if (!/^https?:\/\//i.test(url) && !/^mailto:/i.test(url)) return
+    await shell.openExternal(url)
+  })
 
   // 自绘标题栏的窗口控制（与 PI-Desktop 相同的 action 命名）
   ipcMain.handle('window:control', (_event, action: WindowControlAction) => {

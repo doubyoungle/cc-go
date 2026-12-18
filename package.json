@@ -23,6 +23,7 @@
     "smoke": "node scripts/smoke-agent.mjs",
     "icon": "node scripts/make-icon.mjs",
     "check:ui": "node scripts/check-ui.mjs",
+    "check:md": "node scripts/check-markdown.mjs",
     "dist:win": "node scripts/make-icon.mjs && npm run build && electron-builder --win --config electron-builder.yml"
   },
   "dependencies": {
@@ -35,9 +36,12 @@
     "electron": "45.8.1",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
-    "react": "19.3.1",
     "esbuild": "0.28.2",
+    "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
     "typescript": "5.9.3",
     "vite": "8.4.4"
   }
