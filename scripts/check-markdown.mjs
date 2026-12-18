@@ -33,7 +33,8 @@ await build({
   logLevel: 'silent',
   nodePaths: [path.join(ROOT, 'node_modules')],
   define: { 'process.env.NODE_ENV': '"production"' },
-  absWorkingDir: ROOT
+  absWorkingDir: ROOT,
+  loader: { '.woff2': 'empty', '.woff': 'empty', '.ttf': 'empty' }
 })
 
 const mod = await import(pathToFileURL(outfile).href)
@@ -68,6 +69,15 @@ const sample = [
   'function hello(name) { return `hi ${name}` }',
   '```',
   '',
+  '',
+  '行内公式 $E = mc^2$，以及金额 $5 和 $10 不应被当成公式。',
+  '',
+  '$$',
+  '\\int_0^1 x^2 \\, dx = \\frac{1}{3}',
+  '$$',
+  '',
+  '错误公式 $\\frac{1}{$ 应回退为错误提示。',
+  '',
   '---',
   '',
   '![图](https://example.com/a.png)'
@@ -95,6 +105,13 @@ const checks = [
   ['分隔线 <hr>', /<hr\/?>/.test(html)],
   ['图片 <img>', /<img src="https:\/\/example\.com\/a\.png"/.test(html)],
   ['源码围栏未泄漏（无 ``` 残留）', !html.includes('```')],
+  ['行内公式 KaTeX（class="katex"）', /class="katex"/.test(html) && html.includes('>E = mc^2</annotation>')],
+  ['块级公式 .katex-display + 公式源码保留', /class="katex-display"/.test(html) && /\\int_0\^1 x\^2/.test(html)],
+  ['公式错误兜底 .katex-error（不抛异常）', /class="katex-error"/.test(html)],
+  [
+    '金额 $5 和 $10 未被误判为公式',
+    html.includes('$5 和 $10') && !/annotation[^>]*>\s*5 和/.test(html)
+  ],
   ['纯文本也走 <p>', /^<div class="md"><p>纯文本，没有 markdown 语法。<\/p><\/div>$/.test(raw)]
 ]
 

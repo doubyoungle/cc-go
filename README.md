@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.1 已完成**：对话界面按 PI-Desktop / ChatGPT Desktop 重排（两栏布局、限宽 820 对话流、限宽 768 圆角输入壳、去标签），并且**助手消息现在是真实 Markdown 渲染**（GFM 表格/列表/任务列表、代码高亮、代码块语言标签 + 复制、外链走系统浏览器）。此前 M4 已完成（自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包）。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.2 已完成**：对话界面按 PI-Desktop / ChatGPT Desktop 重排（两栏布局、限宽 820 对话流、限宽 768 圆角输入壳、去标签），助手消息是**真实 Markdown 渲染**（GFM 表格/列表/任务列表、代码高亮、代码块语言标签 + 复制、外链走系统浏览器），并且支持**数学公式（KaTeX）**（行内 `$...$` / 块级 `$$...$$`，金额不误判）。此前 M4 已完成（自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包）。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -225,6 +225,35 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - 编辑工具把 `src/renderer/src/styles.css` 整文件写成了 NUL 字节（第二次发生，上一次是 `out/renderer/index.html`），导致样式完全失效；已用 git 恢复，并把 Markdown 样式放进独立 `markdown.css` 不再动大文件。`check:ui` 开头新增守卫：构建产物含 NUL 字节立即失败。
 - `check:ui` 的通知 / 托盘开关断言改为按原始值恢复（不再假设默认 true/false）。
 
+## M5.2 验证记录（2026-12-18）· 数学公式（KaTeX）
+
+助手消息里的 `$E = mc^2$`、`$$...$$` 现在渲染成真正的公式，不再按源码显示：
+
+| 项 | 实现 |
+|---|---|
+| 依赖 | `remark-math ^6.0.0`、`rehype-katex ^7.0.1`、`katex 0.16.47`（devDependencies，Vite 打进 renderer）。`katex` 显式锁 0.16.47 与 rehype-katex 的 `^0.16` 对齐，否则会装两份实例、样式与渲染版本错配 |
+| 语法 | 行内 `$...$`、块级 `$$...$$`，以及 ` ```math ` 围栏；`strict: 'ignore'` 不往控制台刷 KaTeX 警告 |
+| 容错 | 公式写错时 rehype-katex 回退成 `.katex-error`（带 `title` 报错原因），不会中断整条消息渲染 |
+| 金额不误判 | `remark-math` 默认把任何 `$...$` 当公式，正文里的 `$5 和 $10`、`$19.99 每人` 会被吃掉。加了一个 remark 插件：把「以数字开头且含空白 / 中日韩字符」的行内公式还原成原文（`$2+2$`、`$x^2$` 不受影响） |
+| 字体 | KaTeX 自带 woff2 / woff / ttf 三套共 60 个文件（1.07 MB）；Chromium 只要 woff2。`electron.vite.config.ts` 新增 `katexWoff2Only` 构建插件，去掉 `@font-face` 里的 woff / ttf 兜底项 → 只剩 19 个 woff2（256 kB） |
+| 样式 | `markdown.css` 追加 `.md .katex`（字号 1.06em、继承 `--fg`）、`.md .katex-display`（`overflow-x: auto` 防长公式溢出）、`.md .katex-error`（等宽 + 红色） |
+| CSP | `src/renderer/index.html` 的 CSP 一行未改；字体作为同源资源被 `default-src 'self'` 放行（`check:ui` 在真实窗口里验证过） |
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run check:md`（无 GUI） | **20/20**，新增 4 项：行内公式产出 `class="katex"` + `<annotation>E = mc^2</annotation>`；块级公式产出 `.katex-display` 且保留 `\int_0^1 x^2` 源码；错误公式产出 `.katex-error` 不抛异常；`$5 和 $10` 原文保留且未进 `<annotation>` |
+| `npm run check:ui`（dev，30 项） | 新增 2 项通过：`katexFaces=20`；`document.fonts.load('1em KaTeX_Main')` 返回 1；`.katex` 的 computed `font-family` = `KaTeX_Main, "Times New Roman", serif`；`.katex-display` 为 `block`。都在真实 Electron 窗口里测，等价于确认字体在 `file://` / asar 下可达 |
+| `check:ui`（打包版） | **30/30** |
+| `npm run typecheck` | 0 error |
+| 构建 | renderer js 2,083.84 kB（KaTeX 约 0.28 MB）、css 60.99 kB（+26.99 kB）、19 个 woff2（256 kB）；renderer 目录合计 2.40 MB |
+| NSIS | 重打 `release/cc-desktop-0.1.0-setup.exe`（238.8 MiB，比上一版 +0.5 MiB；省掉的 woff / ttf 抵掉一部分） |
+| 截图 | `scratch/.../shots/math-dark.png`、`math-light.png`（行内公式、积分、矩阵、求和、`\text{面积}`、金额不误判、错误公式兜底） |
+
+顺带处理：
+- `check:ui` 的 NUL 守卫此前会把字体等二进制产物误判为损坏，改为只扫文本产物（`.html/.css/.js/.mjs/.cjs/.json/.map/.svg`）。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -235,4 +264,5 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - ✅ **M4（打磨与分发主体）**（2026-12-18）：应用设置（`%APPDATA%\\cc-desktop\\settings.json`）、主题 auto/light/dark、全局快捷键（Ctrl+N/B/K/./D）、托盘（显示/新会话/诊断/退出）、系统通知、诊断中心（环形缓冲 + 复制报告 + 剪贴板 `claude --resume`）、性能（memo + content-visibility + 智能滚动）、应用图标（零依赖生成 PNG/ICO）与 NSIS 安装包 `release/cc-desktop-0.1.0-setup.exe`
 - ✅ **M5（对话界面重排）**（2026-12-18）：去掉右栏预检面板与顶部工具栏；对话流限宽 820px 居中，输入壳限宽 768px 悬浮居中（附件 / 目录 / 模型 / effort / 权限 / 中断 / 发送全部收进壳内）；消息去标签（用户右对齐气泡、助手纯正文、提示小条、结算胶囊）；工具卡改为单行摘要 + 展开详情；整份 CSS 重写（tokens 对齐 PI-Desktop，浅色主题同步）
 - ✅ **M5.1（Markdown 渲染）**（2026-12-18）：助手消息改用 react-markdown + remark-gfm + rehype-highlight 真实渲染（标题 / 列表 / 表格 / 任务列表 / 引用 / 行内代码 / 链接 / 图片 / 代码块高亮），代码块带语言标签 + 复制按钮，外链走系统浏览器（IPC `app:openExternal`）；新增 `npm run check:md`（16 项），`check:ui` 升至 28 项
+- ✅ **M5.2（数学公式 KaTeX）**（2026-12-18）：`remark-math` + `rehype-katex` + `katex 0.16.47`；行内 `$...$` / 块级 `$$...$$` / ` ```math ` 围栏，错误公式回退 `.katex-error`，金额（`$5 和 $10`）不误判；构建期只打包 woff2 字体（19 个 256 kB）；`check:md` 升至 20 项，`check:ui` 升至 30 项（新增 KaTeX 样式 + 字体加载断言）
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

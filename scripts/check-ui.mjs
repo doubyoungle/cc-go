@@ -26,9 +26,16 @@ if (!exeFromEnv && !fs.existsSync(path.join(ROOT, 'out', 'main', 'index.js'))) {
 if (!exeFromEnv) {
   const genDir = path.join(ROOT, 'out', 'renderer')
   const assetsDir = path.join(genDir, 'assets')
+  // 只扫文本产物；字体（woff2/woff/ttf）、图片等二进制文件天然含 NUL 字节
+  const textExt = /\.(html|css|js|mjs|cjs|json|map|svg)$/
   const generated = [
     path.join(genDir, 'index.html'),
-    ...(fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir).map((f) => path.join(assetsDir, f)) : [])
+    ...(fs.existsSync(assetsDir)
+      ? fs
+          .readdirSync(assetsDir)
+          .filter((f) => textExt.test(f))
+          .map((f) => path.join(assetsDir, f))
+      : [])
   ]
   for (const f of generated) {
     if (fs.readFileSync(f).includes(0)) {
@@ -297,6 +304,32 @@ const EXPR = `(async () => {
     userBubbleHasMd: !!document.querySelector('.row.user .bubble .md')
   };
 
+  // --- KaTeX 数学公式：样式生效 + 字体可从当前页面加载（CSP / asar 路径可达）---
+  let katexFontsLoaded = 0;
+  try {
+    katexFontsLoaded = (await document.fonts.load('1em "KaTeX_Main"')).length;
+  } catch {
+    katexFontsLoaded = 0;
+  }
+  const probeK = document.createElement('span');
+  probeK.className = 'katex';
+  probeK.style.cssText = 'position:absolute;visibility:hidden;left:-9999px';
+  probeK.textContent = 'x';
+  const probeD = document.createElement('span');
+  probeD.className = 'katex-display';
+  probeD.style.cssText = 'position:absolute;visibility:hidden;left:-9999px';
+  document.body.appendChild(probeK);
+  document.body.appendChild(probeD);
+  out.math = {
+    katexFaces: [...document.fonts].filter((f) => /KaTeX/.test(f.family)).length,
+    katexFontsLoaded,
+    katexFontFamily: getComputedStyle(probeK).fontFamily,
+    katexDisplay: getComputedStyle(probeD).display,
+    rendered: document.querySelectorAll('.md .katex').length
+  };
+  probeK.remove();
+  probeD.remove();
+
   // --- 性能样式：离屏消息跳过渲染 ---
   const msg = document.querySelector('.messages');
   out.messagesChildren = msg ? msg.children.length : 0;
@@ -362,6 +395,9 @@ if (parsed && !parsed.error) {
   check('Markdown 结构：列表 + 代码块 + hljs 高亮 + 代码头', md.lists > 0 && md.codeBlocks > 0 && md.hljs > 0 && typeof md.codeHead === 'string' && md.codeHead.length > 0, JSON.stringify({ lists: md.lists, codeBlocks: md.codeBlocks, hljs: md.hljs, codeHead: md.codeHead }))
   check('用户气泡保持纯文本（不渲染 Markdown）', md.userBubbleHasMd === false)
   check('Ctrl+N 新建会话清空消息', /开始新的对话|还没有消息/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
+  const math = parsed.math || {}
+  check('KaTeX 样式已生效（.katex 用 KaTeX_Main、.katex-display 为块级）', /KaTeX_Main/.test(math.katexFontFamily || '') && math.katexDisplay === 'block', JSON.stringify({ family: math.katexFontFamily, display: math.katexDisplay }))
+  check('KaTeX 字体可在页面内加载（CSP / 打包路径可达）', math.katexFaces > 0 && math.katexFontsLoaded > 0, JSON.stringify({ faces: math.katexFaces, loaded: math.katexFontsLoaded }))
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CC Desktop 可行性评估与实施规划</title>
+<title>CC Desktop · 实施计划</title>
 <style>
 :root{
   --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
@@ -769,8 +769,19 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td><strong>对齐 PI-Desktop / ChatGPT Desktop 的重排</strong>：两栏布局（侧栏 268 + 对话），删除右侧预检栏与顶部控件条（预检移入诊断中心第 4 个 tab）；对话流 <code>max-width:820px</code> 居中、输入壳 <code>max-width:768px</code> 圆角 20px 悬浮（模型/effort/权限/附件/目录/中断/发送都在壳内）；消息去「你/助手/提示」标签，用户右对齐气泡、助手纯正文、提示小条、结算胶囊；工具卡单行摘要 + 展开详情；样式表整体重写并同步浅色主题</td>
 <td>参照 PI-Desktop 的 <code>thread-content</code>/<code>composer-stack</code>/<code>composer-shell</code>/<code>tool-row-summary</code> 实测值；<code>check:ui</code> 增加 6 项布局/风格断言（共 25 项）；不改变任何会话/权限/协议行为</td>
 </tr>
+<tr>
+<td>10.9</td>
+<td>助手消息渲染</td>
+<td><strong>真实 Markdown</strong>：<code>react-markdown</code> + <code>remark-gfm</code> + <code>rehype-highlight</code>（devDependencies，由 Vite 打进 renderer）；流式增量也实时解析；代码块头部带语言标签 + 复制按钮；GFM 表格包横向滚动容器；外链经 IPC <code>app:openExternal</code> 交系统浏览器；样式独立在 <code>markdown.css</code>（深/浅两套 token）；用户气泡保持纯文本</td>
+<td><code>check:md</code> 16 项无 GUI 断言 + <code>check:ui</code> 3 项真实会话断言（<code>.md</code> 9 块 / 20 标题 / 44 段落 / 6 代码块全高亮）；KaTeX 数学公式随后在 §10.10 接入</td>
+</tr>
+<tr>
+<td>10.10</td>
+<td>数学公式（KaTeX）</td>
+<td><strong>接入 <code>remark-math</code> + <code>rehype-katex</code> + <code>katex</code></strong>（devDependencies；<code>katex</code> 锁 0.16.47 与 rehype-katex 的 <code>^0.16</code> 对齐，避免两份实例错配）；行内 <code>$...$</code>、块级 <code>$$...$$</code> 与 <code>```math</code> 围栏，<code>strict: &#39;ignore&#39;</code>；解析失败由 rehype-katex 回退成 <code>.katex-error</code>；自定义 remark 插件把「以数字开头且含空白 / 中日韩字符」的行内公式还原成原文，避免 <code>$5 和 $10</code> 被当成公式；构建期插件 <code>katexWoff2Only</code> 去掉 <code>@font-face</code> 的 woff / ttf 兜底项（60 文件 1.07 MB → 19 个 woff2 256 kB）；块级公式 <code>overflow-x: auto</code>；CSP 不改动</td>
+<td><code>check:md</code> 20 项（+4 项公式断言）+ <code>check:ui</code> 2 项运行期断言（<code>.katex</code> 命中 <code>KaTeX_Main</code>、<code>.katex-display</code> 为 block、<code>document.fonts.load(&#39;1em KaTeX_Main&#39;)</code> 成功）；renderer 2,083.84 kB js / 60.99 kB css</td>
+</tr>
 </tbody></table>
-<p>| 10.9 | 助手消息渲染 | <strong>真实 Markdown</strong>：<code>react-markdown</code> + <code>remark-gfm</code> + <code>rehype-highlight</code>（devDependencies，由 Vite 打进 renderer）；流式增量也实时解析；代码块头部带语言标签 + 复制按钮；GFM 表格包横向滚动容器；外链经 IPC <code>app:openExternal</code> 交系统浏览器；样式独立在 <code>markdown.css</code>（深/浅两套 token）；用户气泡保持纯文本 | <code>check:md</code> 16 项无 GUI 断言 + <code>check:ui</code> 3 项真实会话断言（<code>.md</code> 9 块 / 20 标题 / 44 段落 / 6 代码块全高亮）；未引入 KaTeX（公式仍按源码显示，需要时再加 remark-math + rehype-katex） |</p>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>
 <p><strong>隐藏规则（源码级确认）</strong>：SDK 与 CLI 共用的判定函数 <code>_K(head, tail)</code>（<code>sdk.mjs</code> 内）只在以下任一条件成立时才把会话从默认列表中隐藏：</p>
