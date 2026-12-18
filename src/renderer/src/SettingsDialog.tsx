@@ -300,6 +300,28 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                   </div>
                   <button onClick={props.onClearDiagnostics}>清空诊断缓冲</button>
                 </div>
+                <div className="set-row">
+                  <div>
+                    <div className="set-label">已删除项目的会话备份</div>
+                    <div className="set-desc">
+                      删除项目前会把 <code>~/.claude/projects/&lt;项目&gt;</code> 整个目录复制到这里（保留最近 10 份 /
+                      30 天）；把子目录拷回原处即可恢复对话。
+                    </div>
+                  </div>
+                  <div className="set-actions">
+                    <code className="set-path">
+                      {preflight?.userData ? `${preflight.userData}\\backups\\deleted-projects` : '—'}
+                    </code>
+                    <button
+                      onClick={() => {
+                        const dir = preflight?.userData ? `${preflight.userData}\\backups\\deleted-projects` : ''
+                        if (dir) props.onOpenPath(dir)
+                      }}
+                    >
+                      打开目录
+                    </button>
+                  </div>
+                </div>
               </>
             )}
 

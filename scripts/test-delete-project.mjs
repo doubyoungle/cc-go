@@ -74,9 +74,18 @@ const { deleteProjectByCwd } = mod
 
 const backupDir = path.join(fakeHome, 'backups')
 const resA = await deleteProjectByCwd('C:\\fake\\proj-a', { backupDir })
+const bAliveAfterA = fs.existsSync(dirB)
+
+// 会话记录（~/.claude/projects/<项目>）的备份
+const transcribedBackupRoot = path.join(backupDir, 'deleted-projects')
+const backupsAfterA = fs.existsSync(transcribedBackupRoot) ? fs.readdirSync(transcribedBackupRoot) : []
+const backupA = backupsAfterA.find((n) => n.startsWith('C--fake-proj-a-'))
+const backupAFiles = backupA
+  ? fs.readdirSync(path.join(transcribedBackupRoot, backupA), { recursive: true }).map(String)
+  : []
 
 const afterJson = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8'))
-const backupFiles = fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : []
+const backupFiles = (fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : []).filter((n) => n.endsWith('.bak.json'))
 const backupContent = backupFiles.length ? fs.readFileSync(path.join(backupDir, backupFiles[0]), 'utf8') : ''
 
 // 编码冲突保护：删除 C:\fake_x 不应删掉属于 C:\fake\x 的目录
@@ -85,16 +94,43 @@ const resCollide = await deleteProjectByCwd('C:\\fake_x', { backupDir })
 // 未知项目
 const resUnknown = await deleteProjectByCwd('C:\\fake\\does-not-exist', { backupDir })
 
+// 保留策略：塞 11 个更旧的目录（其中 1 个 40 天前），再删 proj-b → 只留最近 10 份且清掉过期
+fs.mkdirSync(transcribedBackupRoot, { recursive: true })
+const nowSec = Date.now() / 1000
+for (let i = 0; i < 11; i++) {
+  const d = path.join(transcribedBackupRoot, `dummy-20200101-0000${String(i).padStart(2, '0')}`)
+  fs.mkdirSync(d, { recursive: true })
+  const t = i === 0 ? nowSec - 40 * 24 * 3600 : nowSec - 3600
+  fs.utimesSync(d, t, t)
+}
+const resB = await deleteProjectByCwd('C:\\fake\\proj-b', { backupDir })
+const afterB = fs.existsSync(transcribedBackupRoot) ? fs.readdirSync(transcribedBackupRoot) : []
+const keptBackupA = afterB.some((n) => n.startsWith('C--fake-proj-a-'))
+const keptBackupB = afterB.some((n) => n.startsWith('C--fake-proj-b-'))
+const oldDummyKept = afterB.includes('dummy-20200101-000000')
+
+// 备份失败时不能删：把 deleted-projects 占成一个同名文件，让 mkdir/cp 失败
+const badBackupDir = path.join(fakeHome, 'bad-backups')
+fs.mkdirSync(badBackupDir, { recursive: true })
+fs.writeFileSync(path.join(badBackupDir, 'deleted-projects'), 'not a dir')
+const dirC = writeSession('C--fake-proj-c', 'dddd4444-0000-4000-8000-000000000001.jsonl', 'C:\\\\fake\\\\proj-c')
+const resBad = await deleteProjectByCwd('C:\\\\fake\\\\proj-c', { backupDir: badBackupDir })
+
 const checks = [
   ['返回 ok 且计数正确（2 会话 / 1 目录 / 移除了注册项）', resA.ok === true && resA.removedSessions === 2 && resA.removedDirs === 1 && resA.registryRemoved === true, JSON.stringify(resA)],
   ['~/.claude/projects/<A> 目录（含 memory 子目录）已删除', !fs.existsSync(dirA)],
-  ['其它项目目录未被波及（B 保留）', fs.existsSync(dirB)],
+  ['其它项目目录未被波及（删 A 时 B 保留）', bAliveAfterA],
   ['~/.claude.json 里该项目条目已移除', !('C:/fake/proj-a' in (afterJson.projects ?? {}))],
   ['~/.claude.json 其它项目与顶层键保持不变', 'C:/fake/proj-b' in afterJson.projects && 'C:/fake/other' in afterJson.projects && afterJson.numStartups === 7 && afterJson.keepMe === 'yes'],
   ['~/.claude.json 原有缩进格式保持（2 空格）', fs.readFileSync(claudeJsonPath, 'utf8').includes('\n  "numStartups": 7')],
   ['写前备份存在且内容等于原始文件', backupFiles.length === 1 && backupContent === originalJson, `${backupFiles.join(',')}`],
   ['编码冲突时不误删他人目录（C:\\fake_x）', resCollide.ok === true && resCollide.removedDirs === 0 && fs.existsSync(dirCollide), JSON.stringify(resCollide)],
-  ['未知项目返回 ok 且什么都没删', resUnknown.ok === true && resUnknown.removedDirs === 0 && resUnknown.registryRemoved === false, JSON.stringify(resUnknown)]
+  ['未知项目返回 ok 且什么都没删', resUnknown.ok === true && resUnknown.removedDirs === 0 && resUnknown.registryRemoved === false, JSON.stringify(resUnknown)],
+  ['删除前先把会话记录目录整体备份（jsonl + memory 都在）', !!backupA && backupAFiles.some((f) => f.endsWith('.jsonl')) && backupAFiles.some((f) => f.endsWith('notes.md')), JSON.stringify(backupAFiles)],
+  ['返回值带 backupPaths 且目录存在', Array.isArray(resA.backupPaths) && resA.backupPaths.length === 1 && fs.existsSync(resA.backupPaths[0]), JSON.stringify(resA.backupPaths)],
+  ['备份保留策略：最多 10 份（新的留、旧的删）', resB.ok === true && keptBackupA && keptBackupB && afterB.length === 10, JSON.stringify(afterB)],
+  ['过期备份（>30 天）被清理', !oldDummyKept],
+  ['备份失败时不删项目（返回错误且目录仍在）', resBad.ok === false && fs.existsSync(dirC), JSON.stringify(resBad)]
 ]
 
 let failed = 0

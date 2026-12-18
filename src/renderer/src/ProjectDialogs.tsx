@@ -57,7 +57,10 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps): React.JSX.
         <p className="pd-desc">将永久删除 {name}，此操作无法撤销。</p>
         <p className="pd-warn">
           <span aria-hidden="true">⚠</span>
-          <span>{sessionCount} 个会话及其对话记录将被永久删除。</span>
+          <span>
+            {sessionCount} 个会话及其对话记录将被永久删除（删除前会先把会话记录整体备份到{' '}
+            <code>backups\deleted-projects</code>，保留最近 10 份 / 30 天）。
+          </span>
         </p>
         {runningCount > 0 && (
           <p className="pd-warn">

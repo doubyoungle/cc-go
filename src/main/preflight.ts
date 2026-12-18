@@ -26,6 +26,7 @@ export async function buildPreflight(): Promise<PreflightSnapshot> {
     gateway,
     cli,
     models,
-    appVersion: app.getVersion()
+    appVersion: app.getVersion(),
+    userData: app.getPath('userData')
   }
 }

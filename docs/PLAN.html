@@ -835,6 +835,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>用户指出输入框建议应是 Claude Code 自己的提示而不是本地历史。SDK 支持 <code>options.promptSuggestions: true</code>，CLI 在每轮 <code>result</code> 后发 <code>prompt_suggestion</code>（最多一条）。</td>
 <td><code>agent.ts</code> 开 <code>promptSuggestions: true</code> 并把 <code>prompt_suggestion</code> 归一化成 <code>prompt-suggestion</code> 事件；<code>types.ts</code> 加该事件、删掉 <code>AppSettings.promptHistory</code>；<code>settings.ts</code> 去掉默认值与 <code>coerce</code>；<code>App.tsx</code> 删除发送时写 <code>promptHistory</code> 的逻辑，<code>suggestionList</code> 只由 <code>prompt-suggestion</code> + <code>/</code> 斜杠命令派生（空输入 = 该建议作占位，前缀匹配 = 幽灵补全）。实测：单元探针 PASS；真实回合拿到 <code>prompt-suggestion</code>（<code>review those changes</code>）；<code>check:ui</code> 50 项全过。</td>
 </tr>
+<tr>
+<td>10.19</td>
+<td>删除项目前先备份会话记录（兜底误删）</td>
+<td>原实现只备份 <code>~/.claude.json</code>（0.15 MB 登记表），会话 <code>jsonl</code> 直接 <code>rm -rf</code>；误删某项目后对话不可恢复（2026-12-18 SpaceMit 事故靠卷影副本才找回）。</td>
+<td><code>sessions.ts</code>：<code>deleteProjectByCwd</code> 在 <code>rm</code> 之前把 <code>~/.claude/projects/&lt;项目&gt;</code> 整体 <code>cp</code> 到 <code>&lt;backupDir&gt;/deleted-projects/&lt;目录名&gt;-&lt;YYYYMMDD-HHmmss&gt;/</code>；<strong>复制失败直接抛错 → 返回 <code>{ok:false}</code> 且不删</strong>；<code>pruneProjectBackups</code> 保留最近 10 份且不超过 30 天（按 mtime 倒序）；返回值加 <code>backupPaths</code>。界面：<code>DeleteProjectDialog</code> 文案注明已自动备份，<code>SettingsDialog</code> 路径与数据新增「已删除项目的会话备份」+ 打开目录（<code>PreflightSnapshot.userData</code>）。<code>npm run test:delproj</code> 9 → 14 项全过。</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

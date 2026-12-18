@@ -3,7 +3,7 @@
  * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
  */
 import { watch, type Dirent, type FSWatcher } from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -429,12 +429,67 @@ async function removeRegisteredProject(
   return { removed: true, backup }
 }
 
+/** 删除项目时：会话记录（~/.claude/projects/<项目>）的备份放在 <backupDir>/deleted-projects/ 下 */
+export const DELETED_PROJECTS_BACKUP_SUBDIR = 'deleted-projects'
+/** 会话备份保留策略：最多留最近 10 份，且最久 30 天 */
+export const PROJECT_BACKUP_KEEP = 10
+export const PROJECT_BACKUP_MAX_AGE_DAYS = 30
+
+function backupStamp(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
+/**
+ * 把 ~/.claude/projects/<项目> 目录整体复制到 <backupDir>/deleted-projects/。
+ * 任何一步失败都直接抛错 —— 调用方据此放弃删除（宁可不删，也不丢对话）。
+ */
+async function backupProjectDirs(dirs: string[], backupDir: string, stamp: string): Promise<string[]> {
+  const destRoot = path.join(backupDir, DELETED_PROJECTS_BACKUP_SUBDIR)
+  await mkdir(destRoot, { recursive: true })
+  const out: string[] = []
+  for (const d of dirs) {
+    const dest = path.join(destRoot, `${path.basename(d)}-${stamp}`)
+    await cp(d, dest, { recursive: true, force: true })
+    out.push(dest)
+  }
+  return out
+}
+
+/** 清理过期的会话备份：只留最近 PROJECT_BACKUP_KEEP 份、且不超过 PROJECT_BACKUP_MAX_AGE_DAYS 天 */
+async function pruneProjectBackups(backupDir: string): Promise<void> {
+  try {
+    const destRoot = path.join(backupDir, DELETED_PROJECTS_BACKUP_SUBDIR)
+    const ents = await readdir(destRoot, { withFileTypes: true })
+    const items: Array<{ full: string; name: string; mtime: number }> = []
+    for (const e of ents) {
+      if (!e.isDirectory()) continue
+      const full = path.join(destRoot, e.name)
+      const st = await stat(full).catch(() => null)
+      items.push({ full, name: e.name, mtime: st?.mtimeMs ?? 0 })
+    }
+    // 新的在前：先按 mtime 倒序（同一秒内再按名字倒序）
+    items.sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? 1 : a.name > b.name ? -1 : 0))
+    const now = Date.now()
+    const maxAge = PROJECT_BACKUP_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
+    for (let i = 0; i < items.length; i++) {
+      if (i >= PROJECT_BACKUP_KEEP || now - items[i].mtime > maxAge) {
+        await rm(items[i].full, { recursive: true, force: true }).catch(() => {})
+      }
+    }
+  } catch {
+    /* 清理失败不影响删除结果 */
+  }
+}
+
 /**
  * 删除整个项目：
  *  1. 删除 ~/.claude/projects/<项目> 下的会话记录目录（含子目录、项目记忆）；
  *  2. 从 ~/.claude.json 的 projects 里移除该项目；
  *  3. **不**删除项目在磁盘上的源码目录。
  * 目录归属按 jsonl 里的 cwd 校验，且只允许删除 ~/.claude/projects 之内的路径。
+ * 传入 backupDir 时，删除前先把会话记录目录整体复制到 <backupDir>/deleted-projects/；
+ * 复制失败会直接返回错误、不执行删除。
  */
 export async function deleteProjectByCwd(
   cwd: string,
@@ -450,6 +505,11 @@ export async function deleteProjectByCwd(
         throw new Error(`拒绝删除 ~/.claude/projects 之外的目录：${abs}`)
       }
     }
+    // 先备份会话记录目录（backupDir 存在时）；备份失败会抛错 → 直接进 catch，不删任何东西
+    const backupPaths: string[] = []
+    if (opts?.backupDir && dirs.length) {
+      backupPaths.push(...(await backupProjectDirs(dirs, opts.backupDir, backupStamp(new Date()))))
+    }
     let removedSessions = 0
     for (const d of dirs) {
       const names = await readdir(d).catch(() => [] as string[])
@@ -457,12 +517,14 @@ export async function deleteProjectByCwd(
       await rm(d, { recursive: true, force: true })
     }
     const reg = await removeRegisteredProject(cwd, opts?.backupDir)
+    if (opts?.backupDir && backupPaths.length) await pruneProjectBackups(opts.backupDir)
     return {
       ok: true,
       removedSessions,
       removedDirs: dirs.length,
       registryRemoved: reg.removed,
-      backupPath: reg.backup
+      backupPath: reg.backup,
+      backupPaths
     }
   } catch (err) {
     return { ok: false, error: errMsg(err) }

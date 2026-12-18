@@ -64,6 +64,8 @@ export interface PreflightSnapshot {
   models: ModelOption[]
   /** 桌面应用版本（CC Desktop，不是 CLI） */
   appVersion: string
+  /** 应用 userData 目录（%APPDATA%\cc-desktop）：backups / settings.json 都在这里 */
+  userData: string
 }
 
 /* ------------------------------ 会话 / 项目 ------------------------------ */
@@ -129,6 +131,8 @@ export interface ProjectDeleteResult extends MutationResult {
   registryRemoved?: boolean
   /** ~/.claude.json 的备份路径 */
   backupPath?: string
+  /** 会话记录目录（~/.claude/projects/<项目>）的备份路径：删除项目前会整体复制过去 */
+  backupPaths?: string[]
 }
 
 export interface ForkResult extends MutationResult {
