@@ -27,6 +27,7 @@ import type {
 import { resolveClaudeHome } from './config'
 import { appSettingsPath, applyThemeSource, getSettings, updateSettings } from './settings'
 import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
+import { resolveClaudeExecutable } from './binary'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
 import {
   deleteProjectByCwd,
@@ -358,6 +359,7 @@ function registerIpc(): void {
         permissionMode: input.permissionMode,
         effort: input.effort,
         appVersion: app.getVersion(),
+        executablePath: resolveClaudeExecutable(app.getAppPath(), process.resourcesPath),
         onEvent: (event) => {
           recordEvent(event)
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('agent:event', event)

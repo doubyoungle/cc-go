@@ -817,6 +817,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>点选模型后面板保持打开（焦点回到筛选框），方便接着调思考强度；点面板外或按 <code>Esc</code> 才关闭。</td>
 <td><a href="C:/Users/Administrator/Documents/cc-desktop/src/renderer/src/ComposerControls.tsx">ComposerControls.tsx</a> 模型选项 <code>onClick</code> 去掉 <code>setOpen(false)</code> 并回焦筛选框；<code>check:ui</code> 新增 1 项（共 52 项）：点选后仍开 → <code>Esc</code> 关 → 点外部关。</td>
 </tr>
+<tr>
+<td>10.16</td>
+<td>fix(packaging)：打包版无法启动 claude 原生二进制</td>
+<td>打包版发消息时报 <code>Claude Code native binary at ...\app.asar\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe exists but failed to launch</code>：SDK 在 asar 内 <code>require.resolve</code> 得到的是 asar 虚拟路径，文件“存在”但无法 spawn（<code>asarUnpack</code> 已把二进制解到 <code>app.asar.unpacked</code>）。</td>
+<td>新增 <code>src/main/binary.ts</code> 的 <code>resolveClaudeExecutable(appPath, resourcesPath)</code>：<code>CC_DESKTOP_CLAUDE_PATH</code> 覆盖 → <code>resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe</code>（打包）→ <code>&lt;appPath&gt;/node_modules/...</code>（开发）；<code>index.ts</code> 的 <code>agent:start</code> 以 <code>pathToClaudeCodeExecutable</code> 传给 SDK。实测：打包版（<code>electron-builder --dir</code> + NSIS 安装到 <code>%LOCALAPPDATA%\Programs\cc-desktop</code>）发消息成功拿到回复。</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>
