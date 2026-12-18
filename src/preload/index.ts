@@ -15,7 +15,8 @@ import type {
   PermissionRequestPayload,
   SessionListResult,
   SessionRef,
-  StartAgentInput
+  StartAgentInput,
+  WindowControlAction
 } from '../shared/types'
 
 const api: CcApi = {
@@ -64,11 +65,20 @@ const api: CcApi = {
     const listener = (_event: unknown, payload: PermissionRequestPayload): void => cb(payload)
     ipcRenderer.on('permission:request', listener)
     return () => ipcRenderer.removeListener('permission:request', listener)
-  }
-  ,
+  },
   listSubagents: (ref: SessionRef): Promise<string[]> => ipcRenderer.invoke('sessions:subagents', ref),
   loadSubagentMessages: (ref: SessionRef & { agentId: string }): Promise<ChatItem[]> =>
-    ipcRenderer.invoke('sessions:subagentMessages', ref)
+    ipcRenderer.invoke('sessions:subagentMessages', ref),
+
+  // 自绘标题栏
+  platform: process.platform,
+  windowControl: (action: WindowControlAction): Promise<{ maximized: boolean }> =>
+    ipcRenderer.invoke('window:control', action),
+  onWindowMaximized: (cb: (state: { maximized: boolean }) => void) => {
+    const listener = (_event: unknown, payload: { maximized: boolean }): void => cb(payload)
+    ipcRenderer.on('window:maximized', listener)
+    return () => ipcRenderer.removeListener('window:maximized', listener)
+  }
 }
 
 contextBridge.exposeInMainWorld('cc', api)

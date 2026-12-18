@@ -13,6 +13,8 @@ import type {
   SessionSummary
 } from '../../shared/types'
 import { ToolCard, ToolPreview } from './ToolCard'
+import { TitleBar } from './TitleBar'
+import { SessionRow } from './SessionRow'
 
 type Item = ChatItem
 
@@ -72,6 +74,8 @@ export function App(): React.JSX.Element {
   const [dialog, setDialog] = useState<DialogState>(null)
   const [dialogValue, setDialogValue] = useState('')
   const [loadingMore, setLoadingMore] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [showArchived, setShowArchived] = useState(false)
   const startedRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const fileSearchSeq = useRef(0)
@@ -466,7 +470,7 @@ export function App(): React.JSX.Element {
   }
 
   const doFork = async (s: SessionSummary): Promise<void> => {
-    const res = await window.cc.forkSession({ sessionId: s.sessionId, dir: s.cwd })
+    const res = await window.cc.forkSession({ sessionId: s.sessionId, dir: s.cwd, title: `${s.title} (branch)` })
     if (!res.ok || !res.sessionId) {
       pushNotice('error', res.error ?? '分叉失败')
       return
@@ -475,7 +479,7 @@ export function App(): React.JSX.Element {
     pushNotice('info', `已分叉为 ${res.sessionId.slice(0, 8)}…`)
     await openSession({
       sessionId: res.sessionId,
-      title: `${s.title} (fork)`,
+      title: `${s.title} (branch)`,
       cwd: s.cwd,
       lastModified: Date.now()
     })
@@ -534,105 +538,83 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">&gt;_</span>
-          <span className="name">CC Desktop</span>
-          <span className="version">0.1.0 · M2</span>
-        </div>
-        <div className="cwd">
-          <button onClick={pickDirectory}>选择目录</button>
-          <span className="path" title={cwd || '未选择'}>
-            {cwd || '（未选择工作目录）'}
-          </span>
-        </div>
-        <div className="spacer" />
-        <label className="model">
-          <span>模型</span>
-          <select value={model} onChange={(e) => void changeModel(e.target.value)} disabled={!preflight}>
-            {(preflight?.models ?? []).map((m) => (
-              <option key={m.model} value={m.model}>
-                {m.label ? `${m.label} · ${m.model}` : m.model}
-              </option>
-            ))}
-            {!preflight?.models?.length && <option value="">（来自 settings.json）</option>}
-          </select>
-        </label>
-        <label className="model">
-          <span>effort</span>
-          <select value={effort} onChange={(e) => void changeEffort(e.target.value as EffortLevelName)}>
-            {effortOptions.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="model">
-          <span>权限</span>
-          <select value={permissionMode} onChange={(e) => void changeMode(e.target.value as PermissionModeName)}>
-            {PERMISSION_MODES.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button onClick={() => void loadPreflight()}>重跑预检</button>
-        <button onClick={() => void startFreshSession(cwd || undefined)}>新会话</button>
-      </header>
+      <TitleBar
+        title={activeSummary?.title ?? 'CC Desktop'}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onNewSession={() => void startFreshSession(cwd || undefined)}
+      />
 
-      <main className="layout">
+      <main className={`layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
         <aside className="sidebar">
           <div className="sidebar-head">
             <span>项目 / 会话</span>
-            <button onClick={() => void loadSessions(false)} title="刷新列表">
-              刷新
-            </button>
+            <div className="sidebar-head-actions">
+              <button
+                className={`archived-toggle ${showArchived ? 'on' : ''}`}
+                title="显示或隐藏已归档会话"
+                aria-pressed={showArchived}
+                onClick={() => setShowArchived((v) => !v)}
+              >
+                {showArchived ? '隐藏已归档' : '显示已归档'}
+              </button>
+              <button onClick={() => void loadSessions(false)} title="刷新列表">
+                刷新
+              </button>
+            </div>
           </div>
           {listError && <p className="bad sidebar-msg">列表读取失败：{listError}</p>}
           {!list && !listError && <p className="sidebar-msg">加载中…</p>}
           <div className="projects">
-            {(list?.projects ?? []).map((p) => {
-              const key = p.cwd.toLowerCase()
-              const open = expanded[key] ?? false
-              return (
-                <div key={p.cwd} className="project">
-                  <button
-                    className={`project-head ${cwd === p.cwd ? 'current' : ''}`}
-                    onClick={() => {
-                      setExpanded((prev) => ({ ...prev, [key]: !open }))
-                      setCwd(p.cwd)
-                    }}
-                    title={p.cwd}
-                  >
-                    <span className="caret">{open ? '▾' : '▸'}</span>
-                    <span className="project-name">{p.name}</span>
-                    <span className="count">{p.sessions.length}</span>
-                  </button>
-                  {open && (
-                    <div className="sessions">
-                      {p.sessions.length === 0 && <div className="session-empty">（暂无会话）</div>}
-                      {p.sessions.map((s) => (
-                        <SessionRow
-                          key={s.sessionId}
-                          s={s}
-                          active={s.sessionId === activeSessionId}
-                          onOpen={() => void openSession(s)}
-                          onRename={() => {
-                            setDialogValue(s.customTitle || s.title)
-                            setDialog({ kind: 'rename', session: s })
-                          }}
-                          onFork={() => void doFork(s)}
-                          onArchive={() => void toggleArchive(s)}
-                          onDelete={() => setDialog({ kind: 'delete', session: s })}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+            {(list?.projects ?? [])
+              .map((p) => ({ ...p, visible: p.sessions.filter((s) => showArchived || !s.archived) }))
+              .map((p) => {
+                const key = p.cwd.toLowerCase()
+                const open = expanded[key] ?? false
+                const total = p.sessions.length
+                const shown = p.visible.length
+                return (
+                  <div key={p.cwd} className="project">
+                    <button
+                      className={`project-head ${cwd === p.cwd ? 'current' : ''}`}
+                      onClick={() => {
+                        setExpanded((prev) => ({ ...prev, [key]: !open }))
+                        setCwd(p.cwd)
+                      }}
+                      title={p.cwd}
+                    >
+                      <span className="caret">{open ? '▾' : '▸'}</span>
+                      <span className="project-name">{p.name}</span>
+                      <span className="count">{shown === total ? total : `${shown}/${total}`}</span>
+                    </button>
+                    {open && (
+                      <div className="sessions">
+                        {shown === 0 && (
+                          <div className="session-empty">
+                            {total === 0 ? '（暂无会话）' : `（已归档 ${total} 个，点上方「显示已归档」）`}
+                          </div>
+                        )}
+                        {p.visible.map((s) => (
+                          <SessionRow
+                            key={s.sessionId}
+                            s={s}
+                            active={s.sessionId === activeSessionId}
+                            running={s.sessionId === activeSessionId && pending > 0}
+                            onOpen={() => void openSession(s)}
+                            onRename={() => {
+                              setDialogValue(s.customTitle || s.title)
+                              setDialog({ kind: 'rename', session: s })
+                            }}
+                            onFork={() => void doFork(s)}
+                            onArchive={() => void toggleArchive(s)}
+                            onDelete={() => setDialog({ kind: 'delete', session: s })}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
           </div>
           {list?.hasMore && (
             <button className="load-more" onClick={() => void loadMore()} disabled={loadingMore}>
@@ -642,6 +624,51 @@ export function App(): React.JSX.Element {
         </aside>
 
         <section className="chat">
+          <div className="chat-toolbar">
+            <div className="cwd">
+              <button onClick={pickDirectory} title="选择工作目录">
+                目录
+              </button>
+              <span className="path" title={cwd || '未选择'}>
+                {cwd || '（未选择工作目录）'}
+              </span>
+            </div>
+            <div className="spacer" />
+            <label className="model">
+              <span>模型</span>
+              <select value={model} onChange={(e) => void changeModel(e.target.value)} disabled={!preflight}>
+                {(preflight?.models ?? []).map((m) => (
+                  <option key={m.model} value={m.model}>
+                    {m.label ? `${m.label} · ${m.model}` : m.model}
+                  </option>
+                ))}
+                {!preflight?.models?.length && <option value="">（来自 settings.json）</option>}
+              </select>
+            </label>
+            <label className="model">
+              <span>effort</span>
+              <select value={effort} onChange={(e) => void changeEffort(e.target.value as EffortLevelName)}>
+                {effortOptions.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="model">
+              <span>权限</span>
+              <select value={permissionMode} onChange={(e) => void changeMode(e.target.value as PermissionModeName)}>
+                {PERMISSION_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button onClick={() => void loadPreflight()} title="重跑环境预检">
+              预检
+            </button>
+          </div>
           <div className="messages" ref={scrollRef}>
             {items.length === 0 && (
               <div className="empty">
@@ -883,45 +910,6 @@ export function App(): React.JSX.Element {
 
 /* ----------------------------- 子组件 ----------------------------- */
 
-function SessionRow(props: {
-  s: SessionSummary
-  active: boolean
-  onOpen: () => void
-  onRename: () => void
-  onFork: () => void
-  onArchive: () => void
-  onDelete: () => void
-}): React.JSX.Element {
-  const { s, active } = props
-  return (
-    <div className={`session ${active ? 'active' : ''} ${s.archived ? 'archived' : ''}`}>
-      <button className="session-main" onClick={props.onOpen} title={`${s.title}\n${s.sessionId}`}>
-        <span className="session-title">{s.title}</span>
-        <span className="session-meta">
-          {relTime(s.lastModified)}
-          {s.gitBranch ? ` · ${s.gitBranch}` : ''}
-          {s.tag ? ` · #${s.tag}` : ''}
-          {s.archived ? ' · 已归档' : ''}
-        </span>
-      </button>
-      <div className="session-actions">
-        <button title="重命名" onClick={props.onRename}>
-          改
-        </button>
-        <button title="分叉" onClick={props.onFork}>
-          叉
-        </button>
-        <button title={s.archived ? '取消归档' : '归档'} onClick={props.onArchive}>
-          {s.archived ? '解' : '档'}
-        </button>
-        <button title="删除" className="danger" onClick={props.onDelete}>
-          删
-        </button>
-      </div>
-    </div>
-  )
-}
-
 function MessageRow({
   item,
   onLoadSubagents
@@ -1104,15 +1092,4 @@ function updateToolItem(
   patch: (t: Extract<Item, { kind: 'tool' }>) => Item
 ): Item[] {
   return items.map((it) => (it.kind === 'tool' && it.callId === callId ? patch(it) : it))
-}
-function relTime(ms: number): string {
-  const diff = Date.now() - ms
-  const min = Math.round(diff / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
-  const h = Math.round(min / 60)
-  if (h < 24) return `${h} 小时前`
-  const d = Math.round(h / 24)
-  if (d < 30) return `${d} 天前`
-  return new Date(ms).toLocaleDateString()
 }

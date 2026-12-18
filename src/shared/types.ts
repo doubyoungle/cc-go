@@ -227,7 +227,14 @@ export interface CcApi {
   /** M3：子代理记录（历史会话按需加载） */
   listSubagents: (ref: SessionRef) => Promise<string[]>
   loadSubagentMessages: (ref: SessionRef & { agentId: string }) => Promise<ChatItem[]>
+
+  // 自绘标题栏的窗口控制
+  platform: string
+  windowControl: (action: WindowControlAction) => Promise<{ maximized: boolean }>
+  onWindowMaximized: (cb: (state: { maximized: boolean }) => void) => () => void
 }
+
+export type WindowControlAction = 'getState' | 'minimize' | 'toggleMaximize' | 'close'
 
 export type EffortLevelName = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 

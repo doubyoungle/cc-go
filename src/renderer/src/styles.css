@@ -89,35 +89,99 @@ code,
   height: 100%;
 }
 
-.topbar {
+.titlebar {
+  flex: 0 0 46px;
+  height: 46px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 6px;
+  padding: 0 0 0 10px;
   background: var(--bg-soft);
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+  -webkit-app-region: drag;
+  user-select: none;
+  position: relative;
+  z-index: 20;
 }
 
-.brand {
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-left {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
 }
 
-.brand .logo {
-  font-family: var(--mono);
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.brand .name {
-  font-weight: 700;
-}
-
-.brand .version {
+.titlebar-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--fg-dim);
-  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.titlebar-right {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.title-nav-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: var(--fg-dim);
+}
+
+.title-nav-btn:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.window-controls {
+  display: flex;
+  align-items: stretch;
+  width: 120px;
+  height: 46px;
+  -webkit-app-region: no-drag;
+}
+
+.window-control-btn {
+  flex: 1;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--fg-dim);
+}
+
+.window-control-btn:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.window-control-btn.close:hover:not(:disabled) {
+  background: #d13438;
+  color: #fff;
 }
 
 .cwd {
@@ -161,6 +225,15 @@ code,
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 
 .messages {
@@ -403,6 +476,14 @@ details .result {
   grid-template-columns: 268px minmax(0, 1fr) 320px;
 }
 
+.layout.sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.layout.sidebar-collapsed .sidebar {
+  display: none;
+}
+
 .sidebar {
   border-right: 1px solid var(--line);
   background: var(--bg-soft);
@@ -415,16 +496,40 @@ details .result {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  font-size: 12px;
+  gap: 8px;
+  padding: 10px 10px 8px 12px;
+  font-size: 11.5px;
   color: var(--fg-dim);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
+.sidebar-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .sidebar-head button {
-  padding: 2px 8px;
+  padding: 2px 7px;
   font-size: 11px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--fg-dim);
+  border-radius: 6px;
+}
+
+.sidebar-head button:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.sidebar-head .archived-toggle.on {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .sidebar-msg {
@@ -497,11 +602,12 @@ details .result {
 }
 
 .session {
+  position: relative;
   display: flex;
-  align-items: stretch;
-  gap: 4px;
-  border-radius: 6px;
-  padding: 2px 2px 2px 0;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+  padding: 0;
 }
 
 .session:hover {
@@ -514,6 +620,8 @@ details .result {
 
 .session.archived .session-title {
   color: var(--fg-dim);
+  text-decoration: none;
+  font-style: italic;
 }
 
 .session-main {
@@ -524,10 +632,16 @@ details .result {
   gap: 1px;
   background: transparent;
   border: 0;
-  padding: 4px 6px;
+  border-radius: 7px;
+  padding: 5px 4px 5px 8px;
   text-align: left;
   color: inherit;
   min-width: 0;
+}
+
+.session-main:hover:not(:disabled) {
+  border-color: transparent;
+  color: inherit;
 }
 
 .session-title {
@@ -547,22 +661,96 @@ details .result {
   white-space: nowrap;
 }
 
-.session-actions {
-  display: none;
-  align-items: center;
-  gap: 2px;
-  padding-right: 2px;
+.session-kebab {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-right: 3px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    background 0.12s ease;
 }
 
-.session:hover .session-actions {
+.session:hover .session-kebab,
+.session.active .session-kebab,
+.session-kebab:focus-visible,
+.session-kebab[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.session-kebab:hover:not(:disabled),
+.session-kebab[aria-expanded='true'] {
+  background: var(--bg-soft);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.session-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 190px;
+  padding: 5px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
-.session-actions button {
-  padding: 1px 5px;
-  font-size: 10.5px;
-  border-radius: 5px;
-  line-height: 1.4;
+.session-menu button {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: var(--fg);
+}
+
+.session-menu button:hover:not(:disabled) {
+  background: var(--bg-soft);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.session-menu button.danger {
+  color: var(--bad);
+}
+
+.session-menu button.danger:hover:not(:disabled) {
+  background: rgba(239, 111, 108, 0.14);
+  color: var(--bad);
+}
+
+.session-menu button.confirm {
+  background: rgba(239, 111, 108, 0.2);
+  font-weight: 600;
+}
+
+.session-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+.session-menu-hint {
+  padding: 2px 10px 5px;
+  font-size: 11px;
+  color: var(--fg-dim);
+  white-space: normal;
 }
 
 .load-more {

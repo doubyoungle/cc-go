@@ -17,7 +17,8 @@ import type {
   PermissionRequestPayload,
   SessionListResult,
   SessionRef,
-  StartAgentInput
+  StartAgentInput,
+  WindowControlAction
 } from '../shared/types'
 import { resolveClaudeHome } from './config'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
@@ -52,6 +53,10 @@ function createWindow(): void {
     title: 'CC Desktop',
     backgroundColor: '#0f1115',
     show: false,
+    // 仿 PI-Desktop：无系统标题栏，标题栏由渲染层自绘（含拖拽区与窗口按钮）
+    frame: false,
+    autoHideMenuBar: true,
+    ...(process.platform === 'win32' ? { thickFrame: false } : {}),
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.mjs'),
       sandbox: false,
@@ -61,6 +66,8 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized', { maximized: true }))
+  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized', { maximized: false }))
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) void mainWindow.loadURL(devUrl)
@@ -83,6 +90,29 @@ async function stopAgent(): Promise<void> {
 
 function registerIpc(): void {
   ipcMain.handle('preflight:get', () => buildPreflight())
+
+  // 自绘标题栏的窗口控制（与 PI-Desktop 相同的 action 命名）
+  ipcMain.handle('window:control', (_event, action: WindowControlAction) => {
+    const win = mainWindow
+    if (!win || win.isDestroyed()) return { maximized: false }
+    switch (action) {
+      case 'getState':
+        break
+      case 'minimize':
+        win.minimize()
+        break
+      case 'toggleMaximize':
+        if (win.isMaximized()) win.unmaximize()
+        else win.maximize()
+        break
+      case 'close':
+        win.close()
+        break
+      default:
+        throw new Error(`unsupported window control action: ${String(action)}`)
+    }
+    return { maximized: win.isMaximized() }
+  })
 
   ipcMain.handle('dialog:pickDirectory', async () => {
     const win = mainWindow

@@ -1,0 +1,177 @@
+/**
+ * 侧栏会话行 + 操作菜单（仿 PI-Desktop / ChatGPT Desktop）：
+ *  hover 出现「⋯」，点击或右键弹出菜单：重命名 / 从此处分叉 / 归档(恢复) / 删除（带二次确认）。
+ *  正在运行的会话禁止删除（等同 PI-Desktop 的 “Stop the running session before deleting it.”）。
+ */
+import { useEffect, useRef, useState } from 'react'
+import type { SessionSummary } from '../../shared/types'
+
+export interface SessionRowProps {
+  s: SessionSummary
+  active: boolean
+  running: boolean
+  onOpen: () => void
+  onRename: () => void
+  onFork: () => void
+  onArchive: () => void
+  onDelete: () => void
+}
+
+interface MenuPos {
+  x: number
+  y: number
+}
+
+export function SessionRow(props: SessionRowProps): React.JSX.Element {
+  const { s, active, running } = props
+  const [menu, setMenu] = useState<MenuPos | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const kebabRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (!menu) return
+    const close = (): void => {
+      setMenu(null)
+      setConfirming(false)
+    }
+    const onMouseDown = (e: MouseEvent): void => {
+      const el = e.target as HTMLElement | null
+      if (el && el.closest('.session-menu')) return
+      if (el && el.closest('.session-kebab')) return
+      close()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', close)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('blur', close)
+    }
+  }, [menu])
+
+  const openMenuFromButton = (): void => {
+    const rect = kebabRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setConfirming(false)
+    setMenu(clampMenu(rect.right - MENU_W, rect.bottom + 4))
+  }
+
+  const openMenuAtCursor = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    setConfirming(false)
+    setMenu(clampMenu(e.clientX, e.clientY))
+  }
+
+  const runAndClose = (fn: () => void): void => {
+    setMenu(null)
+    setConfirming(false)
+    fn()
+  }
+
+  return (
+    <div
+      className={`session ${active ? 'active' : ''} ${s.archived ? 'archived' : ''}`}
+      onContextMenu={openMenuAtCursor}
+    >
+      <button
+        className="session-main"
+        onClick={props.onOpen}
+        title={`${s.title}\n${s.sessionId}`}
+      >
+        <span className="session-title">{s.title}</span>
+        <span className="session-meta">
+          {relTime(s.lastModified)}
+          {s.gitBranch ? ` · ${s.gitBranch}` : ''}
+          {s.tag ? ` · #${s.tag}` : ''}
+          {s.archived ? ' · 已归档' : ''}
+        </span>
+      </button>
+
+      <button
+        ref={kebabRef}
+        className="session-kebab"
+        title="更多操作"
+        aria-label="更多操作"
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        onClick={(e) => {
+          e.stopPropagation()
+          if (menu) setMenu(null)
+          else openMenuFromButton()
+        }}
+      >
+        ⋯
+      </button>
+
+      {menu && (
+        <div
+          className="session-menu"
+          role="menu"
+          style={{ left: Math.max(8, menu.x), top: menu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <button role="menuitem" onClick={() => runAndClose(props.onRename)}>
+            重命名
+          </button>
+          <button role="menuitem" onClick={() => runAndClose(props.onFork)}>
+            从此处分叉
+          </button>
+          <button role="menuitem" onClick={() => runAndClose(props.onArchive)}>
+            {s.archived ? '恢复' : '归档'}
+          </button>
+          <div className="session-menu-sep" />
+          {confirming ? (
+            <button
+              role="menuitem"
+              className="danger confirm"
+              onClick={() => runAndClose(props.onDelete)}
+            >
+              确认删除（不可恢复）
+            </button>
+          ) : (
+            <button
+              role="menuitem"
+              className="danger"
+              disabled={running}
+              title={running ? '先停止正在运行的会话再删除' : undefined}
+              onClick={() => setConfirming(true)}
+            >
+              删除
+            </button>
+          )}
+          {running && !confirming && <div className="session-menu-hint">先停止正在运行的会话再删除</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function relTime(ms: number): string {
+  const diff = Date.now() - ms
+  const min = Math.round(diff / 60000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const h = Math.round(min / 60)
+  if (h < 24) return `${h} 小时前`
+  const d = Math.round(h / 24)
+  if (d < 30) return `${d} 天前`
+  return new Date(ms).toLocaleDateString()
+}
+
+const MENU_W = 200
+const MENU_H = 230
+
+function clampMenu(x: number, y: number): MenuPos {
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  return {
+    x: Math.max(8, Math.min(x, vw - MENU_W - 8)),
+    y: Math.max(8, Math.min(y, vh - MENU_H - 8))
+  }
+}

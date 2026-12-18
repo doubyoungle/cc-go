@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M3 已完成**（按工具渲染的卡片与 diff、权限弹窗三按钮 + 落盘范围选择、子代理实时嵌套与历史按需加载；`smoke`/`smoke:sessions`/`smoke:m2`/`smoke:m3` 全通过）。决策记录见 `docs/PLAN.md` §10。
+当前状态：**M3 已完成；M4 进行中（UI/UX 已对齐 PI-Desktop：无系统边框 + 自绘标题栏、会话操作菜单）**（按工具渲染的卡片与 diff、权限弹窗三按钮 + 落盘范围选择、子代理实时嵌套与历史按需加载；`smoke`/`smoke:sessions`/`smoke:m2`/`smoke:m3` 全通过）。决策记录见 `docs/PLAN.md` §10。
 
 ## 目录
 
@@ -128,10 +128,21 @@ node node_modules\electron\install.js
 - 子代理：`Options.forwardSubagentText: true` 把子代理的文本与工具调用以 `parent_tool_use_id` 转发出来（M3 已接到 Task 卡片内的嵌套时间线）；历史会话用 `listSubagents` / `getSubagentMessages` 按需加载（就是上面验证的那条路径）。
 
 其他检查：`tsc` 双工程 0 error；`electron-vite build` 通过（renderer 619 kB、css 14.3 kB）；`electron .` 存活 14 s、stderr 为空。
+
+## M4(UI) 验证记录（2026-12-18）
+
+窗口改为无系统边框 + 自绘标题栏（仿 PI-Desktop）：`frame:false`、win32 `thickFrame:false`、`autoHideMenuBar:true`；标题栏高 46 px、整条 `-webkit-app-region: drag`，左侧两个 28 px 导航按钮（切换侧栏 / 新会话），右侧 120 px 窗口控制区（最小化 / 最大化-还原 / 关闭，关闭悬停红色）；IPC `window:control`（`getState`/`minimize`/`toggleMaximize`/`close`）+ 事件 `window:maximized`。
+
+会话管理对齐 PI-Desktop / ChatGPT Desktop：会话行 hover 出「⋯」，点击「⋯」或右键弹菜单 → 重命名 / 从此处分叉（标题 `原标题 (branch)`）/ 归档·恢复 / 分隔线 / 删除；删除为行内两步「删除」→「确认删除（不可恢复）」，会话运行中禁止删除并提示「先停止正在运行的会话再删除」；菜单支持 Esc、点击外部、resize/blur 关闭且夹在视口内。侧栏头部新增「显示已归档 / 隐藏已归档」开关（默认隐藏，计数显示 `可见/总数`）。原顶栏的目录、模型、effort、权限控件收进聊天列顶部的 `.chat-toolbar`。
+
+CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：标题栏 46 px 且 `-webkit-app-region: drag`；3 个窗口控制按钮、`platform=win32`、`windowControl`/`onWindowMaximized` 存在；点导航按钮 → `main.layout.sidebar-collapsed` 且侧栏 `display:none`，再点恢复；展开首个项目 → 8 行会话 8 个「⋯」；右键 → `role=menu`，项为 重命名 / 从此处分叉 / 归档 / 删除；点删除 → 出现「确认删除（不可恢复）」；Esc 关闭；「⋯」菜单打开且完全在视口内，点外部关闭；归档开关文案在 显示已归档/隐藏已归档 间切换；`.chat-toolbar` 3 个下拉 + 目录/预检按钮；`.composer textarea` 存在。
+
+检查：`npm run typecheck` 0 error；`npx electron-vite build` 通过（renderer 629 kB、css 17.8 kB）；`electron .` 存活 12 s（stderr 仅 Chromium GPU/磁盘缓存告警）；`smoke:sessions` 20 断言、`smoke:m3` 10 断言仍通过。
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
 - ✅ **M1**（2026-12-18）：侧栏项目/会话树（`listSessions` 分页 + `getSessionMessages` 回放 + 续聊）、改名 / 分叉 / 归档 / 删除、`~/.claude/projects` 文件监听自动刷新
 - ✅ **M2**（2026-12-18）：长驻多轮 + 排队发送、`/` 斜杠面板（来自 init 的 `slash_commands`，剔除 `terminal_slash_commands`）、`@` 文件联想（本地递归搜索）、图片/PDF 附件（base64 内容块）、模型 / effort / 权限模式运行时切换
 - ✅ **M3**（2026-12-18）：按工具渲染的卡片（Edit/MultiEdit 行级 diff、Write 新增行、Bash/PowerShell 命令条、Task 子代理嵌套时间线）、权限弹窗按工具预览 + 三按钮 + destination 选择 + Enter/Esc 快捷键、子代理历史按需加载（`listSubagents` / `getSubagentMessages`）
+- ✅ **M4（UI 部分，进行中）**（2026-12-18）：无系统边框 + 自绘 46 px 标题栏（拖拽区、侧栏开关/新会话按钮、120 px 窗口控制区、`window:control` IPC 与 `window:maximized` 事件）、PI-Desktop 风格会话操作（「⋯」/右键菜单：重命名 / 从此处分叉（标题 `(branch)`）/ 归档·恢复 / 删除行内二次确认，运行中禁删，Esc·外部点击关闭）、侧栏「显示已归档」开关、目录/模型/effort/权限移入 `.chat-toolbar`
 - ⏭ **M4**：主题/快捷键/通知、诊断中心、NSIS 打包与自动更新、性能（虚拟列表 + 增量解析）
