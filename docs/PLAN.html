@@ -350,6 +350,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <li><strong>终端 <code>/resume</code> 的隐藏规则（源码级确认）</strong>：<code>sdk.mjs</code> 的 <code>_K(head, tail)</code> 只在这三种情况下隐藏会话 —— <code>entrypoint ∈ {sdk-cli, sdk-ts, sdk-py}</code>、<code>nestedSession: true</code>、<code>sessionKind ∈ {daemon, daemon-worker}</code>。因此用 <code>CLAUDE_CODE_ENTRYPOINT=cc-desktop</code> 起的会话会被终端列表正常显示（已用真 TTY 验证）。</li>
 <li><strong><code>CLAUDE_CODE_ENTRYPOINT</code> 可控但取值要挑</strong>：任何非 <code>sdk-*</code> 值都会多出 Artifact 三件套与一段提示词；<code>local-agent</code> 会把 skills/slash 砍到 2/35（不可用）；<code>cli</code> 会被强制改回 <code>sdk-cli</code>；<code>cc-desktop</code>、<code>mcp</code> 接近基线能力集。详见 §10.1。</li>
 <li><strong><code>Options.env</code> 是整体替换子进程环境</strong>（不是合并），必须自己展开 <code>process.env</code>；SDK 另提供 <code>CLAUDE_AGENT_SDK_CLIENT_APP</code> 供宿主标识自己。</li>
+<li><strong>每发一条用户消息，CLI 都会重新发一次 <code>system:init</code></strong>（实测 <code>init</code> 次数 = 轮数，session id 不变）。因此 UI 不能假设 init 只出现一次；<code>slash_commands</code> / <code>terminal_slash_commands</code> 取最新一次即可。</li>
+<li><strong>运行时切换能力</strong>：<code>Query.setPermissionMode()</code>、<code>Query.setModel()</code>、<code>Query.applyFlagSettings({ effortLevel })</code> 都是 SDK 控制请求，<strong>只在流式输入（长驻）模式下可用</strong>；<code>effort</code> 也可以在 <code>query()</code> 的 options 里给初值。已接入 M2。</li>
 </ol>
 <hr>
 <h2 id="h7">3. 架构设计<a class="anchor" href="#h7" aria-hidden="true">#</a></h2>

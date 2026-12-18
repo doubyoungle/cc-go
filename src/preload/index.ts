@@ -1,13 +1,17 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AgentEvent,
+  AttachmentPayload,
   CcApi,
   ChatItem,
+  EffortLevelName,
+  FileSearchInput,
   ForkResult,
   MutationResult,
+  OutgoingMessage,
   PermissionDecision,
+  PermissionModeName,
   PermissionRequestPayload,
-  PreflightSnapshot,
   SessionListResult,
   SessionRef,
   StartAgentInput
@@ -36,9 +40,15 @@ const api: CcApi = {
 
   // 会话执行
   startAgent: (input: StartAgentInput): Promise<MutationResult> => ipcRenderer.invoke('agent:start', input),
-  sendPrompt: (text: string): Promise<MutationResult> => ipcRenderer.invoke('agent:send', text),
+  sendPrompt: (input: OutgoingMessage): Promise<MutationResult> => ipcRenderer.invoke('agent:send', input),
   interrupt: () => ipcRenderer.invoke('agent:interrupt'),
   stopAgent: () => ipcRenderer.invoke('agent:stop'),
+  setPermissionMode: (mode: PermissionModeName): Promise<MutationResult> =>
+    ipcRenderer.invoke('agent:setPermissionMode', mode),
+  setModel: (model: string): Promise<MutationResult> => ipcRenderer.invoke('agent:setModel', model),
+  setEffort: (effort: EffortLevelName): Promise<MutationResult> => ipcRenderer.invoke('agent:setEffort', effort),
+  searchFiles: (input: FileSearchInput): Promise<string[]> => ipcRenderer.invoke('files:search', input),
+  pickAttachments: (): Promise<AttachmentPayload[]> => ipcRenderer.invoke('dialog:pickAttachments'),
   answerPermission: (id: string, decision: PermissionDecision) =>
     ipcRenderer.invoke('permission:answer', { id, decision }),
   onAgentEvent: (cb: (event: AgentEvent) => void) => {

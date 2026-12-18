@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M1 已完成**（侧栏项目/会话树、历史回放与续聊、改名/分叉/归档/删除、文件监听刷新；`npm run smoke` 与 `npm run smoke:sessions` 均通过）。决策记录见 `docs/PLAN.md` §10。
+当前状态：**M2 已完成**（长驻多轮 + 排队发送、`/` 斜杠面板、`@` 文件引用、图片/PDF 附件、模型 / effort / 权限模式运行时切换；`npm run smoke`、`smoke:sessions`、`smoke:m2` 均通过）。决策记录见 `docs/PLAN.md` §10。
 
 ## 目录
 
@@ -39,6 +39,7 @@ npm run build               # 产物：out/main、out/preload/index.mjs、out/re
 npm run typecheck           # 主进程 + 渲染层类型检查
 npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 entrypoint=cc-desktop
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
+npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run dist:win            # NSIS 安装包（M4 才需要）
 ```
 
@@ -85,10 +86,32 @@ node node_modules\electron\install.js
 | 真实会话库 | 清理前 114 条（其中 29 条是本项目验证在 scratch 目录产生的，已用 SDK `deleteSession` 删掉）→ 剩 85 条 / 10 个项目，都是你原有会话 |
 | 交互 | `npm run dev` 的点击操作仍需你亲自验证（这里只能做无 GUI 检查） |
 
+## M2 验证记录（2026-12-18）
+
+`npm run smoke:m2`（无 GUI 集成，真实网关）**11 项断言全过**：
+
+| 断言 | 结果 |
+|---|---|
+| 第一轮 / 第二轮都有 `result`（同一个 AgentHost 进程，不重启） | ✅ |
+| `sessionId` 全程不变 | ✅ `9a8ed1ff…`（2 次 init） |
+| `init` 带 `slash_commands` / `terminal_slash_commands` | ✅ 50 个 / 4 个 |
+| 上一轮未结束时连发两条 → 两条都收到 `result`（排队） | ✅ results 2 → 4 |
+| `setPermissionMode('acceptEdits')` → `mode-changed` | ✅ |
+| `setEffort('low')` → `effort-changed` | ✅ |
+| `setModel(<settings.model>)` → `model-changed` | ✅ |
+| 带 1×1 PNG 附件发送 → 收到 `result` 且 `isError=false` | ✅ 模型确实接收了图片 |
+
+实测发现的两点（已反映在实现里）：
+
+- **每发一条用户消息，CLI 都会重新发一次 `system:init`**（不是每进程一次）；会话 id 不变，但 UI 不能假设 init 只出现一次，`slashCommands` 取最新一次。
+- `setPermissionMode` / `setEffort` / `setModel` 都是 SDK 控制请求，只在流式输入（长驻）模式下可用 —— 正是本项目的形态。
+
+其他检查：`tsc` 双工程 0 error；`electron-vite build` 通过（renderer 604 kB、css 10.9 kB）；`electron .` 存活 14 s、stderr 为空；测试会话已清理（`m2-work` 项目目录下 0 个会话文件）。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
 - ✅ **M1**（2026-12-18）：侧栏项目/会话树（`listSessions` 分页 + `getSessionMessages` 回放 + 续聊）、改名 / 分叉 / 归档 / 删除、`~/.claude/projects` 文件监听自动刷新
-- ⏭ **M2**：长驻会话多轮、中断与消息队列、`/` 斜杠面板、`@` 文件引用、图片附件、模型/effort/权限模式切换
-- **M3**：权限弹窗三按钮（含 `updatedPermissions` 落盘）、工具卡片与 diff、子代理内嵌视图
+- ✅ **M2**（2026-12-18）：长驻多轮 + 排队发送、`/` 斜杠面板（来自 init 的 `slash_commands`，剔除 `terminal_slash_commands`）、`@` 文件联想（本地递归搜索）、图片/PDF 附件（base64 内容块）、模型 / effort / 权限模式运行时切换
+- ⏭ **M3**：权限弹窗三按钮（含 `updatedPermissions` 落盘）、工具卡片与 diff、子代理内嵌视图
 - **M4**：主题/快捷键/通知、诊断中心、NSIS 打包与自动更新、性能（虚拟列表 + 增量解析）

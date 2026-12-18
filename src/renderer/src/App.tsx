@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AgentEvent,
+  AttachmentPayload,
   ChatItem,
+  EffortLevelName,
+  PermissionModeName,
   PermissionRequestPayload,
   PreflightSnapshot,
   ProjectGroup,
@@ -22,7 +25,25 @@ type DialogState =
   | { kind: 'delete'; session: SessionSummary }
   | null
 
+type PaletteState = { kind: 'slash' | 'file'; items: string[]; index: number } | null
+
+interface UiAttachment extends AttachmentPayload {
+  key: string
+}
+
 const PAGE_SIZE = 300
+const MENTION_RE = /(?:^|\s)@([^\s@]*)$/
+const PERMISSION_MODES: Array<{ value: PermissionModeName; label: string }> = [
+  { value: 'default', label: '默认（逐次询问）' },
+  { value: 'acceptEdits', label: '自动接受编辑' },
+  { value: 'plan', label: '计划模式' },
+  { value: 'auto', label: '自动（分类器判定）' },
+  { value: 'dontAsk', label: '不询问（拒绝未授权）' },
+  { value: 'bypassPermissions', label: '跳过全部权限' }
+]
+const ALL_EFFORTS: EffortLevelName[] = ['low', 'medium', 'high', 'xhigh', 'max']
+
+const stripCacheSuffix = (m: string): string => m.replace(/\[[^\]]*\]$/, '')
 
 export function App(): React.JSX.Element {
   const [preflight, setPreflight] = useState<PreflightSnapshot | null>(null)
@@ -33,9 +54,14 @@ export function App(): React.JSX.Element {
   const [cwd, setCwd] = useState<string>('')
   const [activeSessionId, setActiveSessionId] = useState<string>('')
   const [model, setModel] = useState<string>('')
+  const [effort, setEffort] = useState<EffortLevelName>('high')
+  const [permissionMode, setPermissionMode] = useState<PermissionModeName>('default')
+  const [slashCommands, setSlashCommands] = useState<string[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [input, setInput] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [attachments, setAttachments] = useState<UiAttachment[]>([])
+  const [palette, setPalette] = useState<PaletteState>(null)
+  const [pending, setPending] = useState(0)
   const [sessionId, setSessionId] = useState<string>('')
   const [initModel, setInitModel] = useState<string>('')
   const [permission, setPermission] = useState<PermissionRequestPayload | null>(null)
@@ -45,6 +71,9 @@ export function App(): React.JSX.Element {
   const [loadingMore, setLoadingMore] = useState(false)
   const startedRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const fileSearchSeq = useRef(0)
+
+  const busy = pending > 0
 
   const pushNotice = useCallback((level: 'info' | 'warn' | 'error', text: string) => {
     setItems((prev) => [...prev, { kind: 'notice', id: nextId(), level, text }])
@@ -58,6 +87,9 @@ export function App(): React.JSX.Element {
       setPreflight(p)
       setPreflightError(null)
       setModel((cur) => cur || p.settings.model || p.models[0]?.model || '')
+      if (p.settings.maxEffortLevel && ALL_EFFORTS.includes(p.settings.maxEffortLevel as EffortLevelName)) {
+        setEffort(p.settings.maxEffortLevel as EffortLevelName)
+      }
     } catch (err) {
       setPreflightError((err as Error).message)
     }
@@ -65,70 +97,36 @@ export function App(): React.JSX.Element {
 
   /* ----------------------------- 会话列表 ----------------------------- */
 
-  const loadSessions = useCallback(async (append = false) => {
-    try {
-      const offset = append && list ? list.projects.reduce((n, p) => n + p.sessions.length, 0) : 0
-      const res = await window.cc.listSessions({ limit: PAGE_SIZE, offset })
-      setListError(null)
-      setList((prev) => {
-        if (!append || !prev) {
-          return res
-        }
-        const merged = new Map<string, ProjectGroup>()
-        for (const p of prev.projects) merged.set(p.cwd.toLowerCase(), { ...p, sessions: [...p.sessions] })
-        for (const p of res.projects) {
-          const key = p.cwd.toLowerCase()
-          const exist = merged.get(key)
-          if (!exist) {
-            merged.set(key, p)
-            continue
+  const loadSessions = useCallback(
+    async (append = false) => {
+      try {
+        const offset = append && list ? list.projects.reduce((n, p) => n + p.sessions.length, 0) : 0
+        const res = await window.cc.listSessions({ limit: PAGE_SIZE, offset })
+        setListError(null)
+        setList((prev) => {
+          if (!append || !prev) return res
+          const merged = new Map<string, ProjectGroup>()
+          for (const p of prev.projects) merged.set(p.cwd.toLowerCase(), { ...p, sessions: [...p.sessions] })
+          for (const p of res.projects) {
+            const key = p.cwd.toLowerCase()
+            const exist = merged.get(key)
+            if (!exist) {
+              merged.set(key, p)
+              continue
+            }
+            const seen = new Set(exist.sessions.map((s) => s.sessionId))
+            for (const s of p.sessions) if (!seen.has(s.sessionId)) exist.sessions.push(s)
+            exist.sessions.sort((a, b) => b.lastModified - a.lastModified)
           }
-          const seen = new Set(exist.sessions.map((s) => s.sessionId))
-          for (const s of p.sessions) if (!seen.has(s.sessionId)) exist.sessions.push(s)
-          exist.sessions.sort((a, b) => b.lastModified - a.lastModified)
-        }
-        const projects = [...merged.values()].sort((a, b) => b.lastModified - a.lastModified)
-        return { ...res, projects }
-      })
-    } catch (err) {
-      setListError((err as Error).message)
-    }
-  }, [list])
-
-  // 首屏：预检 + 列表 + 事件订阅
-  useEffect(() => {
-    void loadPreflight()
-    void loadSessions(false)
-    const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
-    const offPermission = window.cc.onPermissionRequest((req) => setPermission(req))
-    const offSessions = window.cc.onSessionsChanged(() => {
-      void loadSessions(false)
-    })
-    return () => {
-      offEvent()
-      offPermission()
-      offSessions()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [items])
-
-  // 默认展开前 3 个项目
-  useEffect(() => {
-    if (!list) return
-    setExpanded((prev) => {
-      if (Object.keys(prev).length) return prev
-      const next: Record<string, boolean> = {}
-      list.projects.slice(0, 3).forEach((p) => (next[p.cwd.toLowerCase()] = true))
-      return next
-    })
-  }, [list])
-
-  /* ----------------------------- 事件处理 ----------------------------- */
+          const projects = [...merged.values()].sort((a, b) => b.lastModified - a.lastModified)
+          return { ...res, projects }
+        })
+      } catch (err) {
+        setListError((err as Error).message)
+      }
+    },
+    [list]
+  )
 
   const applyEvent = useCallback(
     (ev: AgentEvent) => {
@@ -136,6 +134,12 @@ export function App(): React.JSX.Element {
         case 'init':
           setSessionId(ev.sessionId)
           setInitModel(ev.model ?? '')
+          {
+            const terminal = new Set(ev.terminalSlashCommands ?? [])
+            setSlashCommands((ev.slashCommands ?? []).filter((c) => !terminal.has(c)))
+            const m = ev.permissionMode as PermissionModeName | undefined
+            if (m && PERMISSION_MODES.some((p) => p.value === m)) setPermissionMode(m)
+          }
           return
         case 'text-delta':
           setItems((prev) => appendDelta(prev, 'text', ev.text))
@@ -164,21 +168,108 @@ export function App(): React.JSX.Element {
         case 'stderr':
           if (ev.text.trim()) setStderrCount((n) => n + 1)
           return
+        case 'mode-changed':
+          setPermissionMode(ev.permissionMode as PermissionModeName)
+          pushNotice('info', `权限模式已切换为 ${ev.permissionMode}`)
+          return
+        case 'model-changed':
+          setInitModel(ev.model)
+          pushNotice('info', `模型已切换为 ${ev.model}`)
+          return
+        case 'effort-changed':
+          setEffort(ev.effort as EffortLevelName)
+          return
         case 'result':
           setItems((prev) => [
             ...closeAssistant(prev),
             { kind: 'result', id: nextId(), isError: ev.isError, text: formatResult(ev) }
           ])
-          setBusy(false)
+          setPending((n) => Math.max(0, n - 1))
           return
         case 'closed':
           startedRef.current = false
-          setBusy(false)
+          setPending(0)
           return
       }
     },
     [pushNotice]
   )
+
+  // 首屏：预检 + 列表 + 事件订阅
+  useEffect(() => {
+    void loadPreflight()
+    void loadSessions(false)
+    const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
+    const offPermission = window.cc.onPermissionRequest((req) => setPermission(req))
+    const offSessions = window.cc.onSessionsChanged(() => {
+      void loadSessions(false)
+    })
+    return () => {
+      offEvent()
+      offPermission()
+      offSessions()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [items])
+
+  useEffect(() => {
+    if (!list) return
+    setExpanded((prev) => {
+      if (Object.keys(prev).length) return prev
+      const next: Record<string, boolean> = {}
+      list.projects.slice(0, 3).forEach((p) => (next[p.cwd.toLowerCase()] = true))
+      return next
+    })
+  }, [list])
+
+  /* ----------------------------- 命令面板 / 文件联想 ----------------------------- */
+
+  useEffect(() => {
+    if (input.startsWith('/') && !/\s/.test(input)) {
+      const q = input.slice(1).toLowerCase()
+      const found = slashCommands.filter((c) => c.toLowerCase().startsWith(q)).slice(0, 40)
+      if (found.length) {
+        setPalette({ kind: 'slash', items: found, index: 0 })
+        return
+      }
+    }
+    setPalette((p) => (p?.kind === 'slash' ? null : p))
+  }, [input, slashCommands])
+
+  useEffect(() => {
+    const m = MENTION_RE.exec(input)
+    if (!m || !cwd) {
+      setPalette((p) => (p?.kind === 'file' ? null : p))
+      return
+    }
+    const query = m[1]
+    const mySeq = ++fileSearchSeq.current
+    const timer = setTimeout(async () => {
+      try {
+        const hits = await window.cc.searchFiles({ cwd, query, limit: 40 })
+        if (fileSearchSeq.current !== mySeq) return
+        setPalette(hits.length ? { kind: 'file', items: hits, index: 0 } : null)
+      } catch {
+        if (fileSearchSeq.current === mySeq) setPalette(null)
+      }
+    }, 120)
+    return () => clearTimeout(timer)
+  }, [input, cwd])
+
+  const pickPaletteItem = (item: string): void => {
+    if (palette?.kind === 'slash') {
+      setInput('/' + item + ' ')
+      setPalette(null)
+      return
+    }
+    setInput((cur) => cur.replace(/@[^\s@]*$/, '@' + item + ' '))
+    setPalette(null)
+  }
 
   /* ----------------------------- 动作 ----------------------------- */
 
@@ -193,8 +284,10 @@ export function App(): React.JSX.Element {
     if (s.sessionId === activeSessionId) return
     await window.cc.stopAgent()
     startedRef.current = false
-    setBusy(false)
+    setPending(0)
     setPermission(null)
+    setPalette(null)
+    setAttachments([])
     setActiveSessionId(s.sessionId)
     setSessionId(s.sessionId)
     setInitModel('')
@@ -222,13 +315,16 @@ export function App(): React.JSX.Element {
     setSessionId('')
     setInitModel('')
     setItems([])
-    setBusy(false)
+    setPending(0)
+    setAttachments([])
+    setPalette(null)
     setCwd(dir)
   }
 
   const send = async (): Promise<void> => {
     const text = input.trim()
-    if (!text || busy) return
+    const files = attachments
+    if (!text && !files.length) return
     if (!cwd) {
       pushNotice('warn', '先选择一个项目目录。')
       return
@@ -237,7 +333,8 @@ export function App(): React.JSX.Element {
       const res = await window.cc.startAgent({
         cwd,
         model: model || undefined,
-        permissionMode: 'default',
+        effort,
+        permissionMode,
         resume: activeSessionId || undefined
       })
       if (!res.ok) {
@@ -247,13 +344,31 @@ export function App(): React.JSX.Element {
       startedRef.current = true
     }
     setInput('')
-    setItems((prev) => [...closeAssistant(prev), { kind: 'user', id: nextId(), text }])
-    setBusy(true)
-    const res = await window.cc.sendPrompt(text)
+    setAttachments([])
+    setPalette(null)
+    const label = files.length ? `[附件 ${files.map((f) => f.name).join(', ')}]` : ''
+    const shown = [text, label].filter(Boolean).join('\n')
+    setItems((prev) => [...closeAssistant(prev), { kind: 'user', id: nextId(), text: shown }])
+    setPending((n) => n + 1)
+    const res = await window.cc.sendPrompt({ text, attachments: files.length ? files : undefined })
     if (!res.ok) {
-      setBusy(false)
+      setPending((n) => Math.max(0, n - 1))
       pushNotice('error', res.error ?? '发送失败')
     }
+  }
+
+  const attachFiles = async (): Promise<void> => {
+    try {
+      const picked = await window.cc.pickAttachments()
+      if (!picked.length) return
+      setAttachments((prev) => [...prev, ...picked.map((a) => ({ ...a, key: `${a.name}-${Date.now()}-${Math.random()}` }))])
+    } catch (err) {
+      pushNotice('error', `选择附件失败：${(err as Error).message}`)
+    }
+  }
+
+  const removeAttachment = (key: string): void => {
+    setAttachments((prev) => prev.filter((a) => a.key !== key))
   }
 
   const answerPermission = async (decision: 'allow' | 'allow-always' | 'deny'): Promise<void> => {
@@ -261,6 +376,30 @@ export function App(): React.JSX.Element {
     setPermission(null)
     if (!req) return
     await window.cc.answerPermission(req.id, decision)
+  }
+
+  const changeMode = async (next: PermissionModeName): Promise<void> => {
+    setPermissionMode(next)
+    if (startedRef.current) {
+      const res = await window.cc.setPermissionMode(next)
+      if (!res.ok) pushNotice('warn', res.error ?? '切换权限模式失败')
+    }
+  }
+
+  const changeModel = async (next: string): Promise<void> => {
+    setModel(next)
+    if (startedRef.current) {
+      const res = await window.cc.setModel(next)
+      if (!res.ok) pushNotice('warn', res.error ?? '切换模型失败')
+    }
+  }
+
+  const changeEffort = async (next: EffortLevelName): Promise<void> => {
+    setEffort(next)
+    if (startedRef.current) {
+      const res = await window.cc.setEffort(next)
+      if (!res.ok) pushNotice('warn', res.error ?? '调整 effort 失败')
+    }
   }
 
   const submitRename = async (): Promise<void> => {
@@ -326,11 +465,23 @@ export function App(): React.JSX.Element {
     setLoadingMore(false)
   }
 
-  /* ----------------------------- 渲染 ----------------------------- */
+  /* ----------------------------- 派生数据 ----------------------------- */
+
+  const effortOptions = useMemo<EffortLevelName[]>(() => {
+    const tokens = preflight?.settings.modelCapabilities?.[stripCacheSuffix(model)] ?? []
+    if (!tokens.length) return ALL_EFFORTS
+    const levels: EffortLevelName[] = []
+    if (tokens.includes('effort')) levels.push('low', 'medium', 'high')
+    if (tokens.includes('xhigh_effort')) levels.push('xhigh')
+    if (tokens.includes('max_effort')) levels.push('max')
+    return levels.length ? levels : ALL_EFFORTS
+  }, [preflight, model])
 
   const activeSummary = list?.projects
     .flatMap((p) => p.sessions)
     .find((s) => s.sessionId === activeSessionId)
+
+  /* ----------------------------- 渲染 ----------------------------- */
 
   return (
     <div className="app">
@@ -338,7 +489,7 @@ export function App(): React.JSX.Element {
         <div className="brand">
           <span className="logo">&gt;_</span>
           <span className="name">CC Desktop</span>
-          <span className="version">0.1.0 · M1</span>
+          <span className="version">0.1.0 · M2</span>
         </div>
         <div className="cwd">
           <button onClick={pickDirectory}>选择目录</button>
@@ -349,13 +500,33 @@ export function App(): React.JSX.Element {
         <div className="spacer" />
         <label className="model">
           <span>模型</span>
-          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!preflight}>
+          <select value={model} onChange={(e) => void changeModel(e.target.value)} disabled={!preflight}>
             {(preflight?.models ?? []).map((m) => (
               <option key={m.model} value={m.model}>
                 {m.label ? `${m.label} · ${m.model}` : m.model}
               </option>
             ))}
             {!preflight?.models?.length && <option value="">（来自 settings.json）</option>}
+          </select>
+        </label>
+        <label className="model">
+          <span>effort</span>
+          <select value={effort} onChange={(e) => void changeEffort(e.target.value as EffortLevelName)}>
+            {effortOptions.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="model">
+          <span>权限</span>
+          <select value={permissionMode} onChange={(e) => void changeMode(e.target.value as PermissionModeName)}>
+            {PERMISSION_MODES.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
           </select>
         </label>
         <button onClick={() => void loadPreflight()}>重跑预检</button>
@@ -430,7 +601,7 @@ export function App(): React.JSX.Element {
                   模型与供应商来自 <code>~/.claude/settings.json</code>；会话在{' '}
                   <code>~/.claude/projects</code>，与终端 <code>claude</code> 共用。
                 </p>
-                <p>左侧选一个项目里的会话可以直接续聊，或点「新会话」开一段新的。</p>
+                <p>输入 / 唤起斜杠命令，输入 @ 引用文件；左侧可选项目里的会话直接续聊。</p>
               </div>
             )}
             {items.map((it) => (
@@ -439,34 +610,102 @@ export function App(): React.JSX.Element {
           </div>
 
           <footer className="composer">
-            <textarea
-              value={input}
-              placeholder={
-                busy
-                  ? '正在回复… 可点击「中断」停止'
-                  : activeSessionId
-                    ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」… Enter 发送，Shift+Enter 换行`
-                    : '输入消息，Enter 发送，Shift+Enter 换行'
-              }
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  void send()
-                }
-              }}
-              rows={3}
-            />
-            <div className="composer-side">
-              {busy ? (
-                <button className="danger" onClick={() => void window.cc.interrupt()}>
-                  中断
-                </button>
-              ) : (
-                <button className="primary" onClick={() => void send()} disabled={!input.trim()}>
-                  发送
-                </button>
+            <div className="composer-main">
+              {palette && palette.items.length > 0 && (
+                <div className="palette">
+                  {palette.items.map((it, i) => (
+                    <button
+                      key={it}
+                      className={i === palette.index ? 'active' : ''}
+                      onMouseEnter={() => setPalette({ ...palette, index: i })}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        pickPaletteItem(it)
+                      }}
+                    >
+                      {palette.kind === 'slash' ? '/' + it : it}
+                    </button>
+                  ))}
+                </div>
               )}
+              {attachments.length > 0 && (
+                <div className="attachments">
+                  {attachments.map((a) => (
+                    <span key={a.key} className="chip">
+                      <span className="chip-name">{a.name}</span>
+                      <span className="chip-size">{(a.sizeBytes / 1024).toFixed(0)} KB</span>
+                      <button onClick={() => removeAttachment(a.key)} title="移除">
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <textarea
+                value={input}
+                placeholder={
+                  busy
+                    ? '正在回复…（可继续输入并发送，会排队） Enter 发送'
+                    : activeSessionId
+                      ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」…  / 命令，@ 引用文件`
+                      : '输入消息，/ 唤起命令，@ 引用文件；Enter 发送，Shift+Enter 换行'
+                }
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (palette && palette.items.length) {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault()
+                      setPalette({ ...palette, index: (palette.index + 1) % palette.items.length })
+                      return
+                    }
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      setPalette({ ...palette, index: (palette.index - 1 + palette.items.length) % palette.items.length })
+                      return
+                    }
+                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+                      e.preventDefault()
+                      pickPaletteItem(palette.items[palette.index] ?? palette.items[0])
+                      return
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setPalette(null)
+                      return
+                    }
+                  }
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void send()
+                  }
+                }}
+                rows={3}
+              />
+              <div className="composer-row">
+                <div className="composer-tools">
+                  <button onClick={() => void attachFiles()} title="附加图片或 PDF">
+                    附件
+                  </button>
+                  <span className="mode-tag">
+                    {permissionMode}
+                    {pending > 1 ? ` · 队列 ${pending - 1}` : ''}
+                  </span>
+                </div>
+                <div className="composer-side">
+                  {busy && (
+                    <button className="danger" onClick={() => void window.cc.interrupt()}>
+                      中断
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    onClick={() => void send()}
+                    disabled={!input.trim() && attachments.length === 0}
+                  >
+                    发送
+                  </button>
+                </div>
+              </div>
             </div>
           </footer>
         </section>
@@ -481,6 +720,12 @@ export function App(): React.JSX.Element {
             <dd className="mono">{sessionId || '（尚未创建）'}</dd>
             <dt>model</dt>
             <dd className="mono">{initModel || '（init 后显示）'}</dd>
+            <dt>effort</dt>
+            <dd>{effort}</dd>
+            <dt>权限模式</dt>
+            <dd>{permissionMode}</dd>
+            <dt>命令数</dt>
+            <dd>{slashCommands.length || '（init 后显示）'}</dd>
             <dt>stderr</dt>
             <dd>{stderrCount} 行（已折叠）</dd>
           </dl>

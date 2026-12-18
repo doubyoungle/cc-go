@@ -23,6 +23,8 @@ export interface SettingsSnapshot {
   modelPicker: ModelOption[]
   /** 原始 JSON 解析失败时的错误信息 */
   error?: string
+  /** 由 env.CLAUDE_CODE_MODEL_CAPABILITIES 解析：模型 → 支持的 effort 档位 token */
+  modelCapabilities: Record<string, string[]>
 }
 
 export interface AuthSnapshot {
@@ -126,6 +128,7 @@ export interface StartAgentInput {
   /** 传入则续聊该会话（resume）；不传则新建 */
   resume?: string
   model?: string
+  effort?: EffortLevelName
   permissionMode?: PermissionModeName
 }
 
@@ -154,6 +157,7 @@ export type AgentEvent =
       cwd: string
       tools: string[]
       slashCommands: string[]
+      terminalSlashCommands: string[]
       permissionMode?: string
       cliVersion?: string
       apiKeySource?: string
@@ -176,6 +180,9 @@ export type AgentEvent =
       text?: string
     }
   | { type: 'closed'; reason: 'idle' | 'error' | 'disposed' }
+  | { type: 'mode-changed'; permissionMode: string }
+  | { type: 'model-changed'; model: string }
+  | { type: 'effort-changed'; effort: string }
 
 export interface CcApi {
   getPreflight: () => Promise<PreflightSnapshot>
@@ -192,10 +199,36 @@ export interface CcApi {
 
   // 会话执行
   startAgent: (input: StartAgentInput) => Promise<MutationResult>
-  sendPrompt: (text: string) => Promise<MutationResult>
+  sendPrompt: (input: OutgoingMessage) => Promise<MutationResult>
   interrupt: () => Promise<void>
   stopAgent: () => Promise<void>
+  setPermissionMode: (mode: PermissionModeName) => Promise<MutationResult>
+  setModel: (model: string) => Promise<MutationResult>
+  setEffort: (effort: EffortLevelName) => Promise<MutationResult>
+  searchFiles: (input: FileSearchInput) => Promise<string[]>
+  pickAttachments: () => Promise<AttachmentPayload[]>
   answerPermission: (id: string, decision: PermissionDecision) => Promise<void>
   onAgentEvent: (cb: (event: AgentEvent) => void) => () => void
   onPermissionRequest: (cb: (req: PermissionRequestPayload) => void) => () => void
+}
+
+export type EffortLevelName = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
+/** 附件（图片 / PDF），由主进程读文件转 base64 */
+export interface AttachmentPayload {
+  name: string
+  mediaType: string
+  dataBase64: string
+  sizeBytes: number
+}
+
+export interface OutgoingMessage {
+  text: string
+  attachments?: AttachmentPayload[]
+}
+
+export interface FileSearchInput {
+  cwd: string
+  query: string
+  limit?: number
 }

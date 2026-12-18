@@ -79,7 +79,8 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
     exists: false,
     authTokenPresent: false,
     envKeys: [],
-    modelPicker: []
+    modelPicker: [],
+    modelCapabilities: {}
   }
   let raw: string
   try {
@@ -91,6 +92,19 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
     const j = JSON.parse(raw) as Record<string, unknown>
     const env = (j.env ?? {}) as Record<string, string>
     const picker = (j.modelPicker as { options?: Array<Record<string, string>> } | undefined)?.options ?? []
+    const capsRaw = env.CLAUDE_CODE_MODEL_CAPABILITIES ?? ''
+    const modelCapabilities: Record<string, string[]> = {}
+    for (const part of capsRaw.split(';')) {
+      const eq = part.indexOf('=')
+      if (eq <= 0) continue
+      const modelId = part.slice(0, eq).trim()
+      const tokens = part
+        .slice(eq + 1)
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+      if (modelId && tokens.length) modelCapabilities[modelId] = tokens
+    }
     return {
       ...base,
       exists: true,
@@ -107,7 +121,8 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
           label: o.label,
           description: o.description,
           source: 'modelPicker'
-        }))
+        })),
+      modelCapabilities
     }
   } catch (err) {
     return { ...base, exists: true, error: `settings.json 解析失败：${(err as Error).message}` }

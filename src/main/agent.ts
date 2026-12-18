@@ -9,7 +9,15 @@ import {
   type Query,
   type SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentEvent, PermissionDecision, PermissionModeName } from '../shared/types'
+import type {
+  AgentEvent,
+  AttachmentPayload,
+  EffortLevelName,
+  OutgoingMessage,
+  PermissionDecision,
+  PermissionModeName
+} from '../shared/types'
+import { attachmentBlock } from './files'
 
 export const DEFAULT_APP_VERSION = '0.1.0'
 
@@ -77,6 +85,7 @@ export interface AgentHostOptions {
   /** 传入则续聊该会话（SDK query options.resume）；不传则新建会话 */
   resume?: string
   model?: string
+  effort?: EffortLevelName
   permissionMode?: PermissionModeName
   appVersion?: string
   /** 指向要使用的 claude 可执行文件；留空用 SDK 自带二进制 */
@@ -113,6 +122,7 @@ export class AgentHost {
         abortController: this.abort,
         stderr: (data: string) => this.emit({ type: 'stderr', text: data }),
         ...(this.opts.model ? { model: this.opts.model } : {}),
+        ...(this.opts.effort ? { effort: this.opts.effort as never } : {}),
         ...(this.opts.resume ? { resume: this.opts.resume } : {}),
         ...(this.opts.executablePath ? { pathToClaudeCodeExecutable: this.opts.executablePath } : {}),
         canUseTool: async (
@@ -146,8 +156,23 @@ export class AgentHost {
     void this.pump()
   }
 
-  send(text: string): void {
+  /** 发送一条用户消息；带附件时组装成 image/document + text 内容块（M2） */
+  send(input: string | OutgoingMessage): void {
     if (!this.started || this.disposed) throw new Error('会话尚未启动或已结束')
+    const text = typeof input === 'string' ? input : input.text
+    const attachments: AttachmentPayload[] = typeof input === 'string' ? [] : (input.attachments ?? [])
+
+    if (attachments.length) {
+      const blocks: Record<string, unknown>[] = attachments.map((a) => attachmentBlock(a.mediaType, a.dataBase64))
+      if (text.trim()) blocks.push({ type: 'text', text })
+      this.queue.push({
+        type: 'user',
+        message: { role: 'user', content: blocks as unknown as SDKUserMessage['message']['content'] },
+        parent_tool_use_id: null
+      })
+      return
+    }
+
     this.queue.push({
       type: 'user',
       message: { role: 'user', content: text },
@@ -157,6 +182,27 @@ export class AgentHost {
 
   async interrupt(): Promise<void> {
     await this.q?.interrupt()
+  }
+
+  /** 运行时切换权限模式（SDK 控制请求，仅流式输入模式可用） */
+  async setPermissionMode(mode: PermissionModeName): Promise<void> {
+    if (!this.q) throw new Error('会话尚未启动')
+    await this.q.setPermissionMode(mode as PermissionMode)
+    this.emit({ type: 'mode-changed', permissionMode: mode })
+  }
+
+  /** 运行时切换模型 */
+  async setModel(model: string): Promise<void> {
+    if (!this.q) throw new Error('会话尚未启动')
+    await this.q.setModel(model)
+    this.emit({ type: 'model-changed', model })
+  }
+
+  /** 运行时调整 effort（走 applyFlagSettings 的 effortLevel，与终端 /effort 等价） */
+  async setEffort(effort: EffortLevelName): Promise<void> {
+    if (!this.q) throw new Error('会话尚未启动')
+    await this.q.applyFlagSettings({ effortLevel: effort } as never)
+    this.emit({ type: 'effort-changed', effort })
   }
 
   async dispose(): Promise<void> {
@@ -214,6 +260,9 @@ export class AgentHost {
             cwd: String(m.cwd ?? this.opts.cwd),
             tools: Array.isArray(m.tools) ? (m.tools as string[]) : [],
             slashCommands: Array.isArray(m.slash_commands) ? (m.slash_commands as string[]) : [],
+            terminalSlashCommands: Array.isArray(m.terminal_slash_commands)
+              ? (m.terminal_slash_commands as string[])
+              : [],
             permissionMode: m.permissionMode as string | undefined,
             cliVersion: m.claude_code_version as string | undefined,
             apiKeySource: m.apiKeySource as string | undefined

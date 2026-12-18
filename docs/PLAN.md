@@ -95,6 +95,8 @@
 11. **终端 `/resume` 的隐藏规则（源码级确认）**：`sdk.mjs` 的 `_K(head, tail)` 只在这三种情况下隐藏会话 —— `entrypoint ∈ {sdk-cli, sdk-ts, sdk-py}`、`nestedSession: true`、`sessionKind ∈ {daemon, daemon-worker}`。因此用 `CLAUDE_CODE_ENTRYPOINT=cc-desktop` 起的会话会被终端列表正常显示（已用真 TTY 验证）。
 12. **`CLAUDE_CODE_ENTRYPOINT` 可控但取值要挑**：任何非 `sdk-*` 值都会多出 Artifact 三件套与一段提示词；`local-agent` 会把 skills/slash 砍到 2/35（不可用）；`cli` 会被强制改回 `sdk-cli`；`cc-desktop`、`mcp` 接近基线能力集。详见 §10.1。
 13. **`Options.env` 是整体替换子进程环境**（不是合并），必须自己展开 `process.env`；SDK 另提供 `CLAUDE_AGENT_SDK_CLIENT_APP` 供宿主标识自己。
+14. **每发一条用户消息，CLI 都会重新发一次 `system:init`**（实测 `init` 次数 = 轮数，session id 不变）。因此 UI 不能假设 init 只出现一次；`slash_commands` / `terminal_slash_commands` 取最新一次即可。
+15. **运行时切换能力**：`Query.setPermissionMode()`、`Query.setModel()`、`Query.applyFlagSettings({ effortLevel })` 都是 SDK 控制请求，**只在流式输入（长驻）模式下可用**；`effort` 也可以在 `query()` 的 options 里给初值。已接入 M2。
 
 ---
 

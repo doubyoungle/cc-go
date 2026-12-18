@@ -4,16 +4,22 @@ import { randomUUID } from 'node:crypto'
 import { AgentHost } from './agent'
 import { buildPreflight } from './preflight'
 import type {
+  AttachmentPayload,
   ChatItem,
+  EffortLevelName,
+  FileSearchInput,
   ForkResult,
   MutationResult,
+  OutgoingMessage,
   PermissionDecision,
+  PermissionModeName,
   PermissionRequestPayload,
   SessionListResult,
   SessionRef,
   StartAgentInput
 } from '../shared/types'
 import { resolveClaudeHome } from './config'
+import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
 import {
   deleteSessionById,
   forkSessionById,
@@ -137,6 +143,7 @@ function registerIpc(): void {
         model: input.model,
         resume: input.resume,
         permissionMode: input.permissionMode,
+        effort: input.effort,
         appVersion: app.getVersion(),
         onEvent: (event) => {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('agent:event', event)
@@ -167,14 +174,75 @@ function registerIpc(): void {
     }
   })
 
-  ipcMain.handle('agent:send', (_event, text: string) => {
+  ipcMain.handle('agent:send', (_event, input: OutgoingMessage) => {
     try {
       if (!host) throw new Error('尚未启动会话')
-      host.send(text)
+      host.send(input)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }
+  })
+
+  ipcMain.handle('agent:setPermissionMode', async (_event, mode: PermissionModeName): Promise<MutationResult> => {
+    try {
+      if (!host) throw new Error('尚未启动会话')
+      await host.setPermissionMode(mode)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle('agent:setModel', async (_event, model: string): Promise<MutationResult> => {
+    try {
+      if (!host) throw new Error('尚未启动会话')
+      await host.setModel(model)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle('agent:setEffort', async (_event, effort: EffortLevelName): Promise<MutationResult> => {
+    try {
+      if (!host) throw new Error('尚未启动会话')
+      await host.setEffort(effort)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle('files:search', async (_event, input: FileSearchInput): Promise<string[]> => {
+    try {
+      return await searchFiles(input.cwd, input.query, input.limit ?? 60)
+    } catch {
+      return []
+    }
+  })
+
+  ipcMain.handle('dialog:pickAttachments', async (): Promise<AttachmentPayload[]> => {
+    const win = mainWindow
+    const filters = [{ name: '图片 / PDF', extensions: ATTACHMENT_EXTS.map((e) => e.replace('.', '')) }]
+    const result = win
+      ? await dialog.showOpenDialog(win, {
+          title: '选择图片或 PDF',
+          properties: ['openFile', 'multiSelections'],
+          filters
+        })
+      : await dialog.showOpenDialog({
+          title: '选择图片或 PDF',
+          properties: ['openFile', 'multiSelections'],
+          filters
+        })
+    if (result.canceled) return []
+    const out: AttachmentPayload[] = []
+    for (const file of result.filePaths) {
+      const res = await readAttachment(file)
+      if (!('error' in res)) out.push(res)
+    }
+    return out
   })
 
   ipcMain.handle('agent:interrupt', async () => {
