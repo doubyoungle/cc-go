@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CC Desktop · 实施计划</title>
+<title>CC Desktop 可行性评估与规划</title>
 <style>
 :root{
   --bg:#ffffff; --fg:#1f2328; --muted:#57606a; --line:#d8dee4; --soft:#f6f8fa;
@@ -804,6 +804,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>设置浮窗（对齐 PI-Desktop 设置窗口）</td>
 <td><strong>标题栏齿轮 + <code>Ctrl+,</code> 开关；左侧 7 分类（通用 / 对话 / 侧栏与项目 / 快捷键 / 模型与供应商 / 路径与数据 / 关于）+ 右侧内容，<code>role=dialog</code>、Esc / 遮罩关闭</strong>。可写项全部落应用设置（新增 <code>showArchived</code>、<code>sendKey</code>；主题 / 通知 / 托盘沿用）；「模型与供应商」只读展示 <code>~/.claude/settings.json</code> 预检值；「路径与数据」提供打开目录与清空诊断缓冲；「关于」显示版本并可打开 GitHub 仓库。<strong>刻意未放</strong>：界面缩放（会破坏 §10.13 的物理像素对齐）、代理（需 <code>session.setProxy</code>）、i18n / 自动更新 / 自定义快捷键（能力尚不存在）</td>
 <td>新 <code>SettingsDialog.tsx</code> + <code>settings.css</code>；发送键带 IME 组合态保护；<code>check:ui</code> +4 项（共 40 项，dev 与打包版各跑一遍）；截图 <code>settings-dark.png</code>、<code>settings-provider-light.png</code></td>
+</tr>
+<tr>
+<td>10.15</td>
+<td>输入框改 PI-Desktop 风格 + 状态行 + 输入建议</td>
+<td><strong>去掉 3 个原生 <code>&lt;select&gt;</code></strong>：左下角保留 附件 ＋ / 工作目录，新增<strong>权限芯片</strong>（彩色圆点 + 短标签，菜单 6 档 + ✓）；右下角改为**「模型 + 思考强度」合并芯片**，弹出面板 = 搜索筛选 + 按来源分组（<code>settings.json 的 modelPicker</code> / 环境变量 / 网关 / 当前默认，带 <code>ctx</code> 徽标与 ✓）+ 底部<strong>思考强度分格滑块 5 档</strong>（低/中/高/极高/最高 = <code>low/medium/high/xhigh/max</code>，档位按模型能力过滤）。输入框加<strong>占位建议</strong>（空输入时的历史提词 + <code>Tab 接受 · Esc 忽略</code> + <code>‹1/N›</code>，<code>↑</code>/<code>↓</code> 翻候选）与<strong>幽灵补全</strong>（镜像层与 textarea 同字体 / 同 padding，已输入部分 <code>visibility:hidden</code>，后缀变淡）；<code>Tab</code> / <code>→</code>（光标在行尾）采纳、<code>Esc</code> 忽略、斜杠与 <code>@</code> 面板仍优先、IME 组合态不拦截。输入框下方新增<strong>状态行</strong>：SVG 环 + 百分比 + <code>上下文 X% · N/M tokens</code> + <code>生成速度 N tokens/s</code>（+ 本轮费用），点击展开用量详情（上下文用量 / 输入 / 输出 / 缓存读写 / 速度 / 耗时 / 轮次 · 费用）。</td>
+<td>数据全部来自 SDK 事件，不额外请求：<code>agent.ts</code> 从 assistant 的 <code>message.usage</code> 发 <code>usage</code>（<code>contextTokens = input + cache_read + cache_creation</code>），从 <code>result</code> 的 <code>usage</code> + <code>modelUsage[].contextWindow</code> + <code>duration_ms</code> / <code>total_cost_usd</code> / <code>num_turns</code> 再发一条（渲染层算吞吐）；流式期用 <code>text-delta</code> 字符数 ÷ 3 估速并标「≈」。候选提词存应用设置新字段 <code>promptHistory</code>（最近 40 条），不写 <code>~/.claude</code>。新 <code>ComposerControls.tsx</code> + <code>composer.css</code>；<code>check:ui</code> +10 项（共 51 项，dev 与打包版均过）；实测一次真实回合拿到 <code>contextTokens=21165</code>、<code>contextWindow=4194304</code>、<code>durationMs=851</code>、<code>outputTokens=81</code></td>
 </tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>

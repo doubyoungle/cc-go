@@ -24,6 +24,8 @@ import { DeleteProjectDialog, EditProjectDialog } from './ProjectDialogs'
 import { Diagnostics } from './Diagnostics'
 import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
+import { ContextStatusLine, ModelThinkingChip, PermissionChip } from './ComposerControls'
+import type { UsageSnapshot } from './ComposerControls'
 
 type Item = ChatItem
 
@@ -98,11 +100,17 @@ export function App(): React.JSX.Element {
     archivedProjects: [],
     projectAliases: {},
     showArchived: false,
-    sendKey: 'enter'
+    sendKey: 'enter',
+    promptHistory: []
   })
   const [systemDark, setSystemDark] = useState(true)
   const [diagOpen, setDiagOpen] = useState(false)
   const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
+  const [usage, setUsage] = useState<UsageSnapshot>({})
+  const [streamedChars, setStreamedChars] = useState(0)
+  const [turnStartedAt, setTurnStartedAt] = useState<number | null>(null)
+  const [sugIndex, setSugIndex] = useState(0)
+  const [sugDismissed, setSugDismissed] = useState(false)
   const settingsRef = useRef(settings)
   const titleRef = useRef('CC Desktop')
   const stickRef = useRef(true)
@@ -256,6 +264,7 @@ export function App(): React.JSX.Element {
           }
           return
         case 'text-delta':
+          setStreamedChars((n) => n + ev.text.length)
           setItems((prev) => appendDelta(prev, 'text', ev.text))
           return
         case 'thinking-delta':
@@ -319,6 +328,26 @@ export function App(): React.JSX.Element {
             })
           }
           return
+        case 'usage': {
+          setUsage((prev) => {
+            const next: UsageSnapshot = { ...prev }
+            if (ev.contextTokens !== undefined) next.contextTokens = ev.contextTokens
+            if (ev.contextWindow !== undefined) next.contextWindow = ev.contextWindow
+            if (ev.inputTokens !== undefined) next.inputTokens = ev.inputTokens
+            if (ev.outputTokens !== undefined) next.outputTokens = ev.outputTokens
+            if (ev.cacheReadTokens !== undefined) next.cacheReadTokens = ev.cacheReadTokens
+            if (ev.cacheWriteTokens !== undefined) next.cacheWriteTokens = ev.cacheWriteTokens
+            if (ev.durationMs !== undefined) next.durationMs = ev.durationMs
+            if (ev.costUsd !== undefined) next.costUsd = ev.costUsd
+            if (ev.numTurns !== undefined) next.numTurns = ev.numTurns
+            if (ev.durationMs && ev.outputTokens) {
+              const sec = ev.durationMs / 1000
+              if (sec > 0) next.throughput = Math.max(1, Math.round(ev.outputTokens / sec))
+            }
+            return next
+          })
+          return
+        }
         case 'closed':
           startedRef.current = false
           setPending(0)
@@ -500,6 +529,17 @@ export function App(): React.JSX.Element {
     setInput('')
     setAttachments([])
     setPalette(null)
+    if (text) {
+      const history = [...settingsRef.current.promptHistory.filter((p) => p !== text), text].slice(-40)
+      void window.cc.setSettings({ promptHistory: history }).then((s) => {
+        settingsRef.current = s
+        setSettings(s)
+      })
+    }
+    setStreamedChars(0)
+    setTurnStartedAt(Date.now())
+    setSugIndex(0)
+    setSugDismissed(false)
     const label = files.length ? `[附件 ${files.map((f) => f.name).join(', ')}]` : ''
     const shown = [text, label].filter(Boolean).join('\n')
     setItems((prev) => [...closeAssistant(prev), { kind: 'user', id: nextId(), text: shown }])
@@ -769,6 +809,60 @@ export function App(): React.JSX.Element {
     titleRef.current = activeSummary?.title ?? 'CC Desktop'
   }, [activeSummary])
 
+  /* ------------------------- 输入建议（M5.7，仿 PI-Desktop） ------------------------- */
+  const suggestionList = useMemo(() => {
+    const history = (settings.promptHistory ?? []).filter((p) => p.trim() && !p.includes('\n'))
+    if (!input) return [...history].reverse().slice(0, 3)
+    const q = input.toLowerCase()
+    const out: string[] = []
+    const seen = new Set<string>()
+    const push = (s: string): void => {
+      if (!s || seen.has(s)) return
+      seen.add(s)
+      out.push(s)
+    }
+    for (const h of [...history].reverse()) {
+      if (h.toLowerCase().startsWith(q) && h.length > input.length) push(h)
+      if (out.length >= 6) break
+    }
+    if (input.startsWith('/')) {
+      for (const c of slashCommands) {
+        if (c.toLowerCase().startsWith(q) && c.length > input.length) push(c)
+      }
+    }
+    return out
+  }, [input, settings.promptHistory, slashCommands])
+  const suggestionIdx = suggestionList.length ? sugIndex % suggestionList.length : 0
+  const suggestion = suggestionList[suggestionIdx] ?? ''
+  const ghostSuffix =
+    input && !sugDismissed && suggestion && suggestion.length > input.length &&
+    suggestion.toLowerCase().startsWith(input.toLowerCase())
+      ? suggestion.slice(input.length)
+      : ''
+  const showPlaceholderSuggestion = !input && !sugDismissed && !!suggestion
+  const cycleSuggestion = (dir: number): void => {
+    if (!suggestionList.length) return
+    setSugIndex((i) => (i + dir + suggestionList.length) % suggestionList.length)
+    setSugDismissed(false)
+  }
+  const acceptSuggestion = (): void => {
+    if (!suggestion) return
+    setInput(suggestion)
+    setSugDismissed(false)
+    requestAnimationFrame(() => {
+      const el = composerRef.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(suggestion.length, suggestion.length)
+      }
+    })
+  }
+
+  // 输入变化后重新允许建议
+  useEffect(() => {
+    setSugDismissed(false)
+  }, [input])
+
   /* ----------------------------- 渲染 ----------------------------- */
 
   return (
@@ -993,16 +1087,58 @@ export function App(): React.JSX.Element {
                     ))}
                   </div>
                 )}
+                <div className="composer-input-stage">
+                  {showPlaceholderSuggestion && suggestion && (
+                    <div className="composer-placeholder-suggestion" aria-hidden="true">
+                      <span className="composer-suggestion-text">{suggestion}</span>
+                      <span className="composer-suggestion-hint">Tab 接受 · Esc 忽略</span>
+                      {suggestionList.length > 1 && (
+                        <span className="composer-suggestion-navigation">
+                          <button
+                            type="button"
+                            className="composer-suggestion-nav-button"
+                            title="上一条建议"
+                            aria-label="上一条建议"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => cycleSuggestion(-1)}
+                          >
+                            ‹
+                          </button>
+                          <span className="composer-suggestion-position">
+                            {suggestionIdx + 1}/{suggestionList.length}
+                          </span>
+                          <button
+                            type="button"
+                            className="composer-suggestion-nav-button"
+                            title="下一条建议"
+                            aria-label="下一条建议"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => cycleSuggestion(1)}
+                          >
+                            ›
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {!!ghostSuffix && (
+                    <div className="composer-ghost" aria-hidden="true">
+                      <span className="composer-ghost-typed">{input}</span>
+                      <span className="composer-ghost-rest">{ghostSuffix}</span>
+                    </div>
+                  )}
                 <textarea
                   ref={composerRef}
                   className="composer-input"
                   value={input}
                   placeholder={
-                    busy
-                      ? '正在回复…（可继续输入，会排队）'
-                      : activeSessionId
-                        ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」…`
-                        : '输入消息，/ 唤起命令，@ 引用文件'
+                    showPlaceholderSuggestion || ghostSuffix
+                      ? ''
+                      : busy
+                        ? '正在回复…（可继续输入，会排队）'
+                        : activeSessionId
+                          ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」…`
+                          : '输入消息，/ 唤起命令，@ 引用文件'
                   }
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -1031,6 +1167,37 @@ export function App(): React.JSX.Element {
                         return
                       }
                     }
+                    // M5.7 输入建议：Tab / → 采纳，Esc 忽略，空输入 ↑↓ 切换候选
+                    if (!e.nativeEvent.isComposing && suggestion) {
+                      const el = e.currentTarget
+                      const atEnd =
+                        el.selectionStart === el.value.length && el.selectionEnd === el.value.length
+                      const plain = !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
+                      const wantAccept =
+                        (e.key === 'Tab' && plain) || (e.key === 'ArrowRight' && plain && atEnd)
+                      if (wantAccept) {
+                        e.preventDefault()
+                        acceptSuggestion()
+                        return
+                      }
+                      if (e.key === 'Escape' && (ghostSuffix || showPlaceholderSuggestion)) {
+                        e.preventDefault()
+                        setSugDismissed(true)
+                        return
+                      }
+                    }
+                    if (!input && suggestionList.length > 1) {
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        cycleSuggestion(-1)
+                        return
+                      }
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        cycleSuggestion(1)
+                        return
+                      }
+                    }
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                       const ctrlSend = (settingsRef.current.sendKey ?? 'enter') === 'ctrl-enter'
                       const withMod = e.ctrlKey || e.metaKey
@@ -1043,6 +1210,7 @@ export function App(): React.JSX.Element {
                   }}
                   rows={2}
                 />
+                </div>
                 <div className="composer-toolbar">
                   <div className="composer-left">
                     <button
@@ -1062,46 +1230,22 @@ export function App(): React.JSX.Element {
                         {cwd ? (cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd) : '选择目录'}
                       </span>
                     </button>
-                    <select
-                      className="ctl"
-                      value={model}
-                      onChange={(e) => void changeModel(e.target.value)}
+                    <PermissionChip
+                      mode={permissionMode}
+                      onChange={(m) => void changeMode(m)}
                       disabled={!preflight}
-                      title="模型（来自 ~/.claude/settings.json）"
-                    >
-                      {(preflight?.models ?? []).map((m) => (
-                        <option key={m.model} value={m.model}>
-                          {m.label || m.model}
-                        </option>
-                      ))}
-                      {!preflight?.models?.length && <option value="">（来自 settings.json）</option>}
-                    </select>
-                    <select
-                      className="ctl ctl-narrow"
-                      value={effort}
-                      onChange={(e) => void changeEffort(e.target.value as EffortLevelName)}
-                      title="effort 档位"
-                    >
-                      {effortOptions.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className={`ctl ctl-perm perm-${permissionMode}`}
-                      value={permissionMode}
-                      onChange={(e) => void changeMode(e.target.value as PermissionModeName)}
-                      title="权限模式"
-                    >
-                      {PERMISSION_MODES.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   <div className="composer-right">
+                    <ModelThinkingChip
+                      model={model}
+                      effort={effort}
+                      effortOptions={effortOptions}
+                      models={preflight?.models ?? []}
+                      onModel={(m) => void changeModel(m)}
+                      onEffort={(l) => void changeEffort(l)}
+                      disabled={!preflight}
+                    />
                     {pending > 1 && <span className="queue-tag">队列 {pending - 1}</span>}
                     {busy && (
                       <button
@@ -1125,7 +1269,12 @@ export function App(): React.JSX.Element {
                   </div>
                 </div>
               </div>
-              <div className="composer-hint">Enter 发送 · Shift+Enter 换行 · / 命令 · @ 引用文件</div>
+              <ContextStatusLine
+                usage={usage}
+                busy={busy}
+                streamedChars={streamedChars}
+                turnStartedAt={turnStartedAt}
+              />
             </div>
           </footer>
         </section>

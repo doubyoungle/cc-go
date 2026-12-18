@@ -324,6 +324,24 @@ export class AgentHost {
             }
           }
         }
+        // 用量：assistant 消息带本轮 prompt 侧 token 计数（上下文用量 = input + cache_read + cache_creation）
+        const u = (m.message as { usage?: Record<string, unknown> } | undefined)?.usage
+        if (u) {
+          const num = (k: string): number | undefined => (typeof u[k] === 'number' ? (u[k] as number) : undefined)
+          const input = num('input_tokens')
+          const out = num('output_tokens')
+          const cr = num('cache_read_input_tokens')
+          const cw = num('cache_creation_input_tokens')
+          const ctx = (input ?? 0) + (cr ?? 0) + (cw ?? 0)
+          this.emit({
+            type: 'usage',
+            inputTokens: input,
+            outputTokens: out,
+            cacheReadTokens: cr,
+            cacheWriteTokens: cw,
+            contextTokens: ctx > 0 ? ctx : undefined
+          })
+        }
         return
       }
       case 'user': {
@@ -355,6 +373,29 @@ export class AgentHost {
         const usage = Object.values(
           (m.modelUsage as Record<string, { contextWindow?: number }> | undefined) ?? {}
         )
+        // 整轮聚合用量 + 耗时 → 渲染层算 tokens/s 与上下文用量
+        const ru = m.usage as Record<string, unknown> | undefined
+        if (ru) {
+          const num = (k: string): number | undefined =>
+            typeof ru[k] === 'number' ? (ru[k] as number) : undefined
+          const input = num('input_tokens')
+          const out = num('output_tokens')
+          const cr = num('cache_read_input_tokens')
+          const cw = num('cache_creation_input_tokens')
+          const ctx = (input ?? 0) + (cr ?? 0) + (cw ?? 0)
+          this.emit({
+            type: 'usage',
+            inputTokens: input,
+            outputTokens: out,
+            cacheReadTokens: cr,
+            cacheWriteTokens: cw,
+            contextTokens: ctx > 0 ? ctx : undefined,
+            contextWindow: usage[0]?.contextWindow,
+            durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : undefined,
+            costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
+            numTurns: typeof m.num_turns === 'number' ? m.num_turns : undefined
+          })
+        }
         this.emit({
           type: 'result',
           subtype: String(m.subtype ?? ''),

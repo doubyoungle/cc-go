@@ -45,6 +45,28 @@ if (!exeFromEnv) {
   }
 }
 
+// M5.7：输入建议自检需要 promptHistory —— 先备份 settings.json 并写入两条历史，退出前还原
+const settingsFile = path.join(
+  process.env.APPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming'),
+  'cc-desktop',
+  'settings.json'
+)
+const seededHistory = ['M5.7 建议自检：请总结当前仓库结构', 'M5.7 建议自检：另一个候选']
+let settingsBackup = null
+try {
+  if (fs.existsSync(settingsFile)) {
+    settingsBackup = fs.readFileSync(settingsFile, 'utf8')
+    const obj = JSON.parse(settingsBackup)
+    obj.promptHistory = seededHistory
+    fs.writeFileSync(settingsFile, JSON.stringify(obj, null, 2))
+  } else {
+    fs.mkdirSync(path.dirname(settingsFile), { recursive: true })
+    fs.writeFileSync(settingsFile, JSON.stringify({ promptHistory: seededHistory }, null, 2))
+  }
+} catch {
+  /* 设置文件不可写时跳过；建议相关断言会失败并给出提示 */
+}
+
 // CC_UI_EXE 指向打包后的 cc-desktop.exe 时，直接用该可执行文件启动（启动参数不带 '.'）
 const appArgs = exeFromEnv ? [`--remote-debugging-port=${PORT}`] : ['.', `--remote-debugging-port=${PORT}`]
 const child = spawn(exe, appArgs, { cwd: exeFromEnv ? path.dirname(exeFromEnv) : ROOT, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -357,11 +379,20 @@ const EXPR = `(async () => {
   out.hasSendBtn = !!document.querySelector('.send-btn');
   const thread = document.querySelector('.thread');
   out.threadMaxWidth = thread ? getComputedStyle(thread).maxWidth : null;
-  const firstSession = document.querySelector('.session-main');
-  if (firstSession) {
-    firstSession.click();
-    for (let i = 0; i < 40 && !document.querySelector('.row'); i++) await sleep(150);
+  const clickSession = async (i) => {
+    const el = document.querySelectorAll('.session-main')[i];
+    if (!el) return false;
+    el.click();
+    for (let k = 0; k < 40 && !document.querySelector('.row'); k++) await sleep(150);
     await sleep(400);
+    return true;
+  };
+  if (document.querySelector('.session-main')) {
+    await clickSession(0);
+    // 代码块 / KaTeX 断言依赖具体会话内容：当前会话没有代码块时，换到含代码块的会话
+    for (let i = 1; i < 12 && !document.querySelector('.code-block'); i++) {
+      if (!(await clickSession(i))) break;
+    }
   }
   if (thread) {
     const r = thread.getBoundingClientRect();
@@ -453,6 +484,139 @@ const EXPR = `(async () => {
   const threadChild = document.querySelector('.thread > *');
   out.contentVisibility = threadChild ? getComputedStyle(threadChild).contentVisibility : null;
 
+  // --- M5.7 输入框（PI 风格）：模型+推理等级芯片 / 权限芯片 / 状态行 / 输入建议 ---
+  const ta = document.querySelector('.composer textarea');
+  const m57 = {
+    hasStage: !!document.querySelector('.composer-input-stage'),
+    toolbarSelects: document.querySelectorAll('.composer-toolbar select').length
+  };
+  const modelChip = document.querySelector('.composer-model-thinking-chip');
+  m57.modelChip = modelChip
+    ? {
+        model: (modelChip.querySelector('.composer-model-thinking-model') || {}).textContent || '',
+        level: (modelChip.querySelector('.composer-model-thinking-level') || {}).textContent || '',
+        expanded: modelChip.getAttribute('aria-expanded')
+      }
+    : null;
+  const permChip = document.querySelector('.composer-permission-chip');
+  m57.permChip = permChip
+    ? {
+        label: (permChip.querySelector('.composer-permission-label') || {}).textContent || '',
+        expanded: permChip.getAttribute('aria-expanded'),
+        dot: !!permChip.querySelector('.composer-perm-dot')
+      }
+    : null;
+
+  if (modelChip) {
+    modelChip.click();
+    await sleep(300);
+  }
+  m57.modelMenu = {
+    open: !!document.querySelector('.composer-model-thinking-menu'),
+    search: !!document.querySelector('.composer-model-search input'),
+    groups: Array.prototype.map.call(document.querySelectorAll('.composer-model-group-label'), function (e) {
+      return e.textContent.trim();
+    }),
+    options: document.querySelectorAll('.composer-model-option').length,
+    checked: document.querySelectorAll('.composer-model-option[aria-checked="true"]').length,
+    reasoningLabel: (document.querySelector('.composer-model-reasoning-label') || {}).textContent || null,
+    ticks: Array.prototype.map.call(document.querySelectorAll('.composer-thinking-tick'), function (e) {
+      return e.textContent.trim();
+    }),
+    activeTick: (document.querySelector('.composer-thinking-tick.active') || {}).textContent || null,
+    range: (function () {
+      const r = document.querySelector('.composer-thinking-range');
+      return r ? { min: r.min, max: r.max, label: r.getAttribute('aria-label') } : null;
+    })()
+  };
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  await sleep(250);
+  m57.modelMenuClosed = !document.querySelector('.composer-model-thinking-menu');
+
+  const permChip2 = document.querySelector('.composer-permission-chip');
+  if (permChip2) {
+    permChip2.click();
+    await sleep(300);
+  }
+  m57.permMenu = {
+    open: !!document.querySelector('.composer-permission-menu'),
+    options: Array.prototype.map.call(document.querySelectorAll('.composer-permission-option'), function (e) {
+      const l = e.querySelector('.composer-permission-option-label');
+      return l ? l.textContent.trim() : '';
+    }),
+    checked: document.querySelectorAll('.composer-permission-option[aria-checked="true"]').length
+  };
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  await sleep(250);
+  m57.permMenuClosed = !document.querySelector('.composer-permission-menu');
+
+  const sl = document.querySelector('.composer-statusline');
+  m57.statusline = sl
+    ? {
+        ring: !!sl.querySelector('.context-inspector-ring'),
+        percent: (sl.querySelector('.context-inspector-ring-value') || {}).textContent || null,
+        text: sl.textContent.trim(),
+        hasCtx: /上下文/.test(sl.textContent),
+        hasRate: /生成速度/.test(sl.textContent)
+      }
+    : null;
+  const slBtn = sl ? sl.querySelector('.context-inspector-trigger') : null;
+  if (slBtn) {
+    slBtn.click();
+    await sleep(300);
+  }
+  m57.usagePopover = {
+    open: !!document.querySelector('.context-inspector-popover'),
+    text: (document.querySelector('.context-inspector-popover') || {}).textContent || ''
+  };
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  await sleep(250);
+  m57.usagePopoverClosed = !document.querySelector('.context-inspector-popover');
+
+  // 输入建议（promptHistory 由自检脚本预置，跑完还原）
+  const typeInto = async (value) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(ta, value);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(220);
+  };
+  const press = async (k) => {
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    await sleep(220);
+  };
+  ta.focus();
+  await sleep(200);
+  m57.placeholderSuggestion = {
+    visible: !!document.querySelector('.composer-placeholder-suggestion'),
+    text: (document.querySelector('.composer-suggestion-text') || {}).textContent || '',
+    hint: (document.querySelector('.composer-suggestion-hint') || {}).textContent || '',
+    position: (document.querySelector('.composer-suggestion-position') || {}).textContent || ''
+  };
+  await press('ArrowDown');
+  m57.placeholderCycled = (document.querySelector('.composer-suggestion-position') || {}).textContent || '';
+  await typeInto('M5.7');
+  m57.ghost = {
+    visible: !!document.querySelector('.composer-ghost'),
+    typed: (document.querySelector('.composer-ghost-typed') || {}).textContent || '',
+    rest: (document.querySelector('.composer-ghost-rest') || {}).textContent || ''
+  };
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  await press('ArrowRight');
+  m57.afterArrowRight = ta.value;
+  await typeInto('');
+  await typeInto('M5.7');
+  await press('Tab');
+  m57.afterTab = ta.value;
+  await typeInto('');
+  await typeInto('M5.7');
+  await press('Escape');
+  m57.afterEsc = { value: ta.value, ghost: !!document.querySelector('.composer-ghost') };
+  await typeInto('');
+  await typeInto('M5.7');
+  m57.afterEscRetype = { value: ta.value, ghost: !!document.querySelector('.composer-ghost') };
+  await typeInto('');
+  out.m57 = m57;
+
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
   key('n', { ctrlKey: true });
   await sleep(200);
@@ -514,7 +678,7 @@ if (parsed && !parsed.error) {
   check('消息行启用 content-visibility', parsed.contentVisibility === 'auto', String(parsed.contentVisibility))
   check('对话区：无右栏/无工具栏/无消息标签', parsed.noChatToolbar === true && parsed.noSidePanel === true && parsed.layoutChildren === 2 && parsed.rows && parsed.rows.tag === 0, JSON.stringify({ noToolbar: parsed.noChatToolbar, noSide: parsed.noSidePanel, layout: parsed.layoutChildren, rows: parsed.rows }))
   check('对话流限宽 820px 且居中', parsed.threadMaxWidth === '820px' && parsed.threadWidth <= 820 && Math.abs(parsed.threadLeftGap - parsed.threadRightGap) <= 2, `${parsed.threadWidth}px / gaps ${parsed.threadLeftGap}:${parsed.threadRightGap}`)
-  check('输入壳限宽 768px、3 个下拉 + 发送按钮', parsed.composerMaxWidth === '768px' && parsed.composerWidth <= 768 && parsed.composerSelects === 3 && parsed.hasSendBtn === true, `${parsed.composerWidth}px / selects ${parsed.composerSelects}`)
+  check('输入壳限宽 768px、无原生下拉 + 发送按钮', parsed.composerMaxWidth === '768px' && parsed.composerWidth <= 768 && parsed.composerSelects === 0 && parsed.hasSendBtn === true, `${parsed.composerWidth}px / selects ${parsed.composerSelects}`)
   check('会话消息渲染：用户气泡右对齐 + 无标签', parsed.rows && parsed.rows.tag === 0 && parsed.rows.user + parsed.rows.assistant + parsed.rows.tool > 0 && (!parsed.bubble || (parsed.bubble.rightGap <= 4 && /^18px/.test(parsed.bubble.radius))), JSON.stringify({ rows: parsed.rows, bubble: parsed.bubble }))
   check('工具卡片单行摘要（圆角 12px、头部 ≤ 40px）', !parsed.toolCard || (parsed.toolCard.radius === '12px' && parsed.toolCard.headHeight !== null && parsed.toolCard.headHeight <= 40), JSON.stringify(parsed.toolCard))
   const md = parsed.md || {}
@@ -525,6 +689,17 @@ if (parsed && !parsed.error) {
   const math = parsed.math || {}
   check('KaTeX 样式已生效（.katex 用 KaTeX_Main、.katex-display 为块级）', /KaTeX_Main/.test(math.katexFontFamily || '') && math.katexDisplay === 'block', JSON.stringify({ family: math.katexFontFamily, display: math.katexDisplay }))
   check('KaTeX 字体可在页面内加载（CSP / 打包路径可达）', math.katexFaces > 0 && math.katexFontsLoaded > 0, JSON.stringify({ faces: math.katexFaces, loaded: math.katexFontsLoaded }))
+  const m57 = parsed.m57 || {}
+  check('输入框改用 PI 风格芯片（模型+推理等级 / 权限，无原生 select）', m57.hasStage === true && m57.toolbarSelects === 0 && !!m57.modelChip && (m57.modelChip.model || '').length > 0 && /^[低中高极最]/.test(m57.modelChip.level || '') && !!m57.permChip && m57.permChip.dot === true, JSON.stringify({ chip: m57.modelChip, perm: m57.permChip, selects: m57.toolbarSelects }))
+  check('模型+推理等级面板：筛选框 + 分组列表 + 勾选 + 点击外部关闭', !!m57.modelMenu && m57.modelMenu.open === true && m57.modelMenu.search === true && (m57.modelMenu.groups || []).length >= 1 && m57.modelMenu.options >= 1 && m57.modelMenu.checked === 1 && m57.modelMenuClosed === true, JSON.stringify(m57.modelMenu))
+  check('思考强度滑块 5 档（低/中/高/极高/最高）', !!m57.modelMenu && m57.modelMenu.reasoningLabel === '思考强度' && JSON.stringify(m57.modelMenu.ticks) === JSON.stringify(['低', '中', '高', '极高', '最高']) && !!m57.modelMenu.range && m57.modelMenu.range.label === '思考强度' && Number(m57.modelMenu.range.max) >= 2 && !!m57.modelMenu.activeTick, JSON.stringify({ ticks: m57.modelMenu && m57.modelMenu.ticks, range: m57.modelMenu && m57.modelMenu.range, active: m57.modelMenu && m57.modelMenu.activeTick }))
+  check('权限芯片菜单：6 种模式 + 当前项勾选 + 关闭', !!m57.permMenu && m57.permMenu.open === true && (m57.permMenu.options || []).length === 6 && m57.permMenu.checked === 1 && m57.permMenuClosed === true, JSON.stringify(m57.permMenu))
+  check('输入框下方状态行：上下文环 + 上下文 tokens + 生成速度', !!m57.statusline && m57.statusline.ring === true && m57.statusline.hasCtx === true && m57.statusline.hasRate === true && /上下文/.test(m57.statusline.text) && /生成速度/.test(m57.statusline.text), JSON.stringify(m57.statusline))
+  check('状态行点击展开用量详情（输入/输出/缓存/速度/耗时/轮次/费用）', !!m57.usagePopover && m57.usagePopover.open === true && /上下文窗口/.test(m57.usagePopover.text) && /输入/.test(m57.usagePopover.text) && /输出/.test(m57.usagePopover.text) && /缓存/.test(m57.usagePopover.text) && /生成速度/.test(m57.usagePopover.text) && /耗时/.test(m57.usagePopover.text) && m57.usagePopoverClosed === true, (m57.usagePopover && m57.usagePopover.text || '').slice(0, 80))
+  check('空输入显示占位建议（Tab 接受 · Esc 忽略 + 候选序号，↓ 切换）', !!m57.placeholderSuggestion && m57.placeholderSuggestion.visible === true && (m57.placeholderSuggestion.text || '').includes('M5.7 建议自检') && /Tab 接受/.test(m57.placeholderSuggestion.hint || '') && (m57.placeholderSuggestion.position || '').includes('1/2') && (m57.placeholderCycled || '').includes('2/2'), JSON.stringify({ p: m57.placeholderSuggestion, cycled: m57.placeholderCycled }))
+  check('输入中显示幽灵补全（已输入 + 补全后缀）', !!m57.ghost && m57.ghost.visible === true && m57.ghost.typed === 'M5.7' && /建议自检/.test(m57.ghost.rest || ''), JSON.stringify(m57.ghost))
+  check('→ 与 Tab 均采纳输入建议', (m57.afterArrowRight || '').startsWith('M5.7 建议自检：') && m57.afterArrowRight.length > 12 && m57.afterArrowRight === m57.afterTab, JSON.stringify({ right: m57.afterArrowRight, tab: m57.afterTab }))
+  check('Esc 忽略建议、重新输入后恢复', !!m57.afterEsc && m57.afterEsc.value === 'M5.7' && m57.afterEsc.ghost === false && !!m57.afterEscRetype && m57.afterEscRetype.ghost === true, JSON.stringify({ esc: m57.afterEsc, retype: m57.afterEscRetype }))
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))
 }
@@ -544,4 +719,10 @@ console.log(failed === 0 && suspicious.length === 0 ? 'CHECK UI OK' : `CHECK UI 
 ws.close()
 child.kill()
 await sleep(500)
+// 还原自检前备份的 settings.json（去掉预置的 promptHistory）
+try {
+  if (settingsBackup !== null) fs.writeFileSync(settingsFile, settingsBackup)
+} catch {
+  /* 忽略还原失败 */
+}
 process.exit(failed === 0 && suspicious.length === 0 ? 0 : 1)

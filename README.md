@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.6 已完成**：标题栏新增设置按钮（`Ctrl+,`），打开仿 PI-Desktop 的设置浮窗（左 7 个分类导航 + 右内容），可改主题 / 通知 / 关闭到托盘 / 发送键 / 显示已归档，只读展示模型与供应商、路径与数据、快捷键与关于。此前 M5.5 修高 DPI 边框并恢复 Windows 原生阴影，M5.4 加 1px 边框，M5.3 复刻 PI-Desktop 项目右键菜单，M5.2 KaTeX 公式，M5.1 Markdown，M5 对话界面重排，M4 自绘标题栏 / 主题 / 快捷键 / 托盘 + 通知 / 诊断中心 / 图标 + NSIS。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.7 已完成**：输入框改成 PI-Desktop 风格（模型 + 思考强度合并芯片、权限芯片、空输入占位建议、输入中幽灵补全，`Tab` / `→` 采纳建议），输入框下方新增状态行（上下文窗口环 + tokens + 生成速度 + 点击展开用量详情）。此前 M5.6 设置浮窗，M5.5 修高 DPI 边框并恢复 Windows 原生阴影，M5.4 加 1px 边框，M5.3 复刻 PI-Desktop 项目右键菜单，M5.2 KaTeX 公式，M5.1 Markdown，M5 对话界面重排，M4 自绘标题栏 / 主题 / 快捷键 / 托盘 + 通知 / 诊断中心 / 图标 + NSIS。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -41,7 +41,7 @@ npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 en
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
-npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/主题/诊断 40 项
+npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/输入框/状态行/输入建议/主题/诊断 51 项
 npm run icon                # 重新生成 build/icon.png、icon.ico、tray.png（零依赖）
 npm run dist:win            # 图标 + 构建 + NSIS 安装包（产物在 release/）
 ```
@@ -409,6 +409,42 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 
 新增 / 改动：`src/renderer/src/SettingsDialog.tsx`、`settings.css`（新）；`TitleBar.tsx`（齿轮按钮 + `onOpenSettings`）、`App.tsx`（`settingsOpen` / `snapshot`、Ctrl+,、发送键判定、`showArchived` 持久化）、`src/shared/types.ts` 与 `src/main/settings.ts`（`showArchived`、`sendKey`）。
 
+## M5.7 验证记录（2026-12-18）· 输入框改 PI-Desktop 风格 + 状态行 + 输入建议
+
+输入框从「3 个原生 `<select>` + 一行提示」改成 PI-Desktop 的形态：
+
+| 位置 | 内容 |
+|---|---|
+| 左下角 | 附件 ＋、工作目录芯片、**权限芯片**（彩色圆点 + 短标签，点开 6 档模式菜单，当前项打 ✓） |
+| 右下角 | **模型 + 思考强度合并芯片**（模型名 + 推理等级徽标），点开弹出面板：顶部搜索筛选、按来源分组的模型列表（`settings.json 的 modelPicker` / 环境变量 / 网关 / 当前默认，带 `ctx` 徽标与 ✓）、底部「思考强度」分格滑块（低 / 中 / 高 / 极高 / 最高 = `low/medium/high/xhigh/max`，档位跟随模型能力） |
+| 输入框 | 空输入时显示历史提词的**占位建议**（`Tab 接受 · Esc 忽略` + `‹1/N›` 候选，`↑` / `↓` 翻候选）；输入中显示**幽灵补全**（已输入部分透明，补全后缀变淡） |
+| 输入框下方 | **状态行**：SVG 环 + 百分比 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`（有费用时附本轮费用），点击展开用量详情（上下文用量 / 输入 / 输出 / 缓存读取 / 缓存写入 / 生成速度 / 本轮耗时 / 轮次 · 费用） |
+
+数据来源（全部从 SDK 事件推导，不额外发请求）：
+
+- `src/main/agent.ts`：assistant 消息的 `message.usage` → `usage` 事件（`inputTokens` / `outputTokens` / `cacheReadTokens` / `cacheWriteTokens` / `contextTokens`，其中 `contextTokens = input + cache_read + cache_creation`）；`result` 的 `usage` + `modelUsage[].contextWindow` + `duration_ms` / `total_cost_usd` / `num_turns` 再发一条 `usage`，渲染层据此算整轮吞吐（`outputTokens / duration`）。
+- 流式期间用 `text-delta` 累计字符数 ÷ 3 估算实时速度并标「≈」，回合结束后换回 `result` 的精确吞吐。
+- 输入建议候选 = 应用设置新增的 `promptHistory`（最近 40 条，发送时自动记录）；输入 `/` 时并入 init 拿到的斜杠命令。只写 `%APPDATA%\cc-desktop\settings.json`，不碰 `~/.claude`。
+
+键盘：`Tab` / `→`（光标在行尾）采纳建议，`Esc` 忽略，空输入 `↑` / `↓` 翻候选；斜杠 / `@` 面板仍优先于建议；IME 组合态一律不拦截。
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run typecheck` | 0 error |
+| `npm run check:ui`（dev，51 项） | 新增 10 项全过：无原生 select + 两个芯片；模型面板（搜索框 / 分组 / 15 个模型 / 勾选 1 / 点外部关闭）；思考强度 5 档 + 滑块 `aria-label`；权限菜单 6 档 + 勾选 + 关闭；状态行含环 / `上下文` / `生成速度`；详情面板含上下文窗口 / 输入 / 输出 / 缓存 / 速度 / 耗时；占位建议（`Tab 接受 · Esc 忽略`、`1/2` → `↓` → `2/2`）；幽灵补全（`M5.7` + 后缀）；`→` 与 `Tab` 都采纳；`Esc` 忽略后重新输入恢复 |
+| `check:ui`（打包版 `release/win-unpacked/cc-desktop.exe`） | 同样 **51/51**，stderr 可疑 0 |
+| usage 事件实测（`AgentHost` 直连一次真实回合） | 3 条 `usage`：`contextTokens=21165`；`result` 那条带 `contextWindow=4194304`、`durationMs=851`、`outputTokens=81`、`costUsd=0.10785`、`numTurns=1`（→ 约 95 tokens/s） |
+| 幽灵补全对齐（CDP computed style） | 镜像层与 textarea 字体 / 字号 / 行高（`14px/22.4px`）/ 内边距（`13px 16px 4px`）/ 字重一致，矩形同为 `766×62` 且位置重合 |
+| 几何自检（CDP） | 工具栏单行 `46px`、两个芯片都在工具栏内且不溢出、状态行在输入壳下方 28px 且在视口内、模型面板 `320×346` / 权限菜单 `220×221` / 用量详情 `320×278` 都完全在视口内 |
+| 其他脚本 | `npm run smoke` / `smoke:sessions` / `smoke:m2` / `smoke:m3` 全过 |
+| 截图 | `scratch/.../shots/composer-suggestion-dark.png`、`composer-model-menu-dark.png`、`composer-perm-menu-dark.png`、`composer-ghost-dark.png`、`composer-light.png`、`composer-model-menu-light.png` |
+
+新增 / 改动：`src/renderer/src/ComposerControls.tsx` + `composer.css`（新：`ModelThinkingChip` / `ThinkingSlider` / `PermissionChip` / `ContextStatusLine`）；`App.tsx`（`usage` 事件与流式字符计数、输入建议派生 + 键盘处理、状态行与芯片接线）；`src/main/agent.ts`（`usage` 发射）；`src/shared/types.ts` 与 `src/main/settings.ts`（`usage` 事件类型、`promptHistory`）；`scripts/check-ui.mjs`（+10 断言；另把 Markdown 会话断言改成自动挑含代码块的会话，避免因数据不同误报）。
+
+事故记录：编辑工具第 3 次把大文件写成 NUL（本次是 `App.tsx`，58253 字节全 0）→ `git checkout -- src/renderer/src/App.tsx` 恢复后改用每次十几行的小步 `Edit` 重做，随后 `typecheck` / 构建 / `check:ui` 全部通过。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -424,4 +460,5 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - ✅ **M5.4（窗口边框分隔线）**（2026-12-18）：无边框窗口在纯黑 / 纯白桌面上看不清边界 → 独立浮层 `.window-border`（1px solid；`--window-border` 深 `#3a4354` / 浅 `#c3cad4`；`pointer-events:none` 不挡拖拽；`z-index:200` 压在内容与模态框之上）；`check:ui` 升至 36 项
 - ✅ **M5.5（高 DPI 边框修复 + Windows 原生阴影）**（2026-12-18）：根因是 125% 缩放下 Chromium 把客户区 CSS 像素向上取整、视口比客户区多 1 物理像素，最外圈 1px 边框在右 / 下被裁 → `alignDip` 把内容尺寸对齐到缩放比分母的整数倍（1184×824 → 1480×1030 物理像素）+ `useContentSize` + `ready-to-show`/`resized` 再校；恢复 `thickFrame` 默认 true（`hasShadow: true`）拿到 Windows 原生阴影、窗口动画、拖边缩放，双击标题栏仍可最大化；`check:ui` 36 项不变
 - ✅ **M5.6（设置浮窗）**（2026-12-18）：标题栏齿轮 + `Ctrl+,` 打开仿 PI-Desktop 的设置浮窗（左 7 分类：通用 / 对话 / 侧栏与项目 / 快捷键 / 模型与供应商 / 路径与数据 / 关于）；可写项落应用设置（新增 `showArchived` 持久化、`sendKey` 发送键 Enter / Ctrl+Enter），模型供应商只读展示 `~/.claude` 预检；`check:ui` 升至 40 项（dev 与打包版均过）
+- ✅ **M5.7（输入框 PI 风格 + 状态行 + 输入建议）**（2026-12-18）：3 个原生 `<select>` 换成「模型 + 思考强度」合并芯片（弹出面板 = 搜索 + 按来源分组模型列表 + 底部 5 档思考强度滑块）与权限芯片（彩色圆点 + 6 档菜单）；空输入显示历史提词占位建议（`Tab 接受 · Esc 忽略` + 候选 `‹1/N›`），输入中显示幽灵补全，`Tab` / `→` 采纳、`Esc` 忽略；输入框下方状态行显示上下文环 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`，点击展开用量详情；数据来自 `agent.ts` 新发的 `usage` 事件（assistant `message.usage` + result 的 `usage` / `modelUsage[].contextWindow` / `duration_ms` / `total_cost_usd` / `num_turns`）；新增应用设置 `promptHistory`（最近 40 条）；`check:ui` 升至 51 项（dev 与打包版均过）
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

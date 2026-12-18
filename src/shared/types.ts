@@ -197,6 +197,21 @@ export type AgentEvent =
   | { type: 'notice'; level: 'info' | 'warn' | 'error'; text: string }
   | { type: 'stderr'; text: string }
   | {
+      /** 用量（Token 计数）：assistant 消息带 prompt 侧用量，result 带整轮聚合与耗时 */
+      type: 'usage'
+      inputTokens?: number
+      outputTokens?: number
+      cacheReadTokens?: number
+      cacheWriteTokens?: number
+      /** 本次请求的上下文 token 数 = input + cache_read + cache_creation */
+      contextTokens?: number
+      contextWindow?: number
+      /** 整轮耗时（result 时给出），用来算 tokens/s */
+      durationMs?: number
+      costUsd?: number
+      numTurns?: number
+    }
+  | {
       type: 'result'
       subtype: string
       isError: boolean
@@ -283,6 +298,8 @@ export interface AppSettings {
   showArchived: boolean
   /** 发送键：enter = Enter 发送（Shift+Enter 换行）；ctrl-enter = Ctrl+Enter 发送（Enter 换行） */
   sendKey: 'enter' | 'ctrl-enter'
+  /** 最近发送过的提示词（最多 40 条）：输入建议（Tab / → 采纳）与 ↑↓ 翻历史用 */
+  promptHistory: string[]
 }
 
 export interface DiagnosticsEntry {

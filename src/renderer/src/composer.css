@@ -1,0 +1,647 @@
+/* M5.7：PI-Desktop 风格输入框：芯片（模型+推理等级 / 权限）、思考强度滑块、状态行、输入建议 */
+
+/* ------------------------------ 输入区 ------------------------------ */
+
+.composer-input-stage {
+  position: relative;
+}
+
+/* 幽灵补全：镜像层与 textarea 同字体同 padding，已输入部分透明、补全部分变淡 */
+.composer-ghost {
+  position: absolute;
+  inset: 0;
+  padding: 13px 16px 4px;
+  margin: 0;
+  font:
+    14px/1.6 -apple-system,
+    'Segoe UI',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.composer-ghost-typed {
+  visibility: hidden;
+}
+
+.composer-ghost-rest {
+  color: var(--fg-muted);
+  opacity: 0.6;
+}
+
+/* 空输入时的占位建议（PI-Desktop 的 placeholder suggestion） */
+.composer-placeholder-suggestion {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 13px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--fg-dim);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.composer-suggestion-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.62;
+}
+
+.composer-suggestion-hint {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.composer-suggestion-navigation {
+  pointer-events: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--fg-muted);
+}
+
+.composer-suggestion-position {
+  font-variant-numeric: tabular-nums;
+}
+
+.composer-suggestion-nav-button {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.composer-suggestion-nav-button:hover {
+  background: var(--bg-elev);
+  color: var(--fg);
+}
+
+/* ------------------------------ 芯片 ------------------------------ */
+
+.composer-model-thinking,
+.composer-permission {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.composer-model-thinking-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.composer-model-thinking-chip:hover:not(:disabled),
+.composer-model-thinking-chip.active {
+  background: var(--bg-elev);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.composer-model-thinking-model {
+  min-width: 0;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.composer-model-thinking-level {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--fg-dim);
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.composer-model-thinking-chip:hover .composer-model-thinking-level {
+  background: var(--bg-soft);
+}
+
+.composer-model-thinking-chevron {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.composer-permission-chip {
+  gap: 6px;
+  padding: 0 9px 0 8px;
+}
+
+.composer-perm-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+}
+
+.perm-acceptEdits .composer-perm-dot {
+  background: var(--ok);
+}
+
+.perm-plan .composer-perm-dot,
+.perm-auto .composer-perm-dot {
+  background: var(--accent);
+}
+
+.perm-dontAsk .composer-perm-dot {
+  background: var(--warn);
+}
+
+.perm-bypassPermissions .composer-perm-dot {
+  background: var(--bad);
+}
+
+/* ------------------------------ 弹出面板 ------------------------------ */
+
+.cm-popover {
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-elev);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  color: var(--fg);
+}
+
+:root[data-theme='light'] .cm-popover {
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+}
+
+.composer-model-thinking-menu {
+  padding: 6px;
+}
+
+.composer-menu-root {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.composer-model-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 -6px 6px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-muted);
+}
+
+.composer-model-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+.composer-model-search input::placeholder {
+  color: var(--fg-muted);
+}
+
+.composer-model-search-clear {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg-muted);
+}
+
+.composer-model-search-clear:hover {
+  background: var(--bg-soft);
+  color: var(--fg);
+}
+
+.composer-model-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.composer-model-list {
+  flex: 1;
+  min-width: 0;
+  max-height: 252px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.composer-model-group-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px 3px;
+  background: var(--bg-elev);
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.composer-model-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.composer-model-option:hover:not(:disabled) {
+  background: var(--bg-soft);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.composer-model-option.active {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+.composer-model-check-slot {
+  flex: none;
+  width: 12px;
+  text-align: center;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.composer-model-option-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.composer-model-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-model-option-provider {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+  font-size: 10.5px;
+}
+
+.composer-model-option-ctx {
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer-model-empty {
+  padding: 14px 8px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 思考强度滑块（PI-Desktop：分格轨道 + 滑块 + 档位文字） */
+.composer-model-reasoning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px -6px -6px;
+  padding: 8px 10px 8px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.composer-model-reasoning-label {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.composer-thinking-slider {
+  --thinking-thumb-radius: 7px;
+  --thinking-gutter: 2px;
+  --thinking-inset: calc(100% / (2 * var(--stop-count, 1)) - var(--thinking-thumb-radius));
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-thinking-rail {
+  position: relative;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+.composer-thinking-thumb {
+  position: absolute;
+  z-index: 1;
+  top: var(--thinking-gutter);
+  bottom: var(--thinking-gutter);
+  left: calc(var(--composer-thinking-progress, 0%) + var(--thinking-gutter));
+  width: calc(100% / var(--stop-count, 1) - 2 * var(--thinking-gutter));
+  border-radius: 5px;
+  background: var(--bg-soft);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transition: left 0.18s ease;
+}
+
+:root[data-theme='light'] .composer-thinking-thumb {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+}
+
+.composer-thinking-ticks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--stop-count, 1), minmax(0, 1fr));
+  pointer-events: none;
+}
+
+.composer-thinking-tick {
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.composer-thinking-tick.active {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.composer-thinking-range {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--thinking-inset);
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.composer-thinking-range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.composer-thinking-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+
+.composer-thinking-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: calc(2 * var(--thinking-thumb-radius));
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
+/* 权限菜单 */
+.composer-permission-menu {
+  width: 220px;
+  padding: 5px;
+  gap: 1px;
+}
+
+.composer-permission-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.composer-permission-option:hover:not(:disabled) {
+  background: var(--bg-soft);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.composer-permission-option.active {
+  background: var(--accent-soft);
+}
+
+.composer-permission-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------ 状态行 ------------------------------ */
+
+.composer-statusline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 6px 6px 0;
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+
+.statusline-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusline-sep {
+  opacity: 0.5;
+}
+
+.statusline-rate.estimated {
+  opacity: 0.85;
+}
+
+.context-inspector {
+  display: inline-flex;
+  align-items: center;
+}
+
+.context-inspector-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px 0 3px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+
+.context-inspector-trigger:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.context-inspector-ring {
+  width: 17px;
+  height: 17px;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.context-inspector-ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.6;
+}
+
+.context-inspector-ring-progress {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+}
+
+.context-inspector[data-level='warn'] .context-inspector-ring-progress {
+  stroke: var(--warn);
+}
+
+.context-inspector[data-level='high'] .context-inspector-ring-progress {
+  stroke: var(--bad);
+}
+
+.context-inspector-ring-value {
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-inspector-popover {
+  padding: 12px 14px;
+  width: 320px;
+  font-size: 12px;
+}
+
+.context-inspector-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--fg-dim);
+}
+
+.context-inspector-heading-percent {
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-inspector-heading-value {
+  margin-top: 2px;
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-inspector-kpis {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.context-inspector-kpis > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.context-inspector-kpis span {
+  color: var(--fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.context-inspector-kpis strong {
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
