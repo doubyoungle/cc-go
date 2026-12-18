@@ -841,6 +841,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>原实现只备份 <code>~/.claude.json</code>（0.15 MB 登记表），会话 <code>jsonl</code> 直接 <code>rm -rf</code>；误删某项目后对话不可恢复（2026-12-18 SpaceMit 事故靠卷影副本才找回）。</td>
 <td><code>sessions.ts</code>：<code>deleteProjectByCwd</code> 在 <code>rm</code> 之前把 <code>~/.claude/projects/&lt;项目&gt;</code> 整体 <code>cp</code> 到 <code>&lt;backupDir&gt;/deleted-projects/&lt;目录名&gt;-&lt;YYYYMMDD-HHmmss&gt;/</code>；<strong>复制失败直接抛错 → 返回 <code>{ok:false}</code> 且不删</strong>；<code>pruneProjectBackups</code> 保留最近 10 份且不超过 30 天（按 mtime 倒序）；返回值加 <code>backupPaths</code>。界面：<code>DeleteProjectDialog</code> 文案注明已自动备份，<code>SettingsDialog</code> 路径与数据新增「已删除项目的会话备份」+ 打开目录（<code>PreflightSnapshot.userData</code>）。<code>npm run test:delproj</code> 9 → 14 项全过。</td>
 </tr>
+<tr>
+<td>10.20</td>
+<td>单实例限制：不允许同时打开多个 cc-desktop</td>
+<td>用户要求一个系统里只跑一个 CC Desktop，第二次启动应把已有窗口抬到前台。</td>
+<td><code>index.ts</code>：<code>app.isPackaged</code> 时 <code>app.requestSingleInstanceLock()</code>；拿不到锁 → <code>app.quit()</code> 且 <code>whenReady</code> 直接 return（不注册 IPC / 不建窗口与托盘）；拿到锁则监听 <code>second-instance</code> → <code>showMainWindow()</code>（还原最小化、从托盘显示、聚焦）。开发模式不加锁，避免阻塞 <code>check:ui</code>。实测（打包版）：第二次启动主进程数恒为 1、窗口 1 个、第二进程退出码 0；最小化后再启动 → <code>IsIconic</code> true→false；dev 与打包版 <code>check:ui</code> 均 50/50。</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

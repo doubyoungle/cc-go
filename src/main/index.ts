@@ -511,7 +511,22 @@ function registerIpc(): void {
   )
 }
 
+/**
+ * 单实例限制：打包版只允许运行一个 CC Desktop。
+ * 第二个进程拿不到锁 → 立即退出（不创建窗口/托盘/IPC）；已有实例收到 second-instance 后把窗口抬到前台。
+ * 开发模式（`npm run dev` / 直接用 electron 跑源码）不加锁，免得挡住自动化自检。
+ */
+const singleInstanceOk = app.isPackaged ? app.requestSingleInstanceLock() : true
+if (!singleInstanceOk) {
+  app.quit()
+} else if (app.isPackaged) {
+  app.on('second-instance', () => {
+    showMainWindow()
+  })
+}
+
 app.whenReady().then(async () => {
+  if (!singleInstanceOk) return
   applyThemeSource(getSettings())
   registerIpc()
   createWindow()
