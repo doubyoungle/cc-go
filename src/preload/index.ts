@@ -37,6 +37,10 @@ const api: CcApi = {
   setArchived: (ref: SessionRef & { archived: boolean }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:archive', ref),
   deleteSession: (ref: SessionRef): Promise<MutationResult> => ipcRenderer.invoke('sessions:delete', ref),
+  deleteProject: (ref: { cwd: string }): Promise<MutationResult> =>
+    ipcRenderer.invoke('sessions:deleteProject', ref),
+  openPath: (target: string): Promise<MutationResult> => ipcRenderer.invoke('app:openPath', target),
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke('app:copyText', text),
   onSessionsChanged: (cb: () => void) => {
     const listener = (): void => cb()
     ipcRenderer.on('sessions:changed', listener)

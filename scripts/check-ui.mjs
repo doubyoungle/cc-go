@@ -145,6 +145,59 @@ const EXPR = `(async () => {
     out.menuClosed = !document.querySelector('.session-menu');
   }
 
+  // --- 项目右键菜单（1:1 对齐 PI-Desktop 的 project.openActions）---
+  const pRow = document.querySelector('.project-row');
+  if (pRow) {
+    const openProjectMenu = async () => {
+      pRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }));
+      await sleep(150);
+      return document.querySelector('.project-menu');
+    };
+    const pm = await openProjectMenu();
+    out.projectMenuOpen = !!pm;
+    out.projectMenuItems = pm ? [...pm.querySelectorAll(':scope > button, :scope > .menu-group > button')].map((b) => b.textContent.replace('›', '').trim()) : [];
+    const triggers = pm ? [...pm.querySelectorAll('.menu-group > button')] : [];
+    const copyBtn = triggers.find((b) => b.textContent.includes('复制'));
+    if (copyBtn) { copyBtn.click(); await sleep(100); }
+    out.projectSubCopy = pm ? [...pm.querySelectorAll('.submenu button')].map((b) => b.textContent.trim()) : [];
+    const dangerBtn = triggers.find((b) => b.textContent.includes('危险操作'));
+    if (dangerBtn) { dangerBtn.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); dangerBtn.click(); await sleep(100); }
+    out.projectSubDanger = pm ? [...pm.querySelectorAll('.submenu button')].map((b) => b.textContent.trim()) : [];
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await sleep(100);
+    out.projectMenuClosed = !document.querySelector('.project-menu');
+
+    // 危险操作 ▸ 删除项目 → 确认对话框（只验证内容，不点确认）
+    const pm2 = await openProjectMenu();
+    const db = pm2 && [...pm2.querySelectorAll('.menu-group > button')].find((b) => b.textContent.includes('危险操作'));
+    if (db) { db.click(); await sleep(100); }
+    const delItem = pm2 && [...pm2.querySelectorAll('.submenu button')].find((b) => b.textContent.includes('删除项目'));
+    if (delItem) { delItem.click(); await sleep(250); }
+    const dlg = document.querySelector('.project-delete-dialog');
+    out.projectDeleteDialog = dlg ? dlg.textContent.replace(/\s+/g, ' ').trim() : null;
+    out.projectDeleteButtons = dlg ? [...dlg.querySelectorAll('.modal-actions button')].map((b) => b.textContent.trim()) : [];
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await sleep(150);
+    out.projectDeleteDialogClosed = !document.querySelector('.project-delete-dialog');
+
+    // 编辑项目对话框
+    const pm3 = await openProjectMenu();
+    const editBtn = pm3 && [...pm3.querySelectorAll('button')].find((b) => b.textContent.trim() === '编辑项目');
+    if (editBtn) { editBtn.click(); await sleep(250); }
+    const edlg = document.querySelector('.project-edit-dialog');
+    out.projectEditDialog = edlg
+      ? {
+          title: edlg.querySelector('h2')?.textContent ?? '',
+          path: edlg.querySelector('.pd-path')?.textContent ?? '',
+          value: edlg.querySelector('input')?.value ?? '',
+          buttons: [...edlg.querySelectorAll('.modal-actions button')].map((b) => b.textContent.trim())
+        }
+      : null;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await sleep(150);
+    out.projectEditDialogClosed = !document.querySelector('.project-edit-dialog');
+  }
+
   // --- 主题切换 + 持久化 ---
   const before = await window.cc.getSettings();
   out.settingsBefore = before;
@@ -368,6 +421,10 @@ if (parsed && !parsed.error) {
   check('Ctrl+B 折叠/展开侧栏', String(parsed.collapsedClass).includes('sidebar-collapsed') && parsed.sidebarDisplay === 'none' && !String(parsed.restoredClass).includes('sidebar-collapsed'))
   check('侧栏项目/会话可展开', parsed.projectCount > 0 && parsed.sessionCount > 0, `${parsed.projectCount} 项目 / ${parsed.sessionCount} 会话`)
   check('会话右键菜单与 Esc 关闭', parsed.menuOpen && parsed.menuClosed && (parsed.menuItems || []).includes('从此处分叉'), JSON.stringify(parsed.menuItems))
+  check('项目右键菜单项与 PI-Desktop 一致（打开文件夹/编辑项目/置顶/归档/复制/危险操作）', parsed.projectMenuOpen === true && JSON.stringify(parsed.projectMenuItems) === JSON.stringify(['打开文件夹', '编辑项目', '置顶项目', '归档项目', '复制', '危险操作']) && parsed.projectMenuClosed === true, JSON.stringify(parsed.projectMenuItems))
+  check('项目菜单二级子菜单：复制 ▸ 名称/路径、危险操作 ▸ 删除项目', JSON.stringify(parsed.projectSubCopy) === JSON.stringify(['复制项目名称', '复制项目路径']) && JSON.stringify(parsed.projectSubDanger) === JSON.stringify(['删除项目']), JSON.stringify({ copy: parsed.projectSubCopy, danger: parsed.projectSubDanger }))
+  check('删除项目确认对话框（PI 文案 + 不删磁盘文件夹 + Esc 关闭）', typeof parsed.projectDeleteDialog === 'string' && /删除项目/.test(parsed.projectDeleteDialog) && /此操作无法撤销/.test(parsed.projectDeleteDialog) && /个会话及其对话记录将被永久删除/.test(parsed.projectDeleteDialog) && /磁盘上的文件夹不会被删除/.test(parsed.projectDeleteDialog) && JSON.stringify(parsed.projectDeleteButtons) === JSON.stringify(['取消', '删除项目']) && parsed.projectDeleteDialogClosed === true, JSON.stringify({ buttons: parsed.projectDeleteButtons, dialog: (parsed.projectDeleteDialog || '').slice(0, 60) }))
+  check('编辑项目对话框（显示名称 + 项目文件夹 + 保存更改）', !!parsed.projectEditDialog && parsed.projectEditDialog.title === '编辑项目' && parsed.projectEditDialog.path.length > 0 && parsed.projectEditDialog.value.length > 0 && JSON.stringify(parsed.projectEditDialog.buttons) === JSON.stringify(['取消', '保存更改']) && parsed.projectEditDialogClosed === true, JSON.stringify(parsed.projectEditDialog))
   const cycle = parsed.themeCycle || []
   const order = ['auto', 'dark', 'light']
   const startIdx = order.indexOf((parsed.settingsBefore || {}).theme)

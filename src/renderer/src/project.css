@@ -1,0 +1,202 @@
+/* 侧栏项目行 + 项目右键菜单 + 项目对话框（M5.3） */
+
+.project-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+
+.project-row:hover {
+  background: var(--bg-elev);
+}
+
+.project-row.current {
+  background: var(--accent-soft);
+}
+
+.project-row .project-head {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.project-row .project-head:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.project-row.current .project-head {
+  color: var(--accent);
+}
+
+.project-row.current .project-head .caret,
+.project-row.current .project-head .count {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.project-row.archived .project-name {
+  color: var(--fg-dim);
+  font-style: italic;
+}
+
+.project-pin {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+}
+
+.project-archived-tag {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--bg-soft);
+  color: var(--fg-dim);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.project-new,
+.project-kebab {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-dim);
+  line-height: 1;
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    background 0.12s ease;
+}
+
+.project-new {
+  font-size: 12px;
+}
+
+.project-kebab {
+  font-size: 15px;
+  margin-right: 3px;
+}
+
+.project-row:hover .project-new,
+.project-row:hover .project-kebab,
+.project-row:focus-within .project-new,
+.project-row:focus-within .project-kebab,
+.project-kebab:focus-visible,
+.project-kebab[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.project-new:hover,
+.project-kebab:hover {
+  background: var(--bg-soft);
+  color: var(--fg);
+}
+
+/* 菜单里的二级子菜单（复制 ▸ / 危险操作 ▸） */
+.project-menu .menu-group {
+  position: relative;
+}
+
+.project-menu .has-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-menu .sub-arrow {
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.project-menu .has-sub[aria-expanded='true'] {
+  background: var(--bg-soft);
+}
+
+.project-menu .submenu {
+  position: absolute;
+  left: calc(100% + 2px);
+  top: -5px;
+  min-width: 150px;
+}
+
+/* 删除项目 / 编辑项目对话框 */
+.project-delete-dialog,
+.project-edit-dialog {
+  width: min(460px, 92vw);
+}
+
+.project-delete-dialog h2,
+.project-edit-dialog h2 {
+  font-size: 15px;
+}
+
+.pd-project {
+  margin-top: -6px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  word-break: break-all;
+}
+
+.pd-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pd-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(239, 111, 108, 0.12);
+  color: var(--bad);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.pd-kept {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.pd-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.field-label {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-edit-dialog .text-input {
+  width: 100%;
+}

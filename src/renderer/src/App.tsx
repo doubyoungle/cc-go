@@ -18,6 +18,8 @@ import type {
 import { ToolCard, ToolPreview } from './ToolCard'
 import { TitleBar, THEME_LABEL } from './TitleBar'
 import { SessionRow } from './SessionRow'
+import { ProjectRow } from './ProjectRow'
+import { DeleteProjectDialog, EditProjectDialog } from './ProjectDialogs'
 import { Diagnostics } from './Diagnostics'
 import { Markdown } from './Markdown'
 
@@ -32,6 +34,8 @@ const bumpSeq = (items: Item[]): void => {
 type DialogState =
   | { kind: 'rename'; session: SessionSummary }
   | { kind: 'delete'; session: SessionSummary }
+  | { kind: 'deleteProject'; project: ProjectGroup; running: number }
+  | { kind: 'editProject'; project: ProjectGroup }
   | null
 
 type PaletteState = { kind: 'slash' | 'file'; items: string[]; index: number } | null
@@ -78,10 +82,18 @@ export function App(): React.JSX.Element {
   const [stderrCount, setStderrCount] = useState(0)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [dialogValue, setDialogValue] = useState('')
+  const [dialogBusy, setDialogBusy] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [showArchived, setShowArchived] = useState(false)
-  const [settings, setSettings] = useState<AppSettings>({ theme: 'auto', notifications: true, minimizeToTray: false })
+  const [settings, setSettings] = useState<AppSettings>({
+    theme: 'auto',
+    notifications: true,
+    minimizeToTray: false,
+    pinnedProjects: [],
+    archivedProjects: [],
+    projectAliases: {}
+  })
   const [systemDark, setSystemDark] = useState(true)
   const [diagOpen, setDiagOpen] = useState(false)
   const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
@@ -607,6 +619,91 @@ export function App(): React.JSX.Element {
     await loadSessions(false)
   }
 
+  /* --------------------- 项目操作（对齐 PI-Desktop 项目菜单） --------------------- */
+
+  const openProjectFolder = async (target: string): Promise<void> => {
+    const res = await window.cc.openPath(target)
+    if (!res.ok) pushNotice('error', res.error ?? '打开文件夹失败')
+  }
+
+  const copyProjectText = async (text: string, what: string): Promise<void> => {
+    await window.cc.copyText(text)
+    pushNotice('info', `已复制${what}`)
+  }
+
+  const togglePinnedProject = async (p: ProjectGroup): Promise<void> => {
+    const cur = settingsRef.current.pinnedProjects ?? []
+    const has = cur.some((x) => x.toLowerCase() === p.cwd.toLowerCase())
+    const next = has ? cur.filter((x) => x.toLowerCase() !== p.cwd.toLowerCase()) : [...cur, p.cwd]
+    setSettings(await window.cc.setSettings({ pinnedProjects: next }))
+  }
+
+  const toggleArchivedProject = async (p: ProjectGroup): Promise<void> => {
+    const cur = settingsRef.current.archivedProjects ?? []
+    const has = cur.some((x) => x.toLowerCase() === p.cwd.toLowerCase())
+    const next = has ? cur.filter((x) => x.toLowerCase() !== p.cwd.toLowerCase()) : [...cur, p.cwd]
+    setSettings(await window.cc.setSettings({ archivedProjects: next }))
+    pushNotice(
+      'info',
+      has ? `已恢复项目「${p.name}」` : `已归档项目「${p.name}」，点侧栏顶部「显示已归档」可见`
+    )
+  }
+
+  const submitEditProject = async (): Promise<void> => {
+    if (!dialog || dialog.kind !== 'editProject') return
+    const project = dialog.project
+    const name = dialogValue.trim()
+    const map: Record<string, string> = { ...(settingsRef.current.projectAliases ?? {}) }
+    for (const k of Object.keys(map)) {
+      if (k.toLowerCase() === project.cwd.toLowerCase()) delete map[k]
+    }
+    if (name && name !== project.name) map[project.cwd] = name
+    setDialog(null)
+    setSettings(await window.cc.setSettings({ projectAliases: map }))
+  }
+
+  const confirmDeleteProject = async (): Promise<void> => {
+    if (!dialog || dialog.kind !== 'deleteProject') return
+    const project = dialog.project
+    setDialogBusy(true)
+    try {
+      if (dialog.running > 0) await window.cc.stopAgent()
+      const res = await window.cc.deleteProject({ cwd: project.cwd })
+      if (!res.ok) {
+        pushNotice('error', res.error ?? '删除项目失败')
+        return
+      }
+      const key = project.cwd.toLowerCase()
+      const cur = settingsRef.current
+      const drop = (arr: string[]): string[] => (arr ?? []).filter((x) => x.toLowerCase() !== key)
+      const aliases: Record<string, string> = {}
+      for (const [k, v] of Object.entries(cur.projectAliases ?? {})) {
+        if (k.toLowerCase() !== key) aliases[k] = v
+      }
+      setSettings(
+        await window.cc.setSettings({
+          pinnedProjects: drop(cur.pinnedProjects),
+          archivedProjects: drop(cur.archivedProjects),
+          projectAliases: aliases
+        })
+      )
+      if (cwd.toLowerCase() === key) {
+        setActiveSessionId('')
+        setSessionId('')
+        setItems([])
+        setCwd('')
+      }
+      setDialog(null)
+      pushNotice(
+        'info',
+        `已删除项目「${project.name}」${res.removedSessions ? `（${res.removedSessions} 个会话记录）` : ''}`
+      )
+      await loadSessions(false)
+    } finally {
+      setDialogBusy(false)
+    }
+  }
+
   const loadMore = async (): Promise<void> => {
     setLoadingMore(true)
     await loadSessions(true)
@@ -628,6 +725,21 @@ export function App(): React.JSX.Element {
   const activeSummary = list?.projects
     .flatMap((p) => p.sessions)
     .find((s) => s.sessionId === activeSessionId)
+
+  // 项目显示状态：置顶 / 归档 / 别名（都存在应用自身设置里，不写 ~/.claude）
+  const pinnedSet = useMemo(
+    () => new Set((settings.pinnedProjects ?? []).map((x) => x.toLowerCase())),
+    [settings.pinnedProjects]
+  )
+  const archivedSet = useMemo(
+    () => new Set((settings.archivedProjects ?? []).map((x) => x.toLowerCase())),
+    [settings.archivedProjects]
+  )
+  const aliasMap = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const [k, v] of Object.entries(settings.projectAliases ?? {})) m.set(k.toLowerCase(), v)
+    return m
+  }, [settings.projectAliases])
 
   useEffect(() => {
     titleRef.current = activeSummary?.title ?? 'CC Desktop'
@@ -654,7 +766,7 @@ export function App(): React.JSX.Element {
             <div className="sidebar-head-actions">
               <button
                 className={`archived-toggle ${showArchived ? 'on' : ''}`}
-                title="显示或隐藏已归档会话"
+                title="显示或隐藏已归档的会话与项目"
                 aria-pressed={showArchived}
                 onClick={() => setShowArchived((v) => !v)}
               >
@@ -675,20 +787,50 @@ export function App(): React.JSX.Element {
                 const open = expanded[key] ?? false
                 const total = p.sessions.length
                 const shown = p.visible.length
+                return { p, key, open, total, shown }
+              })
+              .filter(({ key }) => showArchived || !archivedSet.has(key))
+              .sort((a, b) => {
+                const pa = pinnedSet.has(a.key) ? 0 : 1
+                const pb = pinnedSet.has(b.key) ? 0 : 1
+                return pa - pb || b.p.lastModified - a.p.lastModified
+              })
+              .map(({ p, key, open, total, shown }) => {
+                const name = aliasMap.get(key) ?? p.name
                 return (
                   <div key={p.cwd} className="project">
-                    <button
-                      className={`project-head ${cwd === p.cwd ? 'current' : ''}`}
-                      onClick={() => {
+                    <ProjectRow
+                      cwd={p.cwd}
+                      name={name}
+                      baseName={p.name}
+                      open={open}
+                      current={cwd === p.cwd}
+                      pinned={pinnedSet.has(key)}
+                      archived={archivedSet.has(key)}
+                      count={shown}
+                      total={total}
+                      onToggle={() => {
                         setExpanded((prev) => ({ ...prev, [key]: !open }))
                         setCwd(p.cwd)
                       }}
-                      title={p.cwd}
-                    >
-                      <span className="caret">{open ? '▾' : '▸'}</span>
-                      <span className="project-name">{p.name}</span>
-                      <span className="count">{shown === total ? total : `${shown}/${total}`}</span>
-                    </button>
+                      onNewTask={() => void startFreshSession(p.cwd)}
+                      onOpenFolder={() => void openProjectFolder(p.cwd)}
+                      onEdit={() => {
+                        setDialogValue(aliasMap.get(key) ?? p.name)
+                        setDialog({ kind: 'editProject', project: p })
+                      }}
+                      onTogglePin={() => void togglePinnedProject(p)}
+                      onToggleArchive={() => void toggleArchivedProject(p)}
+                      onCopyName={() => void copyProjectText(name, '项目名称')}
+                      onCopyPath={() => void copyProjectText(p.cwd, '项目路径')}
+                      onDelete={() =>
+                        setDialog({
+                          kind: 'deleteProject',
+                          project: p,
+                          running: busy && cwd !== '' && cwd.toLowerCase() === key ? 1 : 0
+                        })
+                      }
+                    />
                     {open && (
                       <div className="sessions">
                         {shown === 0 && (
@@ -1050,6 +1192,32 @@ export function App(): React.JSX.Element {
             </div>
           </div>
         </div>
+      )}
+
+      {dialog?.kind === 'deleteProject' && (
+        <DeleteProjectDialog
+          name={aliasMap.get(dialog.project.cwd.toLowerCase()) ?? dialog.project.name}
+          cwd={dialog.project.cwd}
+          sessionCount={dialog.project.sessions.length}
+          runningCount={dialog.running}
+          busy={dialogBusy}
+          onCancel={() => {
+            if (!dialogBusy) setDialog(null)
+          }}
+          onConfirm={() => void confirmDeleteProject()}
+        />
+      )}
+
+      {dialog?.kind === 'editProject' && (
+        <EditProjectDialog
+          baseName={dialog.project.name}
+          cwd={dialog.project.cwd}
+          value={dialogValue}
+          onChange={setDialogValue}
+          onOpenFolder={() => void openProjectFolder(dialog.project.cwd)}
+          onSave={() => void submitEditProject()}
+          onCancel={() => setDialog(null)}
+        />
       )}
 
       <Diagnostics

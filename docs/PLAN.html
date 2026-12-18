@@ -781,6 +781,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td><strong>接入 <code>remark-math</code> + <code>rehype-katex</code> + <code>katex</code></strong>（devDependencies；<code>katex</code> 锁 0.16.47 与 rehype-katex 的 <code>^0.16</code> 对齐，避免两份实例错配）；行内 <code>$...$</code>、块级 <code>$$...$$</code> 与 <code>```math</code> 围栏，<code>strict: &#39;ignore&#39;</code>；解析失败由 rehype-katex 回退成 <code>.katex-error</code>；自定义 remark 插件把「以数字开头且含空白 / 中日韩字符」的行内公式还原成原文，避免 <code>$5 和 $10</code> 被当成公式；构建期插件 <code>katexWoff2Only</code> 去掉 <code>@font-face</code> 的 woff / ttf 兜底项（60 文件 1.07 MB → 19 个 woff2 256 kB）；块级公式 <code>overflow-x: auto</code>；CSP 不改动</td>
 <td><code>check:md</code> 20 项（+4 项公式断言）+ <code>check:ui</code> 2 项运行期断言（<code>.katex</code> 命中 <code>KaTeX_Main</code>、<code>.katex-display</code> 为 block、<code>document.fonts.load(&#39;1em KaTeX_Main&#39;)</code> 成功）；renderer 2,083.84 kB js / 60.99 kB css</td>
 </tr>
+<tr>
+<td>10.11</td>
+<td>项目右键菜单（对齐 PI-Desktop）</td>
+<td><strong>1:1 复刻 PI-Desktop 的 <code>project.openActions</code></strong>：打开文件夹（<code>shell.openPath</code>）/ 编辑项目（显示名称别名 + 项目路径）/ 置顶项目·取消置顶 / 归档项目·恢复项目（应用设置 <code>archivedProjects</code>，由侧栏「显示已归档」控制显隐）/ 复制 ▸ 复制项目名称·复制项目路径（<code>clipboard.writeText</code>）/ 危险操作 ▸ 删除项目（PI 原文案确认框 + 运行中「停止任务并删除」）；项目行悬停 ＋ = 在项目中新建会话（对应 <code>projectNewTask</code>）。<strong>未复刻</strong>：Git 子菜单（PI-Desktop 的会话 worktree 机制，CC Desktop 没有）</td>
+<td>删除项目 = 删 <code>~/.claude/projects/&lt;项目&gt;</code> 目录（归属按 jsonl 里的 <code>cwd</code> 校验，不靠目录名猜；只允许删 projects 之内的路径）+ 从 <code>~/.claude.json</code> 的 <code>projects</code> 移除该项目（先备份到 <code>%APPDATA%\\cc-desktop\\backups</code>，临时文件 + 原子 rename，保持 2 空格缩进），<strong>不删</strong>源码目录；新 IPC <code>sessions:deleteProject</code> / <code>app:openPath</code> / <code>app:copyText</code>；<code>test:delproj</code> 9 项 + <code>check:ui</code> +4 项（共 34 项）</td>
+</tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>
 <p><strong>目标</strong>：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 <code>cli</code>。</p>

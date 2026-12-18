@@ -2,8 +2,8 @@
  * 会话与项目：读取/管理 Claude Code 的会话（全部走官方 SDK 会话 API，不手改 JSONL）。
  * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
  */
-import { watch, type FSWatcher } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { watch, type Dirent, type FSWatcher } from 'node:fs'
+import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -22,6 +22,7 @@ import type {
   ChatItem,
   ForkResult,
   MutationResult,
+  ProjectDeleteResult,
   ProjectGroup,
   SessionListResult,
   SessionRef,
@@ -331,6 +332,142 @@ export async function deleteSessionById(ref: SessionRef): Promise<MutationResult
   }
 }
 
+/* --------------------------- 删除项目（M5.3） --------------------------- */
+
+/** 归一化 cwd 用于比较（Windows 下大小写与分隔符不敏感） */
+function normCwd(p: string): string {
+  const s = p.replace(/\\/g, '/').replace(/\/+$/, '')
+  return process.platform === 'win32' ? s.toLowerCase() : s
+}
+
+/** Claude Code 把 cwd 编码成 ~/.claude/projects 下的目录名：字母数字保留，其余替换为 '-' */
+function encodeProjectDirName(cwd: string): string {
+  return cwd.replace(/[^A-Za-z0-9]/g, '-')
+}
+
+/** 读取 .jsonl 首块里的 cwd 字段（不整文件读，避免大文件拖慢） */
+async function firstLineCwd(file: string): Promise<string | null> {
+  let fh: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    fh = await open(file, 'r')
+    const buf = Buffer.alloc(16 * 1024)
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
+    const m = /"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(buf.subarray(0, bytesRead).toString('utf8'))
+    return m ? (JSON.parse(`"${m[1]}"`) as string) : null
+  } catch {
+    return null
+  } finally {
+    await fh?.close().catch(() => undefined)
+  }
+}
+
+/** 找出 ~/.claude/projects 下属于该 cwd 的目录（按 jsonl 里的 cwd 校验，避免编码冲突误删） */
+async function findProjectDirs(cwd: string): Promise<string[]> {
+  const root = path.join(os.homedir(), '.claude', 'projects')
+  const target = normCwd(cwd)
+  const encoded = encodeProjectDirName(cwd)
+  let entries: Dirent[]
+  try {
+    entries = await readdir(root, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  const found: string[] = []
+  for (const e of entries) {
+    if (!e.isDirectory()) continue
+    const full = path.join(root, e.name)
+    const jsonls = (await readdir(full).catch(() => [] as string[])).filter((f) => f.endsWith('.jsonl'))
+    if (!jsonls.length) {
+      if (e.name === encoded) found.push(full)
+      continue
+    }
+    for (const j of jsonls.slice(0, 5)) {
+      const c = await firstLineCwd(path.join(full, j))
+      if (c && normCwd(c) === target) {
+        found.push(full)
+        break
+      }
+    }
+  }
+  return found
+}
+
+/** 从 ~/.claude.json 的 projects 里移除该项目（写前备份，原子替换） */
+async function removeRegisteredProject(
+  cwd: string,
+  backupDir?: string
+): Promise<{ removed: boolean; backup?: string }> {
+  const file = path.join(os.homedir(), '.claude.json')
+  const raw = await readFile(file, 'utf8').catch(() => '')
+  if (!raw) return { removed: false }
+  let j: Record<string, unknown>
+  try {
+    j = JSON.parse(raw) as Record<string, unknown>
+  } catch {
+    throw new Error('~/.claude.json 解析失败，未做任何修改')
+  }
+  const projects = j.projects
+  if (!projects || typeof projects !== 'object' || Array.isArray(projects)) return { removed: false }
+  const map = projects as Record<string, unknown>
+  const target = normCwd(cwd)
+  const keys = Object.keys(map).filter((k) => normCwd(k) === target)
+  if (!keys.length) return { removed: false }
+  let backup: string | undefined
+  if (backupDir) {
+    try {
+      await mkdir(backupDir, { recursive: true })
+      backup = path.join(backupDir, `claude-json-${Date.now()}.bak.json`)
+      await writeFile(backup, raw, 'utf8')
+    } catch {
+      backup = undefined
+    }
+  }
+  for (const k of keys) delete map[k]
+  const tmp = `${file}.cc-desktop.tmp`
+  await writeFile(tmp, JSON.stringify(j, null, 2), 'utf8')
+  await rename(tmp, file)
+  return { removed: true, backup }
+}
+
+/**
+ * 删除整个项目：
+ *  1. 删除 ~/.claude/projects/<项目> 下的会话记录目录（含子目录、项目记忆）；
+ *  2. 从 ~/.claude.json 的 projects 里移除该项目；
+ *  3. **不**删除项目在磁盘上的源码目录。
+ * 目录归属按 jsonl 里的 cwd 校验，且只允许删除 ~/.claude/projects 之内的路径。
+ */
+export async function deleteProjectByCwd(
+  cwd: string,
+  opts?: { backupDir?: string }
+): Promise<ProjectDeleteResult> {
+  try {
+    if (!cwd || cwd === '(未知项目)') return { ok: false, error: '该项目没有对应的本地目录，无法删除' }
+    const root = path.resolve(os.homedir(), '.claude', 'projects')
+    const dirs = await findProjectDirs(cwd)
+    for (const d of dirs) {
+      const abs = path.resolve(d)
+      if (!abs.startsWith(root + path.sep)) {
+        throw new Error(`拒绝删除 ~/.claude/projects 之外的目录：${abs}`)
+      }
+    }
+    let removedSessions = 0
+    for (const d of dirs) {
+      const names = await readdir(d).catch(() => [] as string[])
+      removedSessions += names.filter((f) => f.endsWith('.jsonl')).length
+      await rm(d, { recursive: true, force: true })
+    }
+    const reg = await removeRegisteredProject(cwd, opts?.backupDir)
+    return {
+      ok: true,
+      removedSessions,
+      removedDirs: dirs.length,
+      registryRemoved: reg.removed,
+      backupPath: reg.backup
+    }
+  } catch (err) {
+    return { ok: false, error: errMsg(err) }
+  }
+}
 /** 监听 ~/.claude/projects 的变化（终端里新建/改名/删除会话时侧栏自动刷新） */
 export function watchProjects(
   projectsDir: string,

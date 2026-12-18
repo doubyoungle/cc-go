@@ -11,11 +11,28 @@ import type { AppSettings, ThemeMode } from '../shared/types'
 const DEFAULTS: AppSettings = {
   theme: 'auto',
   notifications: true,
-  minimizeToTray: false
+  minimizeToTray: false,
+  pinnedProjects: [],
+  archivedProjects: [],
+  projectAliases: {}
 }
 
 export function appSettingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json')
+}
+
+function stringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((v): v is string => typeof v === 'string' && v.length > 0)
+}
+
+function stringRecord(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.trim()) out[k] = v
+  }
+  return out
 }
 
 function coerce(raw: unknown): AppSettings {
@@ -24,7 +41,10 @@ function coerce(raw: unknown): AppSettings {
   return {
     theme,
     notifications: typeof o.notifications === 'boolean' ? o.notifications : DEFAULTS.notifications,
-    minimizeToTray: typeof o.minimizeToTray === 'boolean' ? o.minimizeToTray : DEFAULTS.minimizeToTray
+    minimizeToTray: typeof o.minimizeToTray === 'boolean' ? o.minimizeToTray : DEFAULTS.minimizeToTray,
+    pinnedProjects: stringList(o.pinnedProjects),
+    archivedProjects: stringList(o.archivedProjects),
+    projectAliases: stringRecord(o.projectAliases)
   }
 }
 

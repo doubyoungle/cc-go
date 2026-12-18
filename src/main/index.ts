@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -29,6 +29,7 @@ import { appSettingsPath, applyThemeSource, getSettings, updateSettings } from '
 import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
 import {
+  deleteProjectByCwd,
   deleteSessionById,
   forkSessionById,
   listProjectSessions,
@@ -275,6 +276,29 @@ function registerIpc(): void {
     const res = await deleteSessionById(ref)
     if (res.ok) notifySessionsChanged()
     return res
+  })
+
+  ipcMain.handle('sessions:deleteProject', async (_event, ref: { cwd: string }) => {
+    const res = await deleteProjectByCwd(ref?.cwd ?? '', {
+      backupDir: path.join(app.getPath('userData'), 'backups')
+    })
+    if (res.ok) notifySessionsChanged()
+    return res
+  })
+
+  // 打开文件夹（项目右键「打开文件夹」/ 编辑项目里的路径）
+  ipcMain.handle('app:openPath', async (_event, target: string): Promise<MutationResult> => {
+    try {
+      const err = await shell.openPath(target)
+      return err ? { ok: false, error: err } : { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // 复制到系统剪贴板（项目右键「复制项目名称 / 路径」）
+  ipcMain.handle('app:copyText', async (_event, text: string): Promise<void> => {
+    clipboard.writeText(String(text ?? ''))
   })
 
   // M3：子代理记录

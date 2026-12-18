@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.2 已完成**：对话界面按 PI-Desktop / ChatGPT Desktop 重排（两栏布局、限宽 820 对话流、限宽 768 圆角输入壳、去标签），助手消息是**真实 Markdown 渲染**（GFM 表格/列表/任务列表、代码高亮、代码块语言标签 + 复制、外链走系统浏览器），并且支持**数学公式（KaTeX）**（行内 `$...$` / 块级 `$$...$$`，金额不误判）。此前 M4 已完成（自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包）。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.3 已完成**：左侧项目有了完整操作菜单（1:1 复刻 PI-Desktop 的 `project.openActions`：打开文件夹 / 编辑项目 / 置顶·取消置顶 / 归档·恢复 / 复制 ▸ 名称·路径 / 危险操作 ▸ 删除项目）。此前 M5.2 完成 KaTeX 数学公式，M5.1 完成助手消息 Markdown 渲染，M5 完成对话界面重排（限宽 820 对话流、限宽 768 圆角输入壳、去标签），M4 完成自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -254,6 +254,54 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 顺带处理：
 - `check:ui` 的 NUL 守卫此前会把字体等二进制产物误判为损坏，改为只扫文本产物（`.html/.css/.js/.mjs/.cjs/.json/.map/.svg`）。
 
+## M5.3 验证记录（2026-12-18）· 项目右键菜单（1:1 复刻 PI-Desktop）
+
+左侧项目之前只能点击展开，既不能删也不能管理。做法不是自己发明菜单，而是把 PI-Desktop 的 `project.openActions` 原样搬过来——从它打包好的 renderer 里抓出菜单构造代码与 zh-CN 文案表，逐项对齐：
+
+| PI-Desktop 菜单项（i18n key） | 本应用实现 |
+|---|---|
+| 打开文件夹（`project.openFolder`） | `shell.openPath(项目 cwd)`，在系统资源管理器里打开 |
+| 编辑项目（`project.edit`） | 「编辑项目」对话框：显示名称别名（存应用设置 `projectAliases`，留空恢复文件夹名）+ 只读项目文件夹路径 + 「打开」按钮 |
+| 置顶项目 / 取消置顶（`project.pin` / `project.unpin`） | 应用设置 `pinnedProjects`，置顶的项目排最前并显示图钉 |
+| 归档项目 / 恢复项目（`project.archive` / `project.restore`） | 应用设置 `archivedProjects`，默认隐藏；侧栏顶部「显示已归档」可显示（带「已归档」标签） |
+| 复制 ▸ 复制项目名称 / 复制项目路径（`project.copyName` / `project.copyPath`） | 二级子菜单，`clipboard.writeText`（IPC `app:copyText`） |
+| 危险操作 ▸ 删除项目（`project.delete`） | 二级子菜单 → 沿用 PI 原文案的确认对话框（见下） |
+| （项目行悬停按钮 `projectNewTask`） | 项目行悬停出现 ＋ → 在该项目里新建会话 |
+
+**没复刻**：PI-Desktop 的 `Git ▸` 子菜单。它来自 PI-Desktop 的「会话 worktree」机制（每个会话有自己的 git 分支，可合并 / 从项目同步），CC Desktop 没有这一层，留个空菜单没有意义。
+
+删除项目确认对话框（文案与 PI-Desktop 一致）：
+
+- 标题「删除项目」+ `项目名 · 路径`
+- 「将永久删除 {name}，此操作无法撤销。」
+- 「{N} 个会话及其对话记录将被永久删除。」（红条）
+- 有会话在跑时追加「该项目中还有 {N} 个会话正在运行，删除项目会将其停止。」，确认按钮变为「停止任务并删除」
+- 「磁盘上的文件夹不会被删除。」
+- 附注：同时从 `~/.claude.json` 移除该项目记录，原文件备份在 `%APPDATA%\cc-desktop\backups`
+- 按钮：取消 / 删除项目；Esc 关闭
+
+删除项目在磁盘上做什么：
+
+1. 删除 `~/.claude/projects/<编码后的 cwd>` 整个目录（会话 jsonl + 子目录 + memory）。**归属按 jsonl 里的 `cwd` 校验**而不是靠目录名猜——`C:\fake\x` 与 `C:\fake_x` 编码后同名，靠猜会误删；且只允许删 `~/.claude/projects` 之内的路径。
+2. 从 `~/.claude.json` 的 `projects` 里移除该项目：先把原文件备份到 `%APPDATA%\cc-desktop\backups\claude-json-<时间戳>.bak.json`，再写临时文件 + 原子 rename，2 空格缩进与原文件一致。
+3. **不删**项目在磁盘上的源码目录。
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| `npm run test:delproj`（新增，无 GUI） | **9/9**：临时 HOME 夹具（完全不碰真实 `~/.claude`）——计数（2 会话 / 1 目录 / 注册项已移除）、目录含 memory 被删、其它项目不受影响、`~/.claude.json` 只删目标键且缩进不变、备份文件等于原文件、编码冲突时不误删他人目录、未知项目零副作用 |
+| `npm run check:ui`（dev，34 项） | 新增 4 项全过：菜单项序列 = 打开文件夹 / 编辑项目 / 置顶项目 / 归档项目 / 复制 / 危险操作；二级 = 复制项目名称 · 复制项目路径、删除项目；删除框文案 + 按钮 + Esc 关闭（只验证不点确认）；编辑项目对话框（标题 / 路径 / 值 / 按钮 + Esc 关闭） |
+| `check:ui`（打包版） | **34/34** |
+| `npm run typecheck` | 0 error |
+| NSIS | 重打 `release/cc-desktop-0.1.0-setup.exe` |
+| 截图 | `scratch/.../shots/project-menu-dark.png`、`project-delete-dialog-dark.png` |
+
+新增与改动的文件：
+
+- 新：`src/renderer/src/ProjectRow.tsx`、`ProjectDialogs.tsx`、`project.css`、`scripts/test-delete-project.mjs`
+- 改：`src/shared/types.ts`（`AppSettings` 加 3 个字段、`CcApi` 加 `deleteProject` / `openPath` / `copyText`）、`src/main/sessions.ts`（`deleteProjectByCwd`）、`src/main/index.ts`（3 个 IPC）、`src/main/settings.ts`（新字段校验）、`src/preload/index.ts`、`src/renderer/src/App.tsx`、`scripts/check-ui.mjs`
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -265,4 +313,5 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - ✅ **M5（对话界面重排）**（2026-12-18）：去掉右栏预检面板与顶部工具栏；对话流限宽 820px 居中，输入壳限宽 768px 悬浮居中（附件 / 目录 / 模型 / effort / 权限 / 中断 / 发送全部收进壳内）；消息去标签（用户右对齐气泡、助手纯正文、提示小条、结算胶囊）；工具卡改为单行摘要 + 展开详情；整份 CSS 重写（tokens 对齐 PI-Desktop，浅色主题同步）
 - ✅ **M5.1（Markdown 渲染）**（2026-12-18）：助手消息改用 react-markdown + remark-gfm + rehype-highlight 真实渲染（标题 / 列表 / 表格 / 任务列表 / 引用 / 行内代码 / 链接 / 图片 / 代码块高亮），代码块带语言标签 + 复制按钮，外链走系统浏览器（IPC `app:openExternal`）；新增 `npm run check:md`（16 项），`check:ui` 升至 28 项
 - ✅ **M5.2（数学公式 KaTeX）**（2026-12-18）：`remark-math` + `rehype-katex` + `katex 0.16.47`；行内 `$...$` / 块级 `$$...$$` / ` ```math ` 围栏，错误公式回退 `.katex-error`，金额（`$5 和 $10`）不误判；构建期只打包 woff2 字体（19 个 256 kB）；`check:md` 升至 20 项，`check:ui` 升至 30 项（新增 KaTeX 样式 + 字体加载断言）
+- ✅ **M5.3（项目右键菜单）**（2026-12-18）：1:1 复刻 PI-Desktop 的 `project.openActions`——打开文件夹 / 编辑项目 / 置顶·取消置顶 / 归档·恢复 / 复制 ▸ 名称·路径 / 危险操作 ▸ 删除项目（PI 文案确认框，运行中「停止任务并删除」）+ 项目行悬停 ＋ 新建会话；删除项目 = 删 `~/.claude/projects/<项目>`（按 jsonl 的 cwd 校验归属）+ 从 `~/.claude.json` 移除记录（写前备份），不删源码目录；新增 `npm run test:delproj`（9 项），`check:ui` 升至 34 项；未复刻 Git 子菜单（PI-Desktop 的会话 worktree 功能）
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

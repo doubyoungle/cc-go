@@ -119,6 +119,18 @@ export interface MutationResult {
   error?: string
 }
 
+/** 删除项目的返回：附带删掉了多少会话记录、是否改动了 ~/.claude.json */
+export interface ProjectDeleteResult extends MutationResult {
+  /** 被删除的会话记录（.jsonl）数量 */
+  removedSessions?: number
+  /** 被删除的 ~/.claude/projects/<项目> 目录数量 */
+  removedDirs?: number
+  /** 是否从 ~/.claude.json 的 projects 里移除了该项目 */
+  registryRemoved?: boolean
+  /** ~/.claude.json 的备份路径 */
+  backupPath?: string
+}
+
 export interface ForkResult extends MutationResult {
   sessionId?: string
 }
@@ -211,6 +223,9 @@ export interface CcApi {
   forkSession: (ref: SessionRef & { title?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
   deleteSession: (ref: SessionRef) => Promise<MutationResult>
+  deleteProject: (ref: { cwd: string }) => Promise<ProjectDeleteResult>
+  openPath: (target: string) => Promise<MutationResult>
+  copyText: (text: string) => Promise<void>
   onSessionsChanged: (cb: () => void) => () => void
 
   // 会话执行
@@ -258,6 +273,12 @@ export interface AppSettings {
   notifications: boolean
   /** 关闭窗口时最小化到托盘而不是退出 */
   minimizeToTray: boolean
+  /** 置顶的项目目录（cwd），侧栏排在最前 */
+  pinnedProjects: string[]
+  /** 归档的项目目录（cwd）：侧栏默认隐藏，打开「显示已归档」才可见 */
+  archivedProjects: string[]
+  /** 项目显示别名：cwd → 名称（只影响本应用显示，不改 ~/.claude） */
+  projectAliases: Record<string, string>
 }
 
 export interface DiagnosticsEntry {
