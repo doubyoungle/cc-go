@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -127,18 +127,35 @@ async function getClaudeHome(): Promise<string> {
 }
 
 function createWindow(): void {
+  // 高 DPI（如 125% = 5/4）下，Chromium 把客户区物理像素换算成 CSS 像素时会取整：
+  // 内容尺寸（DIP）× 缩放比不是整数时，视口会比客户区多出 1 个物理像素，
+  // 最外圈的 1px 窗口边框被裁掉 → 只看得见左、上有边线。
+  // 对齐到「缩放比分母」的整数倍，DIP × 缩放比就是整数物理像素（125% → 4 的倍数：1184 × 1.25 = 1480）。
+  const sf = screen.getPrimaryDisplay().scaleFactor || 1
+  let denom = 1
+  for (let q = 1; q <= 8; q++) {
+    if (Math.abs(Math.round(sf * q) / q - sf) < 1e-6) {
+      denom = q
+      break
+    }
+  }
+  const alignDip = (dip: number): number => Math.ceil(dip / denom) * denom
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 820,
-    minWidth: 920,
-    minHeight: 620,
+    width: alignDip(1180),
+    height: alignDip(820),
+    minWidth: alignDip(920),
+    minHeight: alignDip(620),
     title: 'CC Desktop',
     backgroundColor: '#0f1115',
     show: false,
     // 仿 PI-Desktop：无系统标题栏，标题栏由渲染层自绘（含拖拽区与窗口按钮）
     frame: false,
     autoHideMenuBar: true,
-    ...(process.platform === 'win32' ? { thickFrame: false } : {}),
+    // 宽高按「内容区」算：配合 alignDip 才能保证内容区正好落在整数物理像素上
+    useContentSize: true,
+    // thickFrame 保持默认 true：无边框窗口只有带 WS_THICKFRAME 才有 Windows 原生阴影、
+    // 窗口动画，以及拖窗口边缘缩放（最初误设为 false，结果没有阴影、也不能拖边缩放）
+    hasShadow: true,
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.mjs'),
       sandbox: false,
@@ -147,7 +164,21 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  // 创建后按真实内容尺寸再校一次（Windows 会按窗口边框微调请求值）；拖边缩放结束时也校一次
+  const alignContent = (): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    if (denom === 1 || mainWindow.isMaximized() || mainWindow.isFullScreen()) return
+    const [w, h] = mainWindow.getContentSize()
+    const nw = alignDip(w)
+    const nh = alignDip(h)
+    if (nw !== w || nh !== h) mainWindow.setContentSize(nw, nh)
+  }
+
+  mainWindow.once('ready-to-show', () => {
+    alignContent()
+    mainWindow?.show()
+  })
+  mainWindow.on('resized', alignContent)
   mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized', { maximized: true }))
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized', { maximized: false }))
   mainWindow.on('close', (e) => {

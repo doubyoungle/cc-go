@@ -754,7 +754,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <tr>
 <td>10.6</td>
 <td>标题栏与会话管理观感</td>
-<td><strong>自绘标题栏</strong>（<code>frame:false</code> + win32 <code>thickFrame:false</code> + <code>autoHideMenuBar:true</code>）：46 px 拖拽条 + 左侧导航按钮 + 右侧 120 px 窗口控制区；会话操作走「⋯」/右键菜单（重命名 / 从此处分叉 / 归档·恢复 / 删除带行内二次确认，运行中禁删），侧栏「显示已归档」开关</td>
+<td><strong>自绘标题栏</strong>（<code>frame:false</code> + <code>autoHideMenuBar:true</code> + <code>useContentSize:true</code>；win32 <strong>保留默认 <code>thickFrame:true</code></strong> 以拿到原生阴影 / 窗口动画 / 拖边缩放，见 §10.13）：46 px 拖拽条 + 左侧导航按钮 + 右侧 120 px 窗口控制区；会话操作走「⋯」/右键菜单（重命名 / 从此处分叉 / 归档·恢复 / 删除带行内二次确认，运行中禁删），侧栏「显示已归档」开关</td>
 <td>对齐 PI-Desktop / ChatGPT Desktop，不引入 Windows 原生标题栏；IPC <code>window:control</code> + 事件 <code>window:maximized</code>；分叉标题沿用 PI-Desktop 的 <code>原标题 (branch)</code></td>
 </tr>
 <tr>
@@ -792,6 +792,12 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <td>窗口边框分隔线</td>
 <td><strong>独立浮层 <code>.window-border</code></strong>（<code>position:fixed; inset:0; z-index:200; border:1px solid var(--window-border); pointer-events:none</code>），而不是 <code>.app</code> 的 inset box-shadow（会被铺满边缘的标题栏 / 侧栏盖住）；新 token <code>--window-border</code>：深色 <code>#3a4354</code> / 浅色 <code>#c3cad4</code>；125% 缩放下 Chromium 把 1px 吸附为 1 物理像素（computed <code>0.8px</code>）</td>
 <td><code>check:ui</code> +2 项（1px 实线 / 覆盖视口 / 不吃事件 / z-index≥200 / 深浅两套颜色），共 36 项；截图 <code>window-border-dark.png</code>、<code>window-border-light.png</code></td>
+</tr>
+<tr>
+<td>10.13</td>
+<td>高 DPI 边框 + Windows 原生阴影</td>
+<td><strong>根因</strong>：125% 缩放下 Chromium 把客户区物理像素换算成 CSS 像素时向上取整（1477 ÷ 1.25 = 1181.6 → 1182 CSS → 1478 px），视口比客户区多 1 个物理像素，最外圈 1px 边框在右 / 下被裁（<code>GetClientRect</code> 1477×1027 vs 视口 1478×1028）。<strong>修复</strong>：<code>denom</code> = 缩放比的既约分母（125% → 4），<code>alignDip()</code> 把内容尺寸向上取到 denom 的整数倍（1180→1184、820→824 → 1184×1.25=1480 整数物理像素）+ <code>useContentSize:true</code> + <code>ready-to-show</code> / <code>resized</code> 再校。<strong>阴影</strong>：M4 误设 <code>thickFrame:false</code>（Electron 文档：会移除窗口阴影与动画并禁用拖边缩放）→ 恢复默认 <code>thickFrame:true</code> + <code>hasShadow:true</code>，同时恢复拖边缩放、最小化 / 还原动画、Win+方向键贴边</td>
+<td>实测：<code>GWL_STYLE = 0x14C70000</code>（含 <code>WS_THICKFRAME</code>）、客户区 1480×1030 = 视口、屏幕抓取四边均为边框色、窗口外 1..40px 采样到阴影渐变、双击标题栏 <code>IsZoomed</code> False→True；<code>check:ui</code> 36 项不变（DOM 断言）</td>
 </tr>
 </tbody></table>
 <h3 id="h24">10.1 关于 10.3 的结论：方案 C（<code>CLAUDE_CODE_ENTRYPOINT</code> 覆盖）实现双向可见<a class="anchor" href="#h24" aria-hidden="true">#</a></h3>

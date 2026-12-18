@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M5.4 已完成**：窗口加了 1px 边框分隔线（无边框窗口在纯黑 / 纯白桌面上也看得清边界）。此前 M5.3 完成左侧项目右键菜单（1:1 复刻 PI-Desktop 的 `project.openActions`），M5.2 KaTeX 数学公式，M5.1 助手消息 Markdown 渲染，M5 对话界面重排（限宽 820 对话流、限宽 768 圆角输入壳、去标签），M4 完成自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
+当前状态：**M5.5 已完成**：修掉了高 DPI 下窗口边框右侧 / 底部被裁掉的问题（内容尺寸对齐到整数物理像素），并恢复 Windows 原生窗口阴影（`thickFrame` 默认 true → 同时恢复拖边缩放与窗口动画）。此前 M5.4 加 1px 边框分隔线，M5.3 复刻 PI-Desktop 项目右键菜单，M5.2 KaTeX 数学公式，M5.1 Markdown 渲染，M5 对话界面重排，M4 自绘标题栏 / 主题 / 快捷键 / 托盘 + 通知 / 诊断中心 / 图标 + NSIS。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -327,6 +327,54 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 
 改动的文件：`src/renderer/src/styles.css`（两个主题的 `--window-border` + `.window-border` 规则）、`src/renderer/src/App.tsx`（一行浮层）、`scripts/check-ui.mjs`（+2 项断言）。
 
+## M5.5 验证记录（2026-12-18）· 高 DPI 边框修复 + Windows 原生阴影
+
+M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根因，顺手把 Windows 原生窗口阴影补齐：
+
+**根因（实测）**
+
+| 观察 | 数值 |
+|---|---|
+| Windows 缩放 | 125%（`devicePixelRatio = 1.25`） |
+| 客户区物理尺寸（DPI-aware `GetClientRect`） | 1477 × 1027 |
+| 网页视口（`.window-border` 的 `getBoundingClientRect`） | 1182.4 × 822.4 CSS = **1478 × 1028** 物理像素 |
+| 屏幕抓取客户区四边像素 | 左 / 上 = `195,202,212`（边框色）；右 / 下 = `255,255,255`（背景色） |
+
+内容比客户区多 1 个物理像素：Chromium 把客户区物理像素换算成 CSS 像素时**向上取整**（1477 ÷ 1.25 = 1181.6 → 1182 CSS → 1478 px），多出来的那一列正好是最外圈的 1px 边框，于是右侧、底部的边线被裁掉；左侧和顶部从 0 开始所以完好。
+
+**修复**
+
+| 项 | 做法 |
+|---|---|
+| 尺寸对齐 | `createWindow()` 算出缩放比的有理数分母 `denom`（125% = 5/4 → 4；150% = 3/2 → 2），`alignDip()` 把内容尺寸向上取到 `denom` 的整数倍：1180 → **1184**、820 → **824** → `DIP × 缩放比` 是整数物理像素（1184 × 1.25 = 1480），Chromium 没有取整余量 |
+| `useContentSize: true` | 让 `width/height` 指网页内容区；否则非客户区的不可见拖边边距（125% 下左右各约 9px、底部约 9px）会把内容尺寸再次顶出整数网格 |
+| 兜底再校一次 | `ready-to-show` 按 `getContentSize()` 实际值再对齐（Windows 会按边框微调请求值）；`resized`（拖边缩放结束）也校一次，松手后最多挪 0–3 DIP |
+| 修完实测 | 客户区 1480 × 1030，视口 1184 × 824 CSS（`getBoundingClientRect` 正好 1184.0），四边屏幕像素全部是边框色 |
+
+**Windows 原生窗口阴影**
+
+`electron.d.ts` 里 `thickFrame` 的说明写着：设为 `false` 会 *"remove window shadow and window animations, and disable window resizing via dragging the window edges"*。M4 当时为了“无边框”把它关掉了，结果既没有阴影也不能拖边缩放。现在：
+
+- 去掉 `thickFrame: false`（保留默认 `true` → `WS_THICKFRAME`），显式 `hasShadow: true`；
+- 实测窗口样式 `0x14C70000`（`thickFrame: true`），窗口外四边出现由深到浅的阴影渐变（顶 227→253→255、左 250→255、右 251→255、底 248→255）；
+- 附带恢复：**拖窗口边缘缩放**、最小化 / 还原动画、Win+方向键贴边；
+- 标题栏仍自绘（`frame: false` + 46 px 拖拽条），实测双击标题栏可最大化（`IsZoomed` False → True）；
+- 那圈不可见拖动边框（左右各 9px、底部 9px）就是拖边缩放的命中区，由 Windows 处理，不覆盖我们的 CSS 边框。
+
+验证：
+
+| 检查 | 结果 |
+|---|---|
+| 屏幕像素（DPI-aware `CopyFromScreen`） | 客户区 1480 × 1030；四边最外像素都是边框色（浅色 `195,202,212` / 深色 `58,67,84`） |
+| CDP 内容截图 | 1480 × 1030，`getBoundingClientRect` = `[0, 0, 1184, 824]`，与客户区严格相等 |
+| 窗口样式 | `GetWindowLong(GWL_STYLE)` = `0x14C70000`，`WS_THICKFRAME` ✓；双击标题栏 `IsZoomed` False → True |
+| 阴影 | 窗口外 1/2/3/5/8/12/20/40 px 处采样到渐变（越远越接近桌面底色） |
+| `npm run check:ui`（dev / 打包版） | **36/36**（DOM 断言不变，`covers: true` 仍成立） |
+| `npm run typecheck` | 0 error |
+| 截图 | `scratch/.../shots/window-screen.png`（整屏，含阴影与四边边框） |
+
+改动文件：`src/main/index.ts`（`denom` / `alignDip` / `alignContent`、`useContentSize`、恢复 `thickFrame`、`hasShadow`）。渲染层与样式在 M5.4 已定稿，本次未改。
+
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -340,4 +388,5 @@ CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增
 - ✅ **M5.2（数学公式 KaTeX）**（2026-12-18）：`remark-math` + `rehype-katex` + `katex 0.16.47`；行内 `$...$` / 块级 `$$...$$` / ` ```math ` 围栏，错误公式回退 `.katex-error`，金额（`$5 和 $10`）不误判；构建期只打包 woff2 字体（19 个 256 kB）；`check:md` 升至 20 项，`check:ui` 升至 30 项（新增 KaTeX 样式 + 字体加载断言）
 - ✅ **M5.3（项目右键菜单）**（2026-12-18）：1:1 复刻 PI-Desktop 的 `project.openActions`——打开文件夹 / 编辑项目 / 置顶·取消置顶 / 归档·恢复 / 复制 ▸ 名称·路径 / 危险操作 ▸ 删除项目（PI 文案确认框，运行中「停止任务并删除」）+ 项目行悬停 ＋ 新建会话；删除项目 = 删 `~/.claude/projects/<项目>`（按 jsonl 的 cwd 校验归属）+ 从 `~/.claude.json` 移除记录（写前备份），不删源码目录；新增 `npm run test:delproj`（9 项），`check:ui` 升至 34 项；未复刻 Git 子菜单（PI-Desktop 的会话 worktree 功能）
 - ✅ **M5.4（窗口边框分隔线）**（2026-12-18）：无边框窗口在纯黑 / 纯白桌面上看不清边界 → 独立浮层 `.window-border`（1px solid；`--window-border` 深 `#3a4354` / 浅 `#c3cad4`；`pointer-events:none` 不挡拖拽；`z-index:200` 压在内容与模态框之上）；`check:ui` 升至 36 项
+- ✅ **M5.5（高 DPI 边框修复 + Windows 原生阴影）**（2026-12-18）：根因是 125% 缩放下 Chromium 把客户区 CSS 像素向上取整、视口比客户区多 1 物理像素，最外圈 1px 边框在右 / 下被裁 → `alignDip` 把内容尺寸对齐到缩放比分母的整数倍（1184×824 → 1480×1030 物理像素）+ `useContentSize` + `ready-to-show`/`resized` 再校；恢复 `thickFrame` 默认 true（`hasShadow: true`）拿到 Windows 原生阴影、窗口动画、拖边缩放，双击标题栏仍可最大化；`check:ui` 36 项不变
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名
