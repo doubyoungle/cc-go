@@ -529,6 +529,25 @@ const EXPR = `(async () => {
       return r ? { min: r.min, max: r.max, label: r.getAttribute('aria-label') } : null;
     })()
   };
+  const activeOpt = document.querySelector('.composer-model-option[aria-checked="true"]');
+  if (activeOpt) {
+    activeOpt.click();
+    await sleep(300);
+  }
+  m57.modelPickKeepsOpen = {
+    picked: !!activeOpt,
+    open: !!document.querySelector('.composer-model-thinking-menu'),
+    checked: document.querySelectorAll('.composer-model-option[aria-checked="true"]').length
+  };
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep(250);
+  m57.modelMenuEscClosed = !document.querySelector('.composer-model-thinking-menu');
+  const modelChipReopen = document.querySelector('.composer-model-thinking-chip');
+  if (modelChipReopen) {
+    modelChipReopen.click();
+    await sleep(300);
+  }
+  m57.modelMenuReopened = !!document.querySelector('.composer-model-thinking-menu');
   document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
   await sleep(250);
   m57.modelMenuClosed = !document.querySelector('.composer-model-thinking-menu');
@@ -692,6 +711,7 @@ if (parsed && !parsed.error) {
   const m57 = parsed.m57 || {}
   check('输入框改用 PI 风格芯片（模型+推理等级 / 权限，无原生 select）', m57.hasStage === true && m57.toolbarSelects === 0 && !!m57.modelChip && (m57.modelChip.model || '').length > 0 && /^[低中高极最]/.test(m57.modelChip.level || '') && !!m57.permChip && m57.permChip.dot === true, JSON.stringify({ chip: m57.modelChip, perm: m57.permChip, selects: m57.toolbarSelects }))
   check('模型+推理等级面板：筛选框 + 分组列表 + 勾选 + 点击外部关闭', !!m57.modelMenu && m57.modelMenu.open === true && m57.modelMenu.search === true && (m57.modelMenu.groups || []).length >= 1 && m57.modelMenu.options >= 1 && m57.modelMenu.checked === 1 && m57.modelMenuClosed === true, JSON.stringify(m57.modelMenu))
+  check('模型面板：点选模型后保持打开（Esc 关闭），点外部再关闭', !!m57.modelPickKeepsOpen && m57.modelPickKeepsOpen.picked === true && m57.modelPickKeepsOpen.open === true && m57.modelPickKeepsOpen.checked === 1 && m57.modelMenuEscClosed === true && m57.modelMenuReopened === true && m57.modelMenuClosed === true, JSON.stringify({ pick: m57.modelPickKeepsOpen, esc: m57.modelMenuEscClosed, reopened: m57.modelMenuReopened, outside: m57.modelMenuClosed }))
   check('思考强度滑块 5 档（低/中/高/极高/最高）', !!m57.modelMenu && m57.modelMenu.reasoningLabel === '思考强度' && JSON.stringify(m57.modelMenu.ticks) === JSON.stringify(['低', '中', '高', '极高', '最高']) && !!m57.modelMenu.range && m57.modelMenu.range.label === '思考强度' && Number(m57.modelMenu.range.max) >= 2 && !!m57.modelMenu.activeTick, JSON.stringify({ ticks: m57.modelMenu && m57.modelMenu.ticks, range: m57.modelMenu && m57.modelMenu.range, active: m57.modelMenu && m57.modelMenu.activeTick }))
   check('权限芯片菜单：6 种模式 + 当前项勾选 + 关闭', !!m57.permMenu && m57.permMenu.open === true && (m57.permMenu.options || []).length === 6 && m57.permMenu.checked === 1 && m57.permMenuClosed === true, JSON.stringify(m57.permMenu))
   check('输入框下方状态行：上下文环 + 上下文 tokens + 生成速度', !!m57.statusline && m57.statusline.ring === true && m57.statusline.hasCtx === true && m57.statusline.hasRate === true && /上下文/.test(m57.statusline.text) && /生成速度/.test(m57.statusline.text), JSON.stringify(m57.statusline))

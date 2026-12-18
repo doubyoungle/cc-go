@@ -41,7 +41,7 @@ npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 en
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
-npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/输入框/状态行/输入建议/主题/诊断 51 项
+npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/输入框/状态行/输入建议/主题/诊断 52 项
 npm run icon                # 重新生成 build/icon.png、icon.ico、tray.png（零依赖）
 npm run dist:win            # 图标 + 构建 + NSIS 安装包（产物在 release/）
 ```
@@ -433,8 +433,8 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 | 检查 | 结果 |
 |---|---|
 | `npm run typecheck` | 0 error |
-| `npm run check:ui`（dev，51 项） | 新增 10 项全过：无原生 select + 两个芯片；模型面板（搜索框 / 分组 / 15 个模型 / 勾选 1 / 点外部关闭）；思考强度 5 档 + 滑块 `aria-label`；权限菜单 6 档 + 勾选 + 关闭；状态行含环 / `上下文` / `生成速度`；详情面板含上下文窗口 / 输入 / 输出 / 缓存 / 速度 / 耗时；占位建议（`Tab 接受 · Esc 忽略`、`1/2` → `↓` → `2/2`）；幽灵补全（`M5.7` + 后缀）；`→` 与 `Tab` 都采纳；`Esc` 忽略后重新输入恢复 |
-| `check:ui`（打包版 `release/win-unpacked/cc-desktop.exe`） | 同样 **51/51**，stderr 可疑 0 |
+| `npm run check:ui`（dev，52 项） | 新增 11 项全过：无原生 select + 两个芯片；模型面板（搜索框 / 分组 / 15 个模型 / 勾选 1）；模型面板点选模型后保持打开 + `Esc` 关闭 + 点外部关闭；思考强度 5 档 + 滑块 `aria-label`；权限菜单 6 档 + 勾选 + 关闭；状态行含环 / `上下文` / `生成速度`；详情面板含上下文窗口 / 输入 / 输出 / 缓存 / 速度 / 耗时；占位建议（`Tab 接受 · Esc 忽略`、`1/2` → `↓` → `2/2`）；幽灵补全（`M5.7` + 后缀）；`→` 与 `Tab` 都采纳；`Esc` 忽略后重新输入恢复 |
+| `check:ui`（打包版 `release/win-unpacked/cc-desktop.exe`） | 同样 **52/52**，stderr 可疑 0（重打后安装包 `release/cc-desktop-0.1.0-setup.exe` 250,434,520 字节） |
 | usage 事件实测（`AgentHost` 直连一次真实回合） | 3 条 `usage`：`contextTokens=21165`；`result` 那条带 `contextWindow=4194304`、`durationMs=851`、`outputTokens=81`、`costUsd=0.10785`、`numTurns=1`（→ 约 95 tokens/s） |
 | 幽灵补全对齐（CDP computed style） | 镜像层与 textarea 字体 / 字号 / 行高（`14px/22.4px`）/ 内边距（`13px 16px 4px`）/ 字重一致，矩形同为 `766×62` 且位置重合 |
 | 几何自检（CDP） | 工具栏单行 `46px`、两个芯片都在工具栏内且不溢出、状态行在输入壳下方 28px 且在视口内、模型面板 `320×346` / 权限菜单 `220×221` / 用量详情 `320×278` 都完全在视口内 |
@@ -460,5 +460,5 @@ M5.4 的边框只看到左、上两条。用 DPI-aware 屏幕抓取定位到根�
 - ✅ **M5.4（窗口边框分隔线）**（2026-12-18）：无边框窗口在纯黑 / 纯白桌面上看不清边界 → 独立浮层 `.window-border`（1px solid；`--window-border` 深 `#3a4354` / 浅 `#c3cad4`；`pointer-events:none` 不挡拖拽；`z-index:200` 压在内容与模态框之上）；`check:ui` 升至 36 项
 - ✅ **M5.5（高 DPI 边框修复 + Windows 原生阴影）**（2026-12-18）：根因是 125% 缩放下 Chromium 把客户区 CSS 像素向上取整、视口比客户区多 1 物理像素，最外圈 1px 边框在右 / 下被裁 → `alignDip` 把内容尺寸对齐到缩放比分母的整数倍（1184×824 → 1480×1030 物理像素）+ `useContentSize` + `ready-to-show`/`resized` 再校；恢复 `thickFrame` 默认 true（`hasShadow: true`）拿到 Windows 原生阴影、窗口动画、拖边缩放，双击标题栏仍可最大化；`check:ui` 36 项不变
 - ✅ **M5.6（设置浮窗）**（2026-12-18）：标题栏齿轮 + `Ctrl+,` 打开仿 PI-Desktop 的设置浮窗（左 7 分类：通用 / 对话 / 侧栏与项目 / 快捷键 / 模型与供应商 / 路径与数据 / 关于）；可写项落应用设置（新增 `showArchived` 持久化、`sendKey` 发送键 Enter / Ctrl+Enter），模型供应商只读展示 `~/.claude` 预检；`check:ui` 升至 40 项（dev 与打包版均过）
-- ✅ **M5.7（输入框 PI 风格 + 状态行 + 输入建议）**（2026-12-18）：3 个原生 `<select>` 换成「模型 + 思考强度」合并芯片（弹出面板 = 搜索 + 按来源分组模型列表 + 底部 5 档思考强度滑块）与权限芯片（彩色圆点 + 6 档菜单）；空输入显示历史提词占位建议（`Tab 接受 · Esc 忽略` + 候选 `‹1/N›`），输入中显示幽灵补全，`Tab` / `→` 采纳、`Esc` 忽略；输入框下方状态行显示上下文环 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`，点击展开用量详情；数据来自 `agent.ts` 新发的 `usage` 事件（assistant `message.usage` + result 的 `usage` / `modelUsage[].contextWindow` / `duration_ms` / `total_cost_usd` / `num_turns`）；新增应用设置 `promptHistory`（最近 40 条）；`check:ui` 升至 51 项（dev 与打包版均过）
+- ✅ **M5.7（输入框 PI 风格 + 状态行 + 输入建议）**（2026-12-18）：3 个原生 `<select>` 换成「模型 + 思考强度」合并芯片（弹出面板 = 搜索 + 按来源分组模型列表 + 底部 5 档思考强度滑块）与权限芯片（彩色圆点 + 6 档菜单）；模型面板点选模型后**不自动关闭**（再选思考强度不被打断），点面板外或按 `Esc` 才关闭；空输入显示历史提词占位建议（`Tab 接受 · Esc 忽略` + 候选 `‹1/N›`），输入中显示幽灵补全，`Tab` / `→` 采纳、`Esc` 忽略；输入框下方状态行显示上下文环 + `上下文 X% · N/M tokens` + `生成速度 N tokens/s`，点击展开用量详情；数据来自 `agent.ts` 新发的 `usage` 事件（assistant `message.usage` + result 的 `usage` / `modelUsage[].contextWindow` / `duration_ms` / `total_cost_usd` / `num_turns`）；新增应用设置 `promptHistory`（最近 40 条）；`check:ui` 升至 52 项
 - ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

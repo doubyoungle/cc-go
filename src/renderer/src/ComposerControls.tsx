@@ -222,7 +222,8 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
                           title={m.description || m.model}
                           onClick={() => {
                             onModel(m.model)
-                            setOpen(false)
+                            // 选完模型不关面板：方便继续调思考强度；点外部 / Esc 才关闭
+                            searchRef.current?.focus()
                           }}
                         >
                           <span className="composer-model-check-slot" aria-hidden="true">
