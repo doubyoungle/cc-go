@@ -1,18 +1,22 @@
 /**
- * M4：诊断中心（仿 PLAN §4.7 / §10.5 的轻量替代）。
- * 展示环境版本、最近结构性事件、stderr 原文、API 错误；支持一键复制诊断报告与 `claude --resume` 命令。
+ * 诊断中心（仿 PLAN §4.7 / §10.5 的轻量替代 + M5 移入的环境预检）。
+ * 展示环境版本、预检结果、最近结构性事件、stderr 原文、API 错误；支持一键复制诊断报告与 `claude --resume` 命令。
  */
 import { useCallback, useEffect, useState } from 'react'
-import type { DiagnosticsEntry, DiagnosticsSnapshot } from '../../shared/types'
+import type { DiagnosticsEntry, DiagnosticsSnapshot, PreflightSnapshot } from '../../shared/types'
+import { PreflightView } from './PreflightView'
 
 export interface DiagnosticsProps {
   open: boolean
   /** 当前活动会话（优先于主进程记录的最近会话） */
   sessionId?: string
+  preflight: PreflightSnapshot | null
+  preflightError: string | null
+  onReloadPreflight: () => void
   onClose: () => void
 }
 
-type Tab = 'events' | 'stderr' | 'errors'
+type Tab = 'events' | 'stderr' | 'errors' | 'preflight'
 
 function buildReport(s: DiagnosticsSnapshot, resumeId: string): string {
   const lines: string[] = []
@@ -35,7 +39,14 @@ function buildReport(s: DiagnosticsSnapshot, resumeId: string): string {
   return lines.join('\n')
 }
 
-export function Diagnostics({ open, sessionId, onClose }: DiagnosticsProps): React.JSX.Element | null {
+export function Diagnostics({
+  open,
+  sessionId,
+  preflight,
+  preflightError,
+  onReloadPreflight,
+  onClose
+}: DiagnosticsProps): React.JSX.Element | null {
   const [snap, setSnap] = useState<DiagnosticsSnapshot | null>(null)
   const [tab, setTab] = useState<Tab>('events')
   const [loading, setLoading] = useState(false)
@@ -90,7 +101,9 @@ export function Diagnostics({ open, sessionId, onClose }: DiagnosticsProps): Rea
       ? snap.events
       : tab === 'stderr'
         ? snap.stderr
-        : snap.apiErrors
+        : tab === 'errors'
+          ? snap.apiErrors
+          : []
     : []
 
   return (
@@ -108,7 +121,7 @@ export function Diagnostics({ open, sessionId, onClose }: DiagnosticsProps): Rea
           </button>
         </div>
 
-        {!snap && <p className="hint">{loading ? '读取中…' : '暂无诊断数据'}</p>}
+        {!snap && tab !== 'preflight' && <p className="hint">{loading ? '读取中…' : '暂无诊断数据'}</p>}
 
         {snap && (
           <>
@@ -168,17 +181,51 @@ export function Diagnostics({ open, sessionId, onClose }: DiagnosticsProps): Rea
               >
                 API 错误（{snap.apiErrors.length}）
               </button>
+              <button
+                role="tab"
+                aria-selected={tab === 'preflight'}
+                className={tab === 'preflight' ? 'active' : ''}
+                onClick={() => setTab('preflight')}
+              >
+                预检
+              </button>
             </div>
 
-            <div className="diag-list">
-              {list.length === 0 && <p className="hint">暂无记录</p>}
-              {list.map((e, i) => (
-                <div key={`${e.at}-${i}`} className="diag-entry">
-                  <span className="diag-time">{e.at.slice(11, 23)}</span>
-                  <span className="diag-kind">{e.kind}</span>
-                  <span className="diag-text">{e.text}</span>
+            {tab === 'preflight' ? (
+              <div className="diag-list diag-preflight">
+                {preflightError && <p className="bad">预检失败：{preflightError}</p>}
+                {!preflight && !preflightError && <p className="hint">尚未预检</p>}
+                {preflight && <PreflightView p={preflight} />}
+                <div className="diag-actions">
+                  <button onClick={onReloadPreflight} disabled={loading}>
+                    重跑预检
+                  </button>
                 </div>
-              ))}
+              </div>
+            ) : (
+              <div className="diag-list">
+                {list.length === 0 && <p className="hint">暂无记录</p>}
+                {list.map((e, i) => (
+                  <div key={`${e.at}-${i}`} className="diag-entry">
+                    <span className="diag-time">{e.at.slice(11, 23)}</span>
+                    <span className="diag-kind">{e.kind}</span>
+                    <span className="diag-text">{e.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {!snap && tab === 'preflight' && (
+          <>
+            {preflightError && <p className="bad">预检失败：{preflightError}</p>}
+            {!preflight && !preflightError && <p className="hint">尚未预检</p>}
+            {preflight && <PreflightView p={preflight} />}
+            <div className="diag-actions">
+              <button onClick={onReloadPreflight} disabled={loading}>
+                重跑预检
+              </button>
             </div>
           </>
         )}

@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M4 已完成**（自绘标题栏与会话菜单、主题 auto/light/dark、全局快捷键、托盘 + 系统通知、诊断中心、应用图标 + NSIS 安装包、长会话性能优化；`check:ui` 19 项 + `smoke`/`smoke:sessions`/`smoke:m2`/`smoke:m3` 全过）。自动更新、i18n、真正虚拟列表与代码签名留到 M5。决策记录见 `docs/PLAN.md` §10。
+当前状态：**M5（对话界面重排）已完成**：单列限宽对话流 + PI-Desktop 风格圆角输入壳，去掉右栏与顶部工具栏，消息去标签。此前 M4 已完成（自绘标题栏、主题、快捷键、托盘 + 通知、诊断中心、图标 + NSIS 安装包）。⚠️ 仍未做：自动更新、i18n、真正虚拟列表、代码签名。
 
 ## 目录
 
@@ -170,6 +170,32 @@ CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：
 | 打包版启动 | `release/win-unpacked/cc-desktop.exe --remote-debugging-port` 存活且 CDP 可连；渲染 `.titlebar` 存在、`sidebar-version=v0.1.0`、`getSettings()` 读回 `{theme:'auto',notifications:true,minimizeToTray:false}` |
 | 设置文件 | `%APPDATA%\\cc-desktop\\settings.json` 实际内容 `{ "theme": "auto", "notifications": true, "minimizeToTray": false }` |
 | 图标校验 | `icon.png` 四角透明、主体 `217,119,87`、字形纯白；`icon.ico` 头 `type=1,count=1,size=2155,offset=22`；Electron `nativeImage` 能读 `tray.png`(32→resize 16) 与 `icon.ico`(256) |
+
+## M5 验证记录（2026-12-18）· 对话界面重排
+
+目标：把对话区做成 PI-Desktop / ChatGPT Desktop 那种「一条主线」——没有右侧信息栏、没有顶部控件条、消息不带「你 / 助手 / 提示」标签、输入框是底部悬浮圆角壳。
+
+| 区域 | 改动 |
+|---|---|
+| 布局 | 两栏：侧栏 268px + 对话区（`grid-template-columns: 268px minmax(0, 1fr)`）；删除右侧「预检 / 当前会话」`.side` 面板与顶部 `.chat-toolbar`；预检移到诊断中心的第 4 个 tab「预检」 |
+| 对话流 | `.messages > .thread`：`width:100%; max-width:820px; margin:0 auto; padding:8px 32px 24px`（对齐 PI-Desktop `thread-content` 的限宽居中思路）；`min-height:100%` 让空状态垂直居中 |
+| 消息 | 用户：右对齐气泡（圆角 `18px 18px 6px 18px`、背景 `--bubble`、最宽 78%）；助手：无头像无标签，正文 14.5px / 行高 1.75；思考折叠为 12.5px 胶囊；提示为 12px 浅底小条（error/warn 有色）；回合结算居中成 11.5px 圆角胶囊；`.row .tag` 全部移除 |
+| 工具卡片 | 去掉外层标签，改为圆角 12px、边框 `--line-soft` 的紧凑卡；头部单行：折叠箭头 + `ToolName` mono 胶囊 + mono 摘要（省略）+ 状态（运行中 accent / 完成 muted / 失败 bad）；展开后是参数预览与结果；Task 子代理时间线仍在卡内 |
+| 输入壳 | `.composer-stack`（`max-width:768px` 居中）→ `.composer-shell`：圆角 20px、`--composer-bg`、双层软阴影，`:focus-within` 加强并带 accent 边；内含附件 chip、无边框 textarea、工具行（＋附件、目录 chip、模型 / effort / 权限 3 个无边框下拉且权限按模式着色、队列 tag、中断按钮、圆形 accent 发送按钮）；壳下 11px 提示行 |
+| 视觉 tokens | 半径刻度 8/10/12/16/20/24（对齐 PI-Desktop）；浅色主题同步重写 `--bubble` / `--composer-bg` / 阴影；diff 加减色在浅色下单独调过 |
+
+CDP 实测（`npm run check:ui`，**25 项全过**，其中 6 项为本次新增）：
+
+| 断言 | 实测值 |
+|---|---|
+| 无右栏 / 无顶部工具栏 / 无消息标签 | `noChatToolbar=true`、`noSidePanel=true`、`layoutChildren=2`、`.row .tag` 数 = 0 |
+| 对话流限宽 820 且居中 | `max-width=820px`，实际宽 820px，左右间距（按 `clientWidth` 扣掉滚动条占位）相等 |
+| 输入壳限宽 768、3 个下拉 + 发送按钮 | `max-width=768px`，实际宽 768px，3 个 select，`.send-btn` 存在 |
+| 真实会话消息渲染 | 打开首条会话得到 user 6 / assistant 20 / tool 44；用户气泡 `rightGap=0`、`borderTopLeftRadius=18px` |
+| 工具卡片 | 宽 756（820 − 2×32 内边距）、头部高 34px、圆角 12px |
+| 诊断中心 | 4 个 tab（最近事件 / stderr / API 错误 / 预检），预检页显示 `设置文件 …/settings.json` |
+
+检查：`npm run typecheck` 0 error；`electron-vite build` 通过（renderer 646 kB、css 27.1 kB）；dev 与打包版 `check:ui` 均 25/25、stderr 可疑 0。截图在 `%USERPROFILE%\.pi-desktop\scratch\34c13173-d567-40ed-a7c6-57dc13c686c9\shots\`（chat-dark.png / chat-light.png / empty-dark.png / gallery.html）。
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
@@ -178,4 +204,5 @@ CDP 实测（`electron . --remote-debugging-port=9333` 后读取真实 DOM）：
 - ✅ **M3**（2026-12-18）：按工具渲染的卡片（Edit/MultiEdit 行级 diff、Write 新增行、Bash/PowerShell 命令条、Task 子代理嵌套时间线）、权限弹窗按工具预览 + 三按钮 + destination 选择 + Enter/Esc 快捷键、子代理历史按需加载（`listSubagents` / `getSubagentMessages`）
 - ✅ **M4（UI/UX）**（2026-12-18）：无系统边框 + 自绘 46 px 标题栏（拖拽区、侧栏开关/新会话按钮、诊断/主题按钮、120 px 窗口控制区、`window:control` IPC 与 `window:maximized` 事件）、PI-Desktop 风格会话操作（「⋯」/右键菜单：重命名 / 从此处分叉（标题 `(branch)`）/ 归档·恢复 / 删除行内二次确认，运行中禁删，Esc·外部点击关闭）、侧栏「显示已归档」开关、目录/模型/effort/权限移入 `.chat-toolbar`
 - ✅ **M4（打磨与分发主体）**（2026-12-18）：应用设置（`%APPDATA%\\cc-desktop\\settings.json`）、主题 auto/light/dark、全局快捷键（Ctrl+N/B/K/./D）、托盘（显示/新会话/诊断/退出）、系统通知、诊断中心（环形缓冲 + 复制报告 + 剪贴板 `claude --resume`）、性能（memo + content-visibility + 智能滚动）、应用图标（零依赖生成 PNG/ICO）与 NSIS 安装包 `release/cc-desktop-0.1.0-setup.exe`
-- ⏭ **M5**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名
+- ✅ **M5（对话界面重排）**（2026-12-18）：去掉右栏预检面板与顶部工具栏；对话流限宽 820px 居中，输入壳限宽 768px 悬浮居中（附件 / 目录 / 模型 / effort / 权限 / 中断 / 发送全部收进壳内）；消息去标签（用户右对齐气泡、助手纯正文、提示小条、结算胶囊）；工具卡改为单行摘要 + 展开详情；整份 CSS 重写（tokens 对齐 PI-Desktop，浅色主题同步）
+- ⏭ **M5 剩余**：自动更新（需发布源）、i18n、真正虚拟列表、代码签名

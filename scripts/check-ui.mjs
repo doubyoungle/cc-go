@@ -161,6 +161,12 @@ const EXPR = `(async () => {
   out.diagActions = diag ? [...diag.querySelectorAll('.diag-actions button')].map((b) => b.textContent.trim()) : [];
   out.diagKv = diag ? (diag.querySelector('.diag-kv')?.textContent || '').replace(/\\s+/g, ' ').slice(0, 240) : null;
   out.diagEventRows = diag ? diag.querySelectorAll('.diag-entry').length : 0;
+  const preTab = diag ? [...diag.querySelectorAll('.diag-tabs button')].find((b) => b.textContent.trim().startsWith('预检')) : null;
+  if (preTab) {
+    preTab.click();
+    await sleep(300);
+  }
+  out.diagPreflightKv = (document.querySelector('.diag-preflight .kv')?.textContent || '').trim().slice(0, 160);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   await sleep(120);
   out.diagClosedByEsc = !document.querySelector('.modal-diag');
@@ -200,10 +206,67 @@ const EXPR = `(async () => {
     out.trayRestored = (await window.cc.getSettings()).minimizeToTray;
   }
 
+  // --- 布局与对话流（M5 重排）：无右栏/无工具栏、限宽居中、消息气泡 ---
+  out.noChatToolbar = !document.querySelector('.chat-toolbar');
+  out.noSidePanel = !document.querySelector('.side');
+  out.layoutChildren = document.querySelectorAll('main.layout > *').length;
+  const stack = document.querySelector('.composer-stack');
+  out.composerMaxWidth = stack ? getComputedStyle(stack).maxWidth : null;
+  out.composerWidth = stack ? Math.round(stack.getBoundingClientRect().width) : null;
+  out.composerSelects = document.querySelectorAll('.composer-toolbar select').length;
+  out.hasSendBtn = !!document.querySelector('.send-btn');
+  const thread = document.querySelector('.thread');
+  out.threadMaxWidth = thread ? getComputedStyle(thread).maxWidth : null;
+  const firstSession = document.querySelector('.session-main');
+  if (firstSession) {
+    firstSession.click();
+    for (let i = 0; i < 40 && !document.querySelector('.row'); i++) await sleep(150);
+    await sleep(400);
+  }
+  if (thread) {
+    const r = thread.getBoundingClientRect();
+    const parent = thread.parentElement;
+    const pLeft = parent.getBoundingClientRect().left;
+    out.threadWidth = Math.round(r.width);
+    out.threadLeftGap = Math.round(r.left - pLeft);
+    // 用 clientWidth 排除滚动条占位（scrollbar-gutter），测的是内容区居中
+    out.threadRightGap = Math.round(pLeft + parent.clientWidth - r.right);
+  }
+  out.rows = {
+    user: document.querySelectorAll('.row.user').length,
+    assistant: document.querySelectorAll('.row.assistant').length,
+    tool: document.querySelectorAll('.row.tool').length,
+    notice: document.querySelectorAll('.row.notice').length,
+    result: document.querySelectorAll('.row.result').length,
+    tag: document.querySelectorAll('.row .tag').length
+  };
+  const bubble = document.querySelector('.row.user .bubble');
+  out.bubble = bubble
+    ? (() => {
+        const br = bubble.getBoundingClientRect();
+        const rowR = bubble.closest('.row').getBoundingClientRect();
+        const cs = getComputedStyle(bubble);
+        return { rightGap: Math.round(rowR.right - br.right), radius: cs.borderTopLeftRadius, bg: cs.backgroundColor };
+      })()
+    : null;
+  const card = document.querySelector('.tool-card');
+  out.toolCard = card
+    ? (() => {
+        const hr = card.querySelector('.tool-head');
+        const r = card.getBoundingClientRect();
+        return {
+          width: Math.round(r.width),
+          headHeight: hr ? Math.round(hr.getBoundingClientRect().height) : null,
+          radius: getComputedStyle(card).borderTopLeftRadius
+        };
+      })()
+    : null;
+
   // --- 性能样式：离屏消息跳过渲染 ---
   const msg = document.querySelector('.messages');
   out.messagesChildren = msg ? msg.children.length : 0;
-  out.contentVisibility = msg && msg.firstElementChild ? getComputedStyle(msg.firstElementChild).contentVisibility : null;
+  const threadChild = document.querySelector('.thread > *');
+  out.contentVisibility = threadChild ? getComputedStyle(threadChild).contentVisibility : null;
 
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
   key('n', { ctrlKey: true });
@@ -245,7 +308,8 @@ if (parsed && !parsed.error) {
   check('浅色主题切换了背景色', cycle.length === 3 && cycle[1].bg !== cycle[0].bg, `${cycle[0]?.bg} -> ${cycle[1]?.bg}`)
   check('主题设置可持久化读回', parsed.themeRestored === (parsed.settingsBefore || {}).theme, `${parsed.themeRestored}`)
   check('侧栏底栏含 诊断/主题/通知/关闭到托盘/版本', parsed.hasFoot && (parsed.footButtons || []).length === 4 && /^v\d/.test(parsed.version || ''), `${JSON.stringify(parsed.footButtons)} ${parsed.version}`)
-  check('诊断中心可打开、列 3 个 tab 与 4 个动作', parsed.diagOpen && parsed.diagRole === 'dialog' && (parsed.diagTabs || []).length === 3 && (parsed.diagActions || []).length === 4, JSON.stringify(parsed.diagTabs))
+  check('诊断中心可打开、列 4 个 tab 与 4 个动作', parsed.diagOpen && parsed.diagRole === 'dialog' && (parsed.diagTabs || []).length === 4 && (parsed.diagActions || []).length === 4, JSON.stringify(parsed.diagTabs))
+  check('诊断中心「预检」页展示环境预检', (parsed.diagTabs || []).some((t) => t.startsWith('预检')) && /设置文件/.test(parsed.diagPreflightKv || ''), (parsed.diagPreflightKv || '').slice(0, 60))
   check('诊断快照含 Electron/设置路径', /Electron/.test(parsed.diagKv || '') && /settings\.json/.test(parsed.diagKv || ''), (parsed.diagKv || '').slice(0, 80))
   check('诊断中心 Esc 关闭', parsed.diagClosedByEsc === true)
   check('Ctrl+D 开关诊断中心', parsed.diagOpenByShortcut === true && parsed.diagToggledOff === true)
@@ -253,7 +317,12 @@ if (parsed && !parsed.error) {
   check('通知开关可切换并持久化', parsed.notifToggle && parsed.notifToggle.before !== parsed.notifToggle.after && parsed.notifToggle.persisted === (parsed.notifToggle.after === 'true') && parsed.notifRestored === true, JSON.stringify(parsed.notifToggle))
   check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === false, JSON.stringify(parsed.trayToggle))
   check('消息行启用 content-visibility', parsed.contentVisibility === 'auto', String(parsed.contentVisibility))
-  check('Ctrl+N 新建会话清空消息', /从 Claude Code/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
+  check('对话区：无右栏/无工具栏/无消息标签', parsed.noChatToolbar === true && parsed.noSidePanel === true && parsed.layoutChildren === 2 && parsed.rows && parsed.rows.tag === 0, JSON.stringify({ noToolbar: parsed.noChatToolbar, noSide: parsed.noSidePanel, layout: parsed.layoutChildren, rows: parsed.rows }))
+  check('对话流限宽 820px 且居中', parsed.threadMaxWidth === '820px' && parsed.threadWidth <= 820 && Math.abs(parsed.threadLeftGap - parsed.threadRightGap) <= 2, `${parsed.threadWidth}px / gaps ${parsed.threadLeftGap}:${parsed.threadRightGap}`)
+  check('输入壳限宽 768px、3 个下拉 + 发送按钮', parsed.composerMaxWidth === '768px' && parsed.composerWidth <= 768 && parsed.composerSelects === 3 && parsed.hasSendBtn === true, `${parsed.composerWidth}px / selects ${parsed.composerSelects}`)
+  check('会话消息渲染：用户气泡右对齐 + 无标签', parsed.rows && parsed.rows.tag === 0 && parsed.rows.user + parsed.rows.assistant + parsed.rows.tool > 0 && (!parsed.bubble || (parsed.bubble.rightGap <= 4 && /^18px/.test(parsed.bubble.radius))), JSON.stringify({ rows: parsed.rows, bubble: parsed.bubble }))
+  check('工具卡片单行摘要（圆角 12px、头部 ≤ 40px）', !parsed.toolCard || (parsed.toolCard.radius === '12px' && parsed.toolCard.headHeight !== null && parsed.toolCard.headHeight <= 40), JSON.stringify(parsed.toolCard))
+  check('Ctrl+N 新建会话清空消息', /开始新的对话|还没有消息/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))
 }

@@ -755,51 +755,6 @@ export function App(): React.JSX.Element {
         </aside>
 
         <section className="chat">
-          <div className="chat-toolbar">
-            <div className="cwd">
-              <button onClick={pickDirectory} title="选择工作目录">
-                目录
-              </button>
-              <span className="path" title={cwd || '未选择'}>
-                {cwd || '（未选择工作目录）'}
-              </span>
-            </div>
-            <div className="spacer" />
-            <label className="model">
-              <span>模型</span>
-              <select value={model} onChange={(e) => void changeModel(e.target.value)} disabled={!preflight}>
-                {(preflight?.models ?? []).map((m) => (
-                  <option key={m.model} value={m.model}>
-                    {m.label ? `${m.label} · ${m.model}` : m.model}
-                  </option>
-                ))}
-                {!preflight?.models?.length && <option value="">（来自 settings.json）</option>}
-              </select>
-            </label>
-            <label className="model">
-              <span>effort</span>
-              <select value={effort} onChange={(e) => void changeEffort(e.target.value as EffortLevelName)}>
-                {effortOptions.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="model">
-              <span>权限</span>
-              <select value={permissionMode} onChange={(e) => void changeMode(e.target.value as PermissionModeName)}>
-                {PERMISSION_MODES.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button onClick={() => void loadPreflight()} title="重跑环境预检">
-              预检
-            </button>
-          </div>
           <div
             className="messages"
             ref={scrollRef}
@@ -808,25 +763,35 @@ export function App(): React.JSX.Element {
               stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
             }}
           >
-            {items.length === 0 && (
-              <div className="empty">
-                <h1>{activeSessionId ? '这个会话还没有消息' : '从 Claude Code 的配置跑起'}</h1>
-                <p>
-                  模型与供应商来自 <code>~/.claude/settings.json</code>；会话在{' '}
-                  <code>~/.claude/projects</code>，与终端 <code>claude</code> 共用。
-                </p>
-                <p>输入 / 唤起斜杠命令，输入 @ 引用文件；左侧可选项目里的会话直接续聊。</p>
-              </div>
-            )}
-            {items.map((it) => (
-              <MessageRow key={it.id} item={it} onLoadSubagents={loadSubagentsFor} />
-            ))}
+            <div className="thread">
+              {items.length === 0 && (
+                <div className="empty">
+                  <div className="empty-mark">&gt;_</div>
+                  <h1>{activeSessionId ? '这个会话还没有消息' : '开始新的对话'}</h1>
+                  <p>
+                    {cwd ? (
+                      <>
+                        当前目录 <code>{cwd}</code>
+                      </>
+                    ) : (
+                      '先在左侧选一个项目，或用输入框里的目录按钮选择工作目录。'
+                    )}
+                  </p>
+                  <p className="empty-tips">
+                    输入 / 唤起斜杠命令 · 输入 @ 引用文件 · 模型与供应商来自 ~/.claude/settings.json
+                  </p>
+                </div>
+              )}
+              {items.map((it) => (
+                <MessageRow key={it.id} item={it} onLoadSubagents={loadSubagentsFor} />
+              ))}
+            </div>
           </div>
 
           <footer className="composer">
-            <div className="composer-main">
+            <div className="composer-stack">
               {palette && palette.items.length > 0 && (
-                <div className="palette">
+                <div className="palette" role="listbox">
                   {palette.items.map((it, i) => (
                     <button
                       key={it}
@@ -842,109 +807,151 @@ export function App(): React.JSX.Element {
                   ))}
                 </div>
               )}
-              {attachments.length > 0 && (
-                <div className="attachments">
-                  {attachments.map((a) => (
-                    <span key={a.key} className="chip">
-                      <span className="chip-name">{a.name}</span>
-                      <span className="chip-size">{(a.sizeBytes / 1024).toFixed(0)} KB</span>
-                      <button onClick={() => removeAttachment(a.key)} title="移除">
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <textarea
-                ref={composerRef}
-                value={input}
-                placeholder={
-                  busy
-                    ? '正在回复…（可继续输入并发送，会排队） Enter 发送'
-                    : activeSessionId
-                      ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」…  / 命令，@ 引用文件`
-                      : '输入消息，/ 唤起命令，@ 引用文件；Enter 发送，Shift+Enter 换行'
-                }
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (palette && palette.items.length) {
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault()
-                      setPalette({ ...palette, index: (palette.index + 1) % palette.items.length })
-                      return
-                    }
-                    if (e.key === 'ArrowUp') {
-                      e.preventDefault()
-                      setPalette({ ...palette, index: (palette.index - 1 + palette.items.length) % palette.items.length })
-                      return
-                    }
-                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
-                      e.preventDefault()
-                      pickPaletteItem(palette.items[palette.index] ?? palette.items[0])
-                      return
-                    }
-                    if (e.key === 'Escape') {
-                      e.preventDefault()
-                      setPalette(null)
-                      return
-                    }
+              <div className="composer-shell">
+                {attachments.length > 0 && (
+                  <div className="attachments">
+                    {attachments.map((a) => (
+                      <span key={a.key} className="chip">
+                        <span className="chip-name">{a.name}</span>
+                        <span className="chip-size">{(a.sizeBytes / 1024).toFixed(0)} KB</span>
+                        <button onClick={() => removeAttachment(a.key)} title="移除">
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <textarea
+                  ref={composerRef}
+                  className="composer-input"
+                  value={input}
+                  placeholder={
+                    busy
+                      ? '正在回复…（可继续输入，会排队）'
+                      : activeSessionId
+                        ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」…`
+                        : '输入消息，/ 唤起命令，@ 引用文件'
                   }
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    void send()
-                  }
-                }}
-                rows={3}
-              />
-              <div className="composer-row">
-                <div className="composer-tools">
-                  <button onClick={() => void attachFiles()} title="附加图片或 PDF">
-                    附件
-                  </button>
-                  <span className="mode-tag">
-                    {permissionMode}
-                    {pending > 1 ? ` · 队列 ${pending - 1}` : ''}
-                  </span>
-                </div>
-                <div className="composer-side">
-                  {busy && (
-                    <button className="danger" onClick={() => void window.cc.interrupt()}>
-                      中断
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (palette && palette.items.length) {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        setPalette({ ...palette, index: (palette.index + 1) % palette.items.length })
+                        return
+                      }
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        setPalette({
+                          ...palette,
+                          index: (palette.index - 1 + palette.items.length) % palette.items.length
+                        })
+                        return
+                      }
+                      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+                        e.preventDefault()
+                        pickPaletteItem(palette.items[palette.index] ?? palette.items[0])
+                        return
+                      }
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        setPalette(null)
+                        return
+                      }
+                    }
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      void send()
+                    }
+                  }}
+                  rows={2}
+                />
+                <div className="composer-toolbar">
+                  <div className="composer-left">
+                    <button
+                      className="composer-icon"
+                      title="附加图片或 PDF"
+                      aria-label="附加附件"
+                      onClick={() => void attachFiles()}
+                    >
+                      <IconPlusSmall />
                     </button>
-                  )}
-                  <button
-                    className="primary"
-                    onClick={() => void send()}
-                    disabled={!input.trim() && attachments.length === 0}
-                  >
-                    发送
-                  </button>
+                    <button
+                      className="composer-chip"
+                      title={cwd ? `工作目录：${cwd}（点击更换）` : '选择工作目录'}
+                      onClick={pickDirectory}
+                    >
+                      <span className="chip-label">
+                        {cwd ? (cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd) : '选择目录'}
+                      </span>
+                    </button>
+                    <select
+                      className="ctl"
+                      value={model}
+                      onChange={(e) => void changeModel(e.target.value)}
+                      disabled={!preflight}
+                      title="模型（来自 ~/.claude/settings.json）"
+                    >
+                      {(preflight?.models ?? []).map((m) => (
+                        <option key={m.model} value={m.model}>
+                          {m.label || m.model}
+                        </option>
+                      ))}
+                      {!preflight?.models?.length && <option value="">（来自 settings.json）</option>}
+                    </select>
+                    <select
+                      className="ctl ctl-narrow"
+                      value={effort}
+                      onChange={(e) => void changeEffort(e.target.value as EffortLevelName)}
+                      title="effort 档位"
+                    >
+                      {effortOptions.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className={`ctl ctl-perm perm-${permissionMode}`}
+                      value={permissionMode}
+                      onChange={(e) => void changeMode(e.target.value as PermissionModeName)}
+                      title="权限模式"
+                    >
+                      {PERMISSION_MODES.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="composer-right">
+                    {pending > 1 && <span className="queue-tag">队列 {pending - 1}</span>}
+                    {busy && (
+                      <button
+                        className="composer-icon stop"
+                        title="中断 (Ctrl+.)"
+                        aria-label="中断"
+                        onClick={() => void window.cc.interrupt()}
+                      >
+                        <IconStop />
+                      </button>
+                    )}
+                    <button
+                      className="send-btn"
+                      title="发送 (Enter)"
+                      aria-label="发送"
+                      onClick={() => void send()}
+                      disabled={!input.trim() && attachments.length === 0}
+                    >
+                      <IconSend />
+                    </button>
+                  </div>
                 </div>
               </div>
+              <div className="composer-hint">Enter 发送 · Shift+Enter 换行 · / 命令 · @ 引用文件</div>
             </div>
           </footer>
         </section>
-
-        <aside className="side">
-          <h2>预检</h2>
-          {preflightError && <p className="bad">预检失败：{preflightError}</p>}
-          {preflight && <PreflightView p={preflight} />}
-          <h2>当前会话</h2>
-          <dl className="kv">
-            <dt>session</dt>
-            <dd className="mono">{sessionId || '（尚未创建）'}</dd>
-            <dt>model</dt>
-            <dd className="mono">{initModel || '（init 后显示）'}</dd>
-            <dt>effort</dt>
-            <dd>{effort}</dd>
-            <dt>权限模式</dt>
-            <dd>{permissionMode}</dd>
-            <dt>命令数</dt>
-            <dd>{slashCommands.length || '（init 后显示）'}</dd>
-            <dt>stderr</dt>
-            <dd>{stderrCount} 行（已折叠）</dd>
-          </dl>
-        </aside>
       </main>
 
       {permission && (
@@ -1047,6 +1054,9 @@ export function App(): React.JSX.Element {
       <Diagnostics
         open={diagOpen}
         sessionId={sessionId || activeSessionId || undefined}
+        preflight={preflight}
+        preflightError={preflightError}
+        onReloadPreflight={() => void loadPreflight()}
         onClose={() => setDiagOpen(false)}
       />
     </div>
@@ -1054,6 +1064,30 @@ export function App(): React.JSX.Element {
 }
 
 /* ----------------------------- 子组件 ----------------------------- */
+
+function IconSend(): React.JSX.Element {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 13V3.5M8 3.5L4 7.5M8 3.5l4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function IconStop(): React.JSX.Element {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="9" height="9" rx="2" fill="currentColor" />
+    </svg>
+  )
+}
+
+function IconPlusSmall(): React.JSX.Element {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
 
 const MessageRow = memo(function MessageRow({
   item,
@@ -1066,18 +1100,16 @@ const MessageRow = memo(function MessageRow({
     case 'user':
       return (
         <div className="row user">
-          <div className="tag">你</div>
           <div className="bubble">{item.text}</div>
         </div>
       )
     case 'assistant':
       return (
         <div className="row assistant">
-          <div className="tag">助手</div>
           <div className="content">
             {item.thinking && (
               <details className="thinking">
-                <summary>思考（{item.thinking.length} 字）</summary>
+                <summary>思考 · {item.thinking.length} 字</summary>
                 <div className="pre">{item.thinking}</div>
               </details>
             )}
@@ -1090,53 +1122,17 @@ const MessageRow = memo(function MessageRow({
     case 'notice':
       return (
         <div className={`row notice ${item.level}`}>
-          <div className="tag">提示</div>
           <div className="text">{item.text}</div>
         </div>
       )
     case 'result':
-      return <div className={`pill ${item.isError ? 'bad' : ''}`}>{item.text}</div>
+      return (
+        <div className="row result">
+          <span className={`pill ${item.isError ? 'bad' : ''}`}>{item.text}</span>
+        </div>
+      )
   }
 })
-
-function PreflightView({ p }: { p: PreflightSnapshot }): React.JSX.Element {
-  return (
-    <dl className="kv">
-      <dt>设置文件</dt>
-      <dd className="mono" title={p.settings.configPath}>
-        {p.settings.exists ? p.settings.configPath : '（未找到 settings.json）'}
-      </dd>
-      <dt>默认模型</dt>
-      <dd className="mono">{p.settings.model ?? '（未设置）'}</dd>
-      <dt>供应商</dt>
-      <dd className="mono">{p.settings.baseUrl ?? '官方 Anthropic 端点'}</dd>
-      <dt>模型列表</dt>
-      <dd>
-        {p.models.length} 项（{p.settings.modelPicker.length} 来自 modelPicker）
-      </dd>
-      <dt>认证</dt>
-      <dd>
-        {p.auth.loggedIn === undefined
-          ? p.auth.error ?? '未知'
-          : `${p.auth.loggedIn ? '已登录' : '未登录'} · ${p.auth.authMethod ?? '?'} · ${p.auth.apiProvider ?? '?'}`}
-      </dd>
-      <dt>网关</dt>
-      <dd>
-        {p.gateway.baseUrl
-          ? p.gateway.reachable
-            ? `可连通${p.gateway.httpStatus ? ` (HTTP ${p.gateway.httpStatus})` : ''} · ${p.gateway.modelCount} 个模型${p.gateway.error ? ` · ${p.gateway.error}` : ''}`
-            : `不可达：${p.gateway.error ?? '连接失败'}`
-          : '未配置 ANTHROPIC_BASE_URL'}
-      </dd>
-      <dt>CLI 版本</dt>
-      <dd className="mono">
-        系统 {p.cli.systemVersion ?? '?'} · SDK 自带 {p.cli.bundledCliVersion ?? '?'}
-      </dd>
-      <dt>Claude 目录</dt>
-      <dd className="mono">{p.claudeHome}</dd>
-    </dl>
-  )
-}
 
 /* ----------------------------- 工具函数 ----------------------------- */
 

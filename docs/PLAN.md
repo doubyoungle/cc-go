@@ -309,6 +309,7 @@ SDK 自带 `claude-agent-sdk-win32-x64`（CLI 2.1.352），用户系统 CLI 是 
 | 10.5 | 终端原文对拍 | **采用轻量替代**：① 诊断面板保留最近 N 条原始 stream-json 事件（可一键复制）；② 「在终端续聊」按钮。不做逐行原文抽屉 | 需要逐行对拍时，M4 之后再补抽屉即可 |
 | 10.6 | 标题栏与会话管理观感 | **自绘标题栏**（`frame:false` + win32 `thickFrame:false` + `autoHideMenuBar:true`）：46 px 拖拽条 + 左侧导航按钮 + 右侧 120 px 窗口控制区；会话操作走「⋯」/右键菜单（重命名 / 从此处分叉 / 归档·恢复 / 删除带行内二次确认，运行中禁删），侧栏「显示已归档」开关 | 对齐 PI-Desktop / ChatGPT Desktop，不引入 Windows 原生标题栏；IPC `window:control` + 事件 `window:maximized`；分叉标题沿用 PI-Desktop 的 `原标题 (branch)` |
 | 10.7 | M4 交付范围 | **已完成**：应用自身设置 `%APPDATA%\\cc-desktop\\settings.json`（theme/notifications/minimizeToTray，不写 `~/.claude`）；主题 auto/light/dark（`data-theme` + CSS 变量）；全局快捷键 Ctrl+N/B/K/./D；托盘（显示/新会话/诊断/退出）；回合结束未聚焦时系统通知；诊断中心（200 事件 / 60 stderr / 20 API 错误环形缓冲 + 复制报告 + `claude --resume`）；性能（`memo` + `content-visibility` + 智能自动滚动）；零依赖图标脚本 + NSIS 安装包。**未做**：自动更新（electron-updater 需发布源）、i18n、真正虚拟列表、代码签名 | 启动时 `applyThemeSource(getSettings())`；设置只写 userData；`check:ui` 作为回归门槛（dev 与打包版各 19 项）；`release/cc-desktop-0.1.0-setup.exe` 为未签名产物 |
+| 10.8 | 对话界面信息密度 | **对齐 PI-Desktop / ChatGPT Desktop 的重排**：两栏布局（侧栏 268 + 对话），删除右侧预检栏与顶部控件条（预检移入诊断中心第 4 个 tab）；对话流 `max-width:820px` 居中、输入壳 `max-width:768px` 圆角 20px 悬浮（模型/effort/权限/附件/目录/中断/发送都在壳内）；消息去「你/助手/提示」标签，用户右对齐气泡、助手纯正文、提示小条、结算胶囊；工具卡单行摘要 + 展开详情；样式表整体重写并同步浅色主题 | 参照 PI-Desktop 的 `thread-content`/`composer-stack`/`composer-shell`/`tool-row-summary` 实测值；`check:ui` 增加 6 项布局/风格断言（共 25 项）；不改变任何会话/权限/协议行为 |
 
 ### 10.1 关于 10.3 的结论：方案 C（`CLAUDE_CODE_ENTRYPOINT` 覆盖）实现双向可见
 

@@ -201,14 +201,14 @@ export const ToolCard = memo(function ToolCard({
 
   return (
     <div className="row tool">
-      <div className="tag">工具</div>
-      <div className="content">
-        <div className={`tool-card ${item.ok === false ? 'failed' : ''}`}>
+      <div className={`tool-card ${item.ok === false ? 'failed' : ''}`}>
           <button className="tool-head" onClick={() => setOpen((v) => !v)} title="展开/收起">
             <span className="tool-caret">{open ? '▾' : '▸'}</span>
             <code className="tool-name">{item.name}</code>
             <span className="tool-summary">{shape.summary}</span>
-            <span className="tool-status">
+            <span
+              className={`tool-status ${item.ok === false ? 'failed' : item.result !== undefined ? 'done' : 'running'}`}
+            >
               {item.ok === false ? '失败' : item.result !== undefined ? '完成' : '运行中…'}
             </span>
           </button>
@@ -244,7 +244,6 @@ export const ToolCard = memo(function ToolCard({
               )}
             </div>
           )}
-        </div>
       </div>
     </div>
   )
