@@ -11,9 +11,12 @@ import {
   deleteSession,
   forkSession,
   getSessionMessages,
+  getSubagentMessages,
   listSessions,
+  listSubagents,
   renameSession,
-  unarchiveSession
+  unarchiveSession,
+  type SessionMessage
 } from '@anthropic-ai/claude-agent-sdk'
 import type {
   ChatItem,
@@ -156,12 +159,8 @@ function previewOf(content: unknown): string {
  *  - 助手 text / thinking → 合并进同一条 assistant（同一 message.id 连续片段合并）
  *  - tool_use → tool 卡片；tool_result 回填到对应 callId
  */
-export async function loadSessionItems(ref: SessionRef): Promise<ChatItem[]> {
-  const messages = await getSessionMessages(ref.sessionId, {
-    ...(ref.dir ? { dir: ref.dir } : {}),
-    limit: HISTORY_LIMIT
-  })
-  if (!messages.length) return []
+/** 把 SDK 会话消息映射成 ChatItem[]（主会话与子代理共用） */
+function mapSessionMessages(messages: SessionMessage[]): ChatItem[] {
 
   const items: ChatItem[] = []
   let seq = 0
@@ -261,6 +260,32 @@ export async function loadSessionItems(ref: SessionRef): Promise<ChatItem[]> {
   }
 
   return items
+}
+
+export async function loadSessionItems(ref: SessionRef): Promise<ChatItem[]> {
+  const messages = await getSessionMessages(ref.sessionId, {
+    ...(ref.dir ? { dir: ref.dir } : {}),
+    limit: HISTORY_LIMIT
+  })
+  return mapSessionMessages(messages)
+}
+
+/** M3：列出会话里的子代理 id */
+export async function listSubagentIds(ref: SessionRef): Promise<string[]> {
+  try {
+    return await listSubagents(ref.sessionId, ref.dir ? { dir: ref.dir } : undefined)
+  } catch {
+    return []
+  }
+}
+
+/** M3：读取某个子代理的对话（历史会话按需加载） */
+export async function loadSubagentItems(ref: SessionRef & { agentId: string }): Promise<ChatItem[]> {
+  const messages = await getSubagentMessages(ref.sessionId, ref.agentId, {
+    ...(ref.dir ? { dir: ref.dir } : {}),
+    limit: HISTORY_LIMIT
+  })
+  return mapSessionMessages(messages)
 }
 
 export async function renameSessionTitle(ref: SessionRef & { title: string }): Promise<MutationResult> {

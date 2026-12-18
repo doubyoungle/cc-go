@@ -11,6 +11,7 @@ import type {
   OutgoingMessage,
   PermissionDecision,
   PermissionModeName,
+  PermissionDestination,
   PermissionRequestPayload,
   SessionListResult,
   SessionRef,
@@ -49,8 +50,11 @@ const api: CcApi = {
   setEffort: (effort: EffortLevelName): Promise<MutationResult> => ipcRenderer.invoke('agent:setEffort', effort),
   searchFiles: (input: FileSearchInput): Promise<string[]> => ipcRenderer.invoke('files:search', input),
   pickAttachments: (): Promise<AttachmentPayload[]> => ipcRenderer.invoke('dialog:pickAttachments'),
-  answerPermission: (id: string, decision: PermissionDecision) =>
-    ipcRenderer.invoke('permission:answer', { id, decision }),
+  answerPermission: (
+    id: string,
+    decision: PermissionDecision,
+    destination?: PermissionDestination
+  ) => ipcRenderer.invoke('permission:answer', { id, decision, destination }),
   onAgentEvent: (cb: (event: AgentEvent) => void) => {
     const listener = (_event: unknown, payload: AgentEvent): void => cb(payload)
     ipcRenderer.on('agent:event', listener)
@@ -61,6 +65,10 @@ const api: CcApi = {
     ipcRenderer.on('permission:request', listener)
     return () => ipcRenderer.removeListener('permission:request', listener)
   }
+  ,
+  listSubagents: (ref: SessionRef): Promise<string[]> => ipcRenderer.invoke('sessions:subagents', ref),
+  loadSubagentMessages: (ref: SessionRef & { agentId: string }): Promise<ChatItem[]> =>
+    ipcRenderer.invoke('sessions:subagentMessages', ref)
 }
 
 contextBridge.exposeInMainWorld('cc', api)

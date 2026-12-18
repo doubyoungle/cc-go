@@ -97,6 +97,8 @@
 13. **`Options.env` 是整体替换子进程环境**（不是合并），必须自己展开 `process.env`；SDK 另提供 `CLAUDE_AGENT_SDK_CLIENT_APP` 供宿主标识自己。
 14. **每发一条用户消息，CLI 都会重新发一次 `system:init`**（实测 `init` 次数 = 轮数，session id 不变）。因此 UI 不能假设 init 只出现一次；`slash_commands` / `terminal_slash_commands` 取最新一次即可。
 15. **运行时切换能力**：`Query.setPermissionMode()`、`Query.setModel()`、`Query.applyFlagSettings({ effortLevel })` 都是 SDK 控制请求，**只在流式输入（长驻）模式下可用**；`effort` 也可以在 `query()` 的 options 里给初值。已接入 M2。
+16. **权限建议的实际形态**（M3 实测）：默认模式下 `Write` 的 `canUseTool` 只给一条 suggestion —— `{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }`，也就是「总是允许」等价于「本会话后续自动接受编辑」，**不会**在 `~/.claude/settings.json` 里写 addRules 规则。只有 CLI 给得出 addRules 建议时才会真正落盘到 `localSettings`/`projectSettings`/`userSettings`；UI 按 `destination` 分组展示、把用户选中的那一组回传给 `updatedPermissions` 即可。
+17. **子代理**：`Options.forwardSubagentText: true` 会把子代理的文本/工具调用以 `parent_tool_use_id` 转出来（M3 已接入，归到 Task 工具卡的嵌套时间线）；历史会话用 `listSubagents(sessionId, {dir})` + `getSubagentMessages(sessionId, agentId, {dir})` 按需加载（实测真实会话返回 42 条、含 tool 条目）。
 
 ---
 

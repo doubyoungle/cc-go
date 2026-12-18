@@ -352,6 +352,8 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 <li><strong><code>Options.env</code> 是整体替换子进程环境</strong>（不是合并），必须自己展开 <code>process.env</code>；SDK 另提供 <code>CLAUDE_AGENT_SDK_CLIENT_APP</code> 供宿主标识自己。</li>
 <li><strong>每发一条用户消息，CLI 都会重新发一次 <code>system:init</code></strong>（实测 <code>init</code> 次数 = 轮数，session id 不变）。因此 UI 不能假设 init 只出现一次；<code>slash_commands</code> / <code>terminal_slash_commands</code> 取最新一次即可。</li>
 <li><strong>运行时切换能力</strong>：<code>Query.setPermissionMode()</code>、<code>Query.setModel()</code>、<code>Query.applyFlagSettings({ effortLevel })</code> 都是 SDK 控制请求，<strong>只在流式输入（长驻）模式下可用</strong>；<code>effort</code> 也可以在 <code>query()</code> 的 options 里给初值。已接入 M2。</li>
+<li><strong>权限建议的实际形态</strong>（M3 实测）：默认模式下 <code>Write</code> 的 <code>canUseTool</code> 只给一条 suggestion —— <code>{ type: &#39;setMode&#39;, mode: &#39;acceptEdits&#39;, destination: &#39;session&#39; }</code>，也就是「总是允许」等价于「本会话后续自动接受编辑」，<strong>不会</strong>在 <code>~/.claude/settings.json</code> 里写 addRules 规则。只有 CLI 给得出 addRules 建议时才会真正落盘到 <code>localSettings</code>/<code>projectSettings</code>/<code>userSettings</code>；UI 按 <code>destination</code> 分组展示、把用户选中的那一组回传给 <code>updatedPermissions</code> 即可。</li>
+<li><strong>子代理</strong>：<code>Options.forwardSubagentText: true</code> 会把子代理的文本/工具调用以 <code>parent_tool_use_id</code> 转出来（M3 已接入，归到 Task 工具卡的嵌套时间线）；历史会话用 <code>listSubagents(sessionId, {dir})</code> + <code>getSubagentMessages(sessionId, agentId, {dir})</code> 按需加载（实测真实会话返回 42 条、含 tool 条目）。</li>
 </ol>
 <hr>
 <h2 id="h7">3. 架构设计<a class="anchor" href="#h7" aria-hidden="true">#</a></h2>

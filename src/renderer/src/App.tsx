@@ -4,6 +4,7 @@ import type {
   AttachmentPayload,
   ChatItem,
   EffortLevelName,
+  PermissionDestination,
   PermissionModeName,
   PermissionRequestPayload,
   PreflightSnapshot,
@@ -11,6 +12,7 @@ import type {
   SessionListResult,
   SessionSummary
 } from '../../shared/types'
+import { ToolCard, ToolPreview } from './ToolCard'
 
 type Item = ChatItem
 
@@ -65,6 +67,7 @@ export function App(): React.JSX.Element {
   const [sessionId, setSessionId] = useState<string>('')
   const [initModel, setInitModel] = useState<string>('')
   const [permission, setPermission] = useState<PermissionRequestPayload | null>(null)
+  const [permDest, setPermDest] = useState<string>('')
   const [stderrCount, setStderrCount] = useState(0)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [dialogValue, setDialogValue] = useState('')
@@ -147,13 +150,20 @@ export function App(): React.JSX.Element {
         case 'thinking-delta':
           setItems((prev) => appendDelta(prev, 'thinking', ev.text))
           return
-        case 'tool-use':
-          setItems((prev) => [
-            ...closeAssistant(prev),
-            { kind: 'tool', id: nextId(), callId: ev.id, name: ev.name, input: ev.input }
-          ])
+        case 'tool-use': {
+          const child: Item = { kind: 'tool', id: nextId(), callId: ev.id, name: ev.name, input: ev.input }
+          if (ev.parentToolUseId) {
+            setItems((prev) => addToToolChildren(prev, ev.parentToolUseId as string, child))
+            return
+          }
+          setItems((prev) => [...closeAssistant(prev), child])
           return
-        case 'tool-result':
+        }
+        case 'tool-result': {
+          if (ev.parentToolUseId) {
+            setItems((prev) => updateToolChildResult(prev, ev.id, ev.preview, ev.ok))
+            return
+          }
           setItems((prev) => {
             const idx = prev.findIndex((it) => it.kind === 'tool' && it.callId === ev.id)
             if (idx < 0) return prev
@@ -162,6 +172,12 @@ export function App(): React.JSX.Element {
             return [...prev.slice(0, idx), updated, ...prev.slice(idx + 1)]
           })
           return
+        }
+        case 'subagent-text': {
+          const child: Item = { kind: 'assistant', id: nextId(), text: ev.text, thinking: '' }
+          setItems((prev) => addToToolChildren(prev, ev.parentToolUseId, child))
+          return
+        }
         case 'notice':
           pushNotice(ev.level, ev.text)
           return
@@ -200,7 +216,10 @@ export function App(): React.JSX.Element {
     void loadPreflight()
     void loadSessions(false)
     const offEvent = window.cc.onAgentEvent((ev) => applyEvent(ev))
-    const offPermission = window.cc.onPermissionRequest((req) => setPermission(req))
+    const offPermission = window.cc.onPermissionRequest((req) => {
+      setPermDest('')
+      setPermission(req)
+    })
     const offSessions = window.cc.onSessionsChanged(() => {
       void loadSessions(false)
     })
@@ -371,12 +390,42 @@ export function App(): React.JSX.Element {
     setAttachments((prev) => prev.filter((a) => a.key !== key))
   }
 
-  const answerPermission = async (decision: 'allow' | 'allow-always' | 'deny'): Promise<void> => {
+  const answerPermission = async (
+    decision: 'allow' | 'allow-always' | 'deny',
+    destination?: string
+  ): Promise<void> => {
     const req = permission
     setPermission(null)
+    setPermDest('')
     if (!req) return
-    await window.cc.answerPermission(req.id, decision)
+    await window.cc.answerPermission(req.id, decision, destination as PermissionDestination | undefined)
   }
+
+  /** M3：历史会话里按需加载 Task 子代理的对话 */
+  const loadSubagentsFor = useCallback(
+    async (callId: string): Promise<void> => {
+      if (!activeSessionId) return
+      try {
+        const ids = await window.cc.listSubagents({ sessionId: activeSessionId, dir: cwd || undefined })
+        let children: Item[] = []
+        for (const agentId of ids.slice(0, 8)) {
+          const msgs = await window.cc.loadSubagentMessages({
+            sessionId: activeSessionId,
+            dir: cwd || undefined,
+            agentId
+          })
+          bumpSeq(msgs)
+          children = children.concat(msgs)
+        }
+        setItems((prev) =>
+          updateToolItem(prev, callId, (t) => ({ ...t, children, subagentLoaded: true, subagentIds: ids }))
+        )
+      } catch (err) {
+        pushNotice('error', `加载子代理记录失败：${(err as Error).message}`)
+      }
+    },
+    [activeSessionId, cwd, pushNotice]
+  )
 
   const changeMode = async (next: PermissionModeName): Promise<void> => {
     setPermissionMode(next)
@@ -605,7 +654,7 @@ export function App(): React.JSX.Element {
               </div>
             )}
             {items.map((it) => (
-              <MessageRow key={it.id} item={it} />
+              <MessageRow key={it.id} item={it} onLoadSubagents={(id) => void loadSubagentsFor(id)} />
             ))}
           </div>
 
@@ -734,17 +783,47 @@ export function App(): React.JSX.Element {
 
       {permission && (
         <div className="modal-backdrop">
-          <div className="modal">
+          <div
+            className="modal modal-perm"
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              const tag = (e.target as HTMLElement | null)?.tagName ?? ''
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                void answerPermission('deny')
+              } else if (e.key === 'Enter' && tag !== 'SELECT' && tag !== 'BUTTON') {
+                e.preventDefault()
+                void answerPermission('allow')
+              }
+            }}
+          >
             <h2>需要授权：{permission.toolName}</h2>
-            <pre className="mono">{JSON.stringify(permission.input, null, 2)}</pre>
+            <div className="perm-preview">
+              <ToolPreview name={permission.toolName} input={permission.input} maxLines={120} />
+            </div>
             <div className="modal-actions">
-              <button className="primary" onClick={() => void answerPermission('allow')}>
+              {permission.destinations.length > 0 && (
+                <select
+                  value={permDest || permission.destinations[0].destination}
+                  onChange={(e) => setPermDest(e.target.value)}
+                  title="总是允许时把规则写到哪里"
+                >
+                  {permission.destinations.map((d) => (
+                    <option key={d.destination} value={d.destination}>
+                      {destLabel(d.destination)} · {d.summary}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button className="primary" autoFocus onClick={() => void answerPermission('allow')}>
                 允许一次
               </button>
               <button
-                onClick={() => void answerPermission('allow-always')}
+                onClick={() =>
+                  void answerPermission('allow-always', permDest || permission.destinations[0]?.destination)
+                }
                 disabled={!permission.hasSuggestions}
-                title={permission.hasSuggestions ? '把规则写入 Claude Code 的权限设置' : '该请求没有可持久化的建议'}
+                title={permission.hasSuggestions ? '把规则交给 CLI 写入所选范围' : '该请求没有可持久化的建议'}
               >
                 总是允许
               </button>
@@ -752,6 +831,7 @@ export function App(): React.JSX.Element {
                 拒绝
               </button>
             </div>
+            <p className="hint">Enter = 允许一次，Esc = 拒绝。「总是允许」会把规则交给 CLI 写入上面所选的范围。</p>
           </div>
         </div>
       )}
@@ -842,7 +922,13 @@ function SessionRow(props: {
   )
 }
 
-function MessageRow({ item }: { item: Item }): React.JSX.Element {
+function MessageRow({
+  item,
+  onLoadSubagents
+}: {
+  item: Item
+  onLoadSubagents?: (callId: string) => void
+}): React.JSX.Element {
   switch (item.kind) {
     case 'user':
       return (
@@ -867,21 +953,7 @@ function MessageRow({ item }: { item: Item }): React.JSX.Element {
         </div>
       )
     case 'tool':
-      return (
-        <div className="row tool">
-          <div className="tag">工具</div>
-          <div className="content">
-            <details open={item.result === undefined}>
-              <summary>
-                <code>{item.name}</code>
-                {item.ok === false && <span className="bad"> · 失败</span>}
-              </summary>
-              <div className="pre">{JSON.stringify(item.input, null, 2)}</div>
-              {item.result !== undefined && <div className="pre result">{item.result}</div>}
-            </details>
-          </div>
-        </div>
-      )
+      return <ToolCard item={item} onLoadSubagents={onLoadSubagents} />
     case 'notice':
       return (
         <div className={`row notice ${item.level}`}>
@@ -971,6 +1043,68 @@ function formatResult(ev: Extract<AgentEvent, { type: 'result' }>): string {
   return parts.join(' · ')
 }
 
+function destLabel(d: string): string {
+  switch (d) {
+    case 'session':
+      return '仅本次会话'
+    case 'localSettings':
+      return '项目本地设置'
+    case 'projectSettings':
+      return '项目设置'
+    case 'userSettings':
+      return '用户全局设置'
+    case 'cliArg':
+      return '本次命令行'
+    default:
+      return d
+  }
+}
+
+/** M3：子代理事件挂到父工具卡的 children 下 */
+function addToToolChildren(items: Item[], parentId: string, child: Item): Item[] {
+  let found = false
+  const next = items.map((it) => {
+    if (it.kind !== 'tool' || it.callId !== parentId) return it
+    found = true
+    return { ...it, children: mergeChild(it.children ?? [], child) }
+  })
+  return found ? next : [...items, child]
+}
+
+function mergeChild(children: Item[], child: Item): Item[] {
+  const last = children[children.length - 1]
+  if (child.kind === 'assistant' && child.text) {
+    if (last && last.kind === 'assistant') {
+      const merged: Item = { ...last, text: last.text ? `${last.text}\n\n${child.text}` : child.text }
+      return [...children.slice(0, -1), merged]
+    }
+  }
+  if (child.kind === 'tool' && children.some((c) => c.kind === 'tool' && c.callId === child.callId)) {
+    return children
+  }
+  return [...children, child]
+}
+
+function updateToolChildResult(items: Item[], callId: string, result: string, ok: boolean): Item[] {
+  return items.map((it) => {
+    if (it.kind !== 'tool' || !it.children) return it
+    if (!it.children.some((c) => c.kind === 'tool' && c.callId === callId)) return it
+    return {
+      ...it,
+      children: it.children.map((c) =>
+        c.kind === 'tool' && c.callId === callId ? { ...c, result, ok } : c
+      )
+    }
+  })
+}
+
+function updateToolItem(
+  items: Item[],
+  callId: string,
+  patch: (t: Extract<Item, { kind: 'tool' }>) => Item
+): Item[] {
+  return items.map((it) => (it.kind === 'tool' && it.callId === callId ? patch(it) : it))
+}
 function relTime(ms: number): string {
   const diff = Date.now() - ms
   const min = Math.round(diff / 60000)

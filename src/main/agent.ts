@@ -15,6 +15,7 @@ import type {
   EffortLevelName,
   OutgoingMessage,
   PermissionDecision,
+  PermissionDestination,
   PermissionModeName
 } from '../shared/types'
 import { attachmentBlock } from './files'
@@ -80,6 +81,12 @@ export interface PermissionPrompt {
   suggestions?: PermissionUpdate[]
 }
 
+export interface PermissionDecisionResult {
+  decision: PermissionDecision
+  /** 选中的落盘范围（仅 allow-always 有意义） */
+  destination?: PermissionDestination
+}
+
 export interface AgentHostOptions {
   cwd: string
   /** 传入则续聊该会话（SDK query options.resume）；不传则新建会话 */
@@ -91,7 +98,7 @@ export interface AgentHostOptions {
   /** 指向要使用的 claude 可执行文件；留空用 SDK 自带二进制 */
   executablePath?: string
   onEvent: (event: AgentEvent) => void
-  requestPermission: (prompt: PermissionPrompt) => Promise<PermissionDecision>
+  requestPermission: (prompt: PermissionPrompt) => Promise<PermissionDecisionResult>
 }
 
 export class AgentHost {
@@ -118,6 +125,7 @@ export class AgentHost {
         cwd: this.opts.cwd,
         env: buildChildEnv(this.opts.appVersion),
         includePartialMessages: true,
+        forwardSubagentText: true,
         permissionMode: (this.opts.permissionMode ?? 'default') as PermissionMode,
         abortController: this.abort,
         stderr: (data: string) => this.emit({ type: 'stderr', text: data }),
@@ -136,14 +144,20 @@ export class AgentHost {
               input,
               suggestions: extra.suggestions
             })
-            if (decision === 'deny') {
+            if (decision.decision === 'deny') {
               return { behavior: 'deny' as const, message: '用户在 CC Desktop 中拒绝了该工具调用。' }
             }
-            if (decision === 'allow-always' && extra.suggestions?.length) {
+            if (decision.decision === 'allow-always' && extra.suggestions?.length) {
+              const picked = decision.destination
+                ? extra.suggestions.filter(
+                    (s) => (s as { destination?: string }).destination === decision.destination
+                  )
+                : extra.suggestions
+              const rules = picked.length ? picked : extra.suggestions
               return {
                 behavior: 'allow' as const,
                 updatedInput: input,
-                updatedPermissions: extra.suggestions
+                updatedPermissions: rules
               }
             }
             return { behavior: 'allow' as const, updatedInput: input }
@@ -289,6 +303,7 @@ export class AgentHost {
       }
       case 'assistant': {
         const content = (m.message as { content?: unknown[] } | undefined)?.content
+        const parentId = (m.parent_tool_use_id as string | null | undefined) ?? null
         if (Array.isArray(content)) {
           for (const block of content as Array<Record<string, unknown>>) {
             if (block?.type === 'tool_use') {
@@ -296,8 +311,16 @@ export class AgentHost {
                 type: 'tool-use',
                 id: String(block.id ?? ''),
                 name: String(block.name ?? 'tool'),
-                input: block.input
+                input: block.input,
+                parentToolUseId: parentId
               })
+            } else if (
+              block?.type === 'text' &&
+              parentId &&
+              typeof block.text === 'string' &&
+              block.text.trim()
+            ) {
+              this.emit({ type: 'subagent-text', parentToolUseId: parentId, text: block.text })
             }
           }
         }
@@ -305,6 +328,7 @@ export class AgentHost {
       }
       case 'user': {
         const content = (m.message as { content?: unknown } | undefined)?.content
+        const parentId = (m.parent_tool_use_id as string | null | undefined) ?? null
         if (Array.isArray(content)) {
           for (const block of content as Array<Record<string, unknown>>) {
             if (block?.type === 'tool_result') {
@@ -312,8 +336,16 @@ export class AgentHost {
                 type: 'tool-result',
                 id: String(block.tool_use_id ?? ''),
                 ok: !block.is_error,
-                preview: previewOf(block.content)
+                preview: previewOf(block.content),
+                parentToolUseId: parentId
               })
+            } else if (
+              block?.type === 'text' &&
+              parentId &&
+              typeof block.text === 'string' &&
+              block.text.trim()
+            ) {
+              this.emit({ type: 'subagent-text', parentToolUseId: parentId, text: block.text })
             }
           }
         }

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { AgentHost } from './agent'
+import { AgentHost, type PermissionDecisionResult } from './agent'
 import { buildPreflight } from './preflight'
 import type {
   AttachmentPayload,
@@ -13,6 +13,7 @@ import type {
   OutgoingMessage,
   PermissionDecision,
   PermissionModeName,
+  PermissionDestination,
   PermissionRequestPayload,
   SessionListResult,
   SessionRef,
@@ -25,6 +26,8 @@ import {
   forkSessionById,
   listProjectSessions,
   loadSessionItems,
+  listSubagentIds,
+  loadSubagentItems,
   renameSessionTitle,
   setSessionArchived,
   watchProjects
@@ -32,7 +35,7 @@ import {
 
 let mainWindow: BrowserWindow | null = null
 let host: AgentHost | null = null
-const pendingPermissions = new Map<string, (decision: PermissionDecision) => void>()
+const pendingPermissions = new Map<string, (result: PermissionDecisionResult) => void>()
 
 let projectsWatcher: { dispose: () => void } | null = null
 
@@ -73,7 +76,7 @@ async function stopAgent(): Promise<void> {
   host = null
   for (const [id, resolve] of pendingPermissions) {
     pendingPermissions.delete(id)
-    resolve('deny')
+    resolve({ decision: 'deny' })
   }
   if (current) await current.dispose()
 }
@@ -135,6 +138,22 @@ function registerIpc(): void {
     return res
   })
 
+  // M3：子代理记录
+  ipcMain.handle('sessions:subagents', async (_event, ref: SessionRef): Promise<string[]> =>
+    listSubagentIds(ref)
+  )
+
+  ipcMain.handle(
+    'sessions:subagentMessages',
+    async (_event, ref: SessionRef & { agentId: string }): Promise<ChatItem[]> => {
+      try {
+        return await loadSubagentItems(ref)
+      } catch {
+        return []
+      }
+    }
+  )
+
   ipcMain.handle('agent:start', async (_event, input: StartAgentInput) => {
     try {
       await stopAgent()
@@ -149,20 +168,46 @@ function registerIpc(): void {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('agent:event', event)
         },
         requestPermission: (prompt) =>
-          new Promise<PermissionDecision>((resolve) => {
+          new Promise<PermissionDecisionResult>((resolve) => {
             const id = randomUUID()
             pendingPermissions.set(id, resolve)
+            const suggestions = prompt.suggestions ?? []
+            const byDest = new Map<string, { count: number; summary: string }>()
+            for (const s of suggestions as Array<Record<string, unknown>>) {
+              const dest = String(s.destination ?? 'session')
+              const behavior = String(s.behavior ?? 'allow')
+              const rules = (s.rules as Array<Record<string, unknown>> | undefined) ?? []
+              const summary = rules.length
+                ? `${behavior === 'allow' ? '允许' : '拒绝'} ${rules
+                    .map((r) => String(r.toolName ?? '').slice(0, 40))
+                    .join(', ')}`
+                : String(s.type ?? 'rule') === 'setMode'
+                  ? `切换到 ${String(s.mode ?? '?')}（该范围后续不再逐次询问）`
+                  : `${behavior === 'allow' ? '允许' : '拒绝'}（${String(s.type ?? 'rule')}）`
+              const cur = byDest.get(dest)
+              if (cur) {
+                cur.count += 1
+                if (!cur.summary.includes(summary)) cur.summary += `；${summary}`
+              } else {
+                byDest.set(dest, { count: 1, summary })
+              }
+            }
             const payload: PermissionRequestPayload = {
               id,
               toolName: prompt.toolName,
               input: prompt.input,
-              hasSuggestions: Boolean(prompt.suggestions?.length)
+              hasSuggestions: suggestions.length > 0,
+              destinations: [...byDest.entries()].map(([destination, v]) => ({
+                destination: destination as PermissionRequestPayload['destinations'][number]['destination'],
+                count: v.count,
+                summary: v.summary
+              }))
             }
             if (mainWindow && !mainWindow.isDestroyed()) {
               mainWindow.webContents.send('permission:request', payload)
             } else {
               pendingPermissions.delete(id)
-              resolve('deny')
+              resolve({ decision: 'deny' })
             }
           })
       })
@@ -253,12 +298,20 @@ function registerIpc(): void {
     await stopAgent()
   })
 
-  ipcMain.handle('permission:answer', (_event, payload: { id: string; decision: PermissionDecision }) => {
-    const resolve = pendingPermissions.get(payload.id)
-    if (!resolve) return
-    pendingPermissions.delete(payload.id)
-    resolve(payload.decision)
-  })
+  ipcMain.handle(
+    'permission:answer',
+    (_event, payload: { id: string; decision: PermissionDecision; destination?: string }) => {
+      const resolve = pendingPermissions.get(payload.id)
+      if (!resolve) return
+      pendingPermissions.delete(payload.id)
+      resolve({
+        decision: payload.decision,
+        ...(payload.destination
+          ? { destination: payload.destination as PermissionDecisionResult['destination'] }
+          : {})
+      })
+    }
+  )
 }
 
 app.whenReady().then(async () => {

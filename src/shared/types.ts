@@ -102,7 +102,7 @@ export interface SessionListResult {
 export type ChatItem =
   | { kind: 'user'; id: number; text: string }
   | { kind: 'assistant'; id: number; text: string; thinking: string; open?: boolean }
-  | { kind: 'tool'; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean }
+  | { kind: 'tool'; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean; children?: ChatItem[]; subagentLoaded?: boolean; subagentIds?: string[] }
   | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
   | { kind: 'result'; id: number; text: string; isError: boolean }
 
@@ -142,11 +142,24 @@ export type PermissionModeName =
 
 export type PermissionDecision = 'allow' | 'allow-always' | 'deny'
 
+/** 一条权限建议里可落盘的目标范围 */
+export type PermissionDestination = 'session' | 'localSettings' | 'projectSettings' | 'userSettings' | 'cliArg'
+
+export interface PermissionDestinationOption {
+  destination: PermissionDestination
+  /** 该 destination 下的建议条数 */
+  count: number
+  /** 人类可读的规则摘要，如「允许 Bash(git status)」 */
+  summary: string
+}
+
 export interface PermissionRequestPayload {
   id: string
   toolName: string
   input: Record<string, unknown>
   hasSuggestions: boolean
+  /** 「总是允许」时可选的落盘范围（来自 SDK 的 suggestions） */
+  destinations: PermissionDestinationOption[]
 }
 
 export type AgentEvent =
@@ -164,8 +177,9 @@ export type AgentEvent =
     }
   | { type: 'text-delta'; text: string }
   | { type: 'thinking-delta'; text: string }
-  | { type: 'tool-use'; id: string; name: string; input: unknown }
-  | { type: 'tool-result'; id: string; ok: boolean; preview: string }
+  | { type: 'tool-use'; id: string; name: string; input: unknown; parentToolUseId?: string | null }
+  | { type: 'tool-result'; id: string; ok: boolean; preview: string; parentToolUseId?: string | null }
+  | { type: 'subagent-text'; parentToolUseId: string; text: string }
   | { type: 'notice'; level: 'info' | 'warn' | 'error'; text: string }
   | { type: 'stderr'; text: string }
   | {
@@ -207,9 +221,12 @@ export interface CcApi {
   setEffort: (effort: EffortLevelName) => Promise<MutationResult>
   searchFiles: (input: FileSearchInput) => Promise<string[]>
   pickAttachments: () => Promise<AttachmentPayload[]>
-  answerPermission: (id: string, decision: PermissionDecision) => Promise<void>
+  answerPermission: (id: string, decision: PermissionDecision, destination?: PermissionDestination) => Promise<void>
   onAgentEvent: (cb: (event: AgentEvent) => void) => () => void
   onPermissionRequest: (cb: (req: PermissionRequestPayload) => void) => () => void
+  /** M3：子代理记录（历史会话按需加载） */
+  listSubagents: (ref: SessionRef) => Promise<string[]>
+  loadSubagentMessages: (ref: SessionRef & { agentId: string }) => Promise<ChatItem[]>
 }
 
 export type EffortLevelName = 'low' | 'medium' | 'high' | 'xhigh' | 'max'

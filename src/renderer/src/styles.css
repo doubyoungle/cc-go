@@ -706,3 +706,224 @@ details .result {
   gap: 8px;
   align-items: center;
 }
+
+/* ------------------------------ M3：工具卡片 / diff / 子代理 / 权限弹窗 ------------------------------ */
+
+.tool-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.tool-card.failed {
+  border-color: var(--bad);
+}
+
+.tool-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 10px;
+  text-align: left;
+  color: var(--fg);
+  min-width: 0;
+}
+
+.tool-head:hover {
+  background: var(--bg-elev);
+}
+
+.tool-caret {
+  color: var(--fg-dim);
+  font-size: 10px;
+  width: 10px;
+  flex: none;
+}
+
+.tool-name {
+  font-weight: 600;
+  color: var(--accent);
+  flex: none;
+}
+
+.tool-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--fg-dim);
+}
+
+.tool-status {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.tool-body {
+  border-top: 1px solid var(--line);
+  padding: 8px 10px;
+}
+
+.tool-file {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--fg-dim);
+  margin-bottom: 6px;
+  word-break: break-all;
+}
+
+.diff {
+  font-family: var(--mono);
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 320px;
+  background: var(--bg);
+}
+
+.diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.diff-line.add {
+  background: rgba(78, 201, 160, 0.14);
+  color: #9ce8c9;
+}
+
+.diff-line.del {
+  background: rgba(239, 111, 108, 0.14);
+  color: #f0a5a2;
+}
+
+.diff-line.same {
+  color: var(--fg-dim);
+}
+
+.diff-sign {
+  width: 10px;
+  flex: none;
+  user-select: none;
+}
+
+.diff-more {
+  padding: 4px 8px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  border-top: 1px dashed var(--line);
+}
+
+.cmd {
+  display: flex;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cmd-prompt {
+  color: var(--accent);
+  user-select: none;
+}
+
+.tool-result {
+  margin-top: 8px;
+  border-top: 1px dashed var(--line);
+  padding-top: 6px;
+}
+
+.tool-result-label {
+  font-size: 11px;
+  color: var(--fg-dim);
+  margin-bottom: 2px;
+}
+
+.subagent {
+  border-top: 1px solid var(--line);
+  padding: 8px 10px;
+}
+
+.subagent-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-left: 2px solid var(--accent-soft);
+  padding-left: 10px;
+  margin-bottom: 6px;
+}
+
+.sub-item {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 12px;
+}
+
+.sub-tag {
+  flex: none;
+  color: var(--fg-dim);
+  font-size: 10.5px;
+  width: 14px;
+  text-align: center;
+  padding-top: 2px;
+}
+
+.sub-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--fg);
+  min-width: 0;
+}
+
+.sub-item.user .sub-text {
+  color: var(--fg-dim);
+}
+
+.subagent-load {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+
+.modal-perm {
+  width: min(760px, 94vw);
+  outline: none;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.perm-preview {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.perm-preview pre {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+}
+
+.modal-actions select {
+  max-width: 320px;
+}

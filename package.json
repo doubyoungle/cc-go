@@ -17,6 +17,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "smoke:m3": "node scripts/smoke-m3.mjs",
     "smoke:m2": "node scripts/smoke-m2.mjs",
     "smoke:sessions": "node scripts/smoke-sessions.mjs",
     "smoke": "node scripts/smoke-agent.mjs",

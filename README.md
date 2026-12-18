@@ -2,7 +2,7 @@
 
 把 Claude Code CLI 包成桌面 App（Electron + 官方 Agent SDK），**配置、认证、模型与供应商、会话全部直接复用 `~/.claude`**，不另存一份模型库、不需要本地模型名转换网关。
 
-当前状态：**M2 已完成**（长驻多轮 + 排队发送、`/` 斜杠面板、`@` 文件引用、图片/PDF 附件、模型 / effort / 权限模式运行时切换；`npm run smoke`、`smoke:sessions`、`smoke:m2` 均通过）。决策记录见 `docs/PLAN.md` §10。
+当前状态：**M3 已完成**（按工具渲染的卡片与 diff、权限弹窗三按钮 + 落盘范围选择、子代理实时嵌套与历史按需加载；`smoke`/`smoke:sessions`/`smoke:m2`/`smoke:m3` 全通过）。决策记录见 `docs/PLAN.md` §10。
 
 ## 目录
 
@@ -40,6 +40,7 @@ npm run typecheck           # 主进程 + 渲染层类型检查
 npm run smoke               # 无 GUI 冒烟：真实跑一轮对话并断言 entrypoint=cc-desktop
 npm run smoke:sessions      # 无 GUI 集成：列表/回放/续聊/改名/分叉/归档/删除 20 项断言
 npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附件 11 项断言
+npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
 npm run dist:win            # NSIS 安装包（M4 才需要）
 ```
 
@@ -108,10 +109,29 @@ node node_modules\electron\install.js
 
 其他检查：`tsc` 双工程 0 error；`electron-vite build` 通过（renderer 604 kB、css 10.9 kB）；`electron .` 存活 14 s、stderr 为空；测试会话已清理（`m2-work` 项目目录下 0 个会话文件）。
 
+## M3 验证记录（2026-12-18）
+
+`npm run smoke:m3`（无 GUI 集成，真实网关）**10 项断言全过**：
+
+| 断言 | 结果 |
+|---|---|
+| 权限弹窗被触发（Write），拿到 suggestions | ✅ `[{"destination":"session","type":"setMode"}]` |
+| 「总是允许 + 指定 destination」后工具被放行 | ✅ `note.txt` 已创建 |
+| 全新会话里「拒绝」→ 弹框仍触发、文件不被创建 | ✅ `denied.txt` 未创建 |
+| `listSubagents(真实会话, {dir})` | ✅ 1 个 agent id |
+| `getSubagentMessages` → ChatItem | ✅ 42 条（user 2 / assistant 10 / tool 30） |
+| 测试会话清理（两个 host 各一条） | ✅ `deleteSession` 均 ok |
+
+实测发现（重要，已写进 PLAN §2.1 第 16 条）：
+
+- 默认模式下 `Write` 的 `canUseTool` **只给一条 `setMode/session` 建议**，不是 addRules —— 所以「总是允许」等价于「本会话后续自动接受编辑」，**不会**往 `~/.claude/settings.json` 写规则；只有 CLI 给得出 addRules 建议时才真正落盘到 `localSettings`/`projectSettings`/`userSettings`。UI 已按 `destination` 分组展示并回传选中的那一组。
+- 子代理：`Options.forwardSubagentText: true` 把子代理的文本与工具调用以 `parent_tool_use_id` 转发出来（M3 已接到 Task 卡片内的嵌套时间线）；历史会话用 `listSubagents` / `getSubagentMessages` 按需加载（就是上面验证的那条路径）。
+
+其他检查：`tsc` 双工程 0 error；`electron-vite build` 通过（renderer 619 kB、css 14.3 kB）；`electron .` 存活 14 s、stderr 为空。
 ## 进度
 
 - ✅ **M0**：工程骨架、SDK 接入、流式对话与权限回调、预检面板
 - ✅ **M1**（2026-12-18）：侧栏项目/会话树（`listSessions` 分页 + `getSessionMessages` 回放 + 续聊）、改名 / 分叉 / 归档 / 删除、`~/.claude/projects` 文件监听自动刷新
 - ✅ **M2**（2026-12-18）：长驻多轮 + 排队发送、`/` 斜杠面板（来自 init 的 `slash_commands`，剔除 `terminal_slash_commands`）、`@` 文件联想（本地递归搜索）、图片/PDF 附件（base64 内容块）、模型 / effort / 权限模式运行时切换
-- ⏭ **M3**：权限弹窗三按钮（含 `updatedPermissions` 落盘）、工具卡片与 diff、子代理内嵌视图
-- **M4**：主题/快捷键/通知、诊断中心、NSIS 打包与自动更新、性能（虚拟列表 + 增量解析）
+- ✅ **M3**（2026-12-18）：按工具渲染的卡片（Edit/MultiEdit 行级 diff、Write 新增行、Bash/PowerShell 命令条、Task 子代理嵌套时间线）、权限弹窗按工具预览 + 三按钮 + destination 选择 + Enter/Esc 快捷键、子代理历史按需加载（`listSubagents` / `getSubagentMessages`）
+- ⏭ **M4**：主题/快捷键/通知、诊断中心、NSIS 打包与自动更新、性能（虚拟列表 + 增量解析）
