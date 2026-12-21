@@ -35,6 +35,14 @@ import { resolveClaudeExecutable } from './binary'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
 import { searchAllSessions } from './search'
 import {
+  checkForUpdates,
+  downloadUpdate,
+  getUpdateState,
+  initUpdater,
+  installUpdate,
+  onUpdateState
+} from './updater'
+import {
   DELETED_PROJECTS_BACKUP_SUBDIR,
   deleteProjectByCwd,
   deleteSessionById,
@@ -220,6 +228,12 @@ function registerIpc(): void {
   // ---------- M4：应用设置 / 通知 / 诊断中心 ----------
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('settings:set', (_event, patch: Partial<AppSettings>) => updateSettings(patch))
+
+  // 自动更新（electron-updater）：状态由主进程广播 'updater:state'
+  ipcMain.handle('updater:state', () => getUpdateState())
+  ipcMain.handle('updater:check', () => checkForUpdates())
+  ipcMain.handle('updater:download', () => downloadUpdate())
+  ipcMain.handle('updater:install', () => installUpdate())
   ipcMain.handle('notify', (_event, payload: { title: string; body: string }) => {
     if (!getSettings().notifications) return
     if (!Notification.isSupported()) return
@@ -595,6 +609,11 @@ app.whenReady().then(async () => {
   registerIpc()
   createWindow()
   createTray()
+  // 自动更新：状态变化广播给窗口；启动时按设置延迟自动检查
+  onUpdateState((s) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updater:state', s)
+  })
+  initUpdater({ autoCheck: getSettings().autoCheckUpdates })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

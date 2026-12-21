@@ -2,20 +2,25 @@ import { ProjectData } from './ProjectData'
 /**
  * M5.6：设置浮窗（仿 PI-Desktop 的设置窗口：左侧分类导航 + 右侧内容）。
  * 原则：只放「本应用自己的偏好」；~/.claude 里的模型 / 供应商 / 认证一律只读展示并指向来源文件。
+ * 文案走 i18n：T('中文原文')，英文见 i18n.en.ts。
  */
 import { useEffect, useRef, useState } from 'react'
 import type {
   AppSettings,
   DiagnosticsSnapshot,
+  Locale,
   PreflightSnapshot,
   SessionCapabilities,
-  ThemeMode
+  ThemeMode,
+  UpdateState
 } from '../../shared/types'
+import { T } from './i18n'
 import { THEME_LABEL } from './TitleBar'
 import './settings.css'
 
 type TabId = 'general' | 'chat' | 'sidebar' | 'shortcuts' | 'provider' | 'data' | 'about'
 
+/** label 是中文原文（i18n key），渲染时用 T() 转当前语言 */
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'general', label: '通用' },
   { id: 'chat', label: '对话' },
@@ -41,6 +46,31 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Esc', '关闭弹窗 / 取消右键菜单']
 ]
 
+/** 自动更新状态 → 一句可读文案 */
+function updateText(u: UpdateState | null | undefined): string {
+  if (!u) return T('尚未检查')
+  switch (u.status) {
+    case 'idle':
+      return T('尚未检查')
+    case 'checking':
+      return T('正在检查更新…')
+    case 'available':
+      return T('发现新版本 {version}', { version: u.version ?? '' })
+    case 'not-available':
+      return T('已是最新版本')
+    case 'downloading':
+      return T('正在下载… {percent}%', { percent: u.percent ?? 0 })
+    case 'downloaded':
+      return T('已下载 {version}，重启应用即可安装', { version: u.version ?? '' })
+    case 'error':
+      return T('检查更新失败：{message}', { message: u.message ?? '' })
+    case 'disabled':
+      return T('开发模式不检查更新')
+    default:
+      return T('尚未检查')
+  }
+}
+
 export interface SettingsDialogProps {
   open: boolean
   settings: AppSettings
@@ -48,6 +78,8 @@ export interface SettingsDialogProps {
   snapshot: DiagnosticsSnapshot | null
   /** 当前会话 init 报告的能力清单（MCP 服务器 / 子代理 / 技能）；未开始会话时为 null */
   capabilities?: SessionCapabilities | null
+  /** 自动更新状态（主进程广播） */
+  update?: UpdateState | null
   onChange: (patch: Partial<AppSettings>) => void | Promise<void>
   onOpenPath: (target: string) => void
   onOpenExternal: (url: string) => void
@@ -56,7 +88,7 @@ export interface SettingsDialogProps {
 }
 
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | null {
-  const { open, settings, preflight, snapshot, capabilities } = props
+  const { open, settings, preflight, snapshot, capabilities, update } = props
   const [tab, setTab] = useState<TabId>('general')
   const dialogRef = useRef<HTMLDivElement | null>(null)
 
@@ -96,11 +128,11 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
         className="settings-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="设置"
+        aria-label={T('设置')}
         tabIndex={-1}
       >
-        <aside className="settings-nav" aria-label="设置分类">
-          <div className="settings-nav-title">设置</div>
+        <aside className="settings-nav" aria-label={T('设置分类')}>
+          <div className="settings-nav-title">{T('设置')}</div>
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -108,7 +140,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
               aria-current={tab === t.id ? 'page' : undefined}
               onClick={() => setTab(t.id)}
             >
-              {t.label}
+              {T(t.label)}
             </button>
           ))}
           <div className="settings-nav-foot">
@@ -118,8 +150,13 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
 
         <section className="settings-body">
           <header className="settings-head">
-            <h2>{TABS.find((t) => t.id === tab)?.label ?? '设置'}</h2>
-            <button className="settings-close" aria-label="关闭设置" title="关闭 (Esc)" onClick={props.onClose}>
+            <h2>{T(TABS.find((t) => t.id === tab)?.label ?? '设置')}</h2>
+            <button
+              className="settings-close"
+              aria-label={T('关闭设置')}
+              title={T('关闭 (Esc)')}
+              onClick={props.onClose}
+            >
               ×
             </button>
           </header>
@@ -129,39 +166,65 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
               <>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">主题</div>
-                    <div className="set-desc">跟随系统，或固定为深色 / 浅色。</div>
+                    <div className="set-label">{T('主题')}</div>
+                    <div className="set-desc">{T('跟随系统，或固定为深色 / 浅色。')}</div>
                   </div>
                   <select value={theme} onChange={(e) => set({ theme: e.target.value as ThemeMode })}>
-                    <option value="auto">跟随系统（{THEME_LABEL.auto}）</option>
-                    <option value="dark">深色</option>
-                    <option value="light">浅色</option>
+                    <option value="auto">{T('跟随系统')}</option>
+                    <option value="dark">{T('深色')}</option>
+                    <option value="light">{T('浅色')}</option>
                   </select>
                 </div>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">回合结束通知</div>
-                    <div className="set-desc">回合完成或出错时，如果窗口不在前台，发一条系统通知。</div>
+                    <div className="set-label">{T('界面语言')}</div>
+                    <div className="set-desc">{T('仅影响本应用界面，不改变 Claude Code 的输出。')}</div>
+                  </div>
+                  <select
+                    value={settings.language}
+                    onChange={(e) => set({ language: e.target.value as Locale })}
+                  >
+                    <option value="zh-CN">简体中文</option>
+                    <option value="en-US">English</option>
+                  </select>
+                </div>
+                <div className="set-row">
+                  <div>
+                    <div className="set-label">{T('回合结束通知')}</div>
+                    <div className="set-desc">{T('回合完成或出错时，如果窗口不在前台，发一条系统通知。')}</div>
                   </div>
                   <button
                     className={`switch ${settings.notifications ? 'on' : ''}`}
                     role="switch"
                     aria-checked={settings.notifications}
-                    aria-label="回合结束通知"
+                    aria-label={T('回合结束通知')}
                     onClick={() => set({ notifications: !settings.notifications })}
                   />
                 </div>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">关闭窗口时最小化到托盘</div>
-                    <div className="set-desc">开启后点关闭按钮只是隐藏窗口，从托盘菜单退出。</div>
+                    <div className="set-label">{T('关闭窗口时最小化到托盘')}</div>
+                    <div className="set-desc">{T('开启后点关闭按钮只是隐藏窗口，从托盘菜单退出。')}</div>
                   </div>
                   <button
                     className={`switch ${settings.minimizeToTray ? 'on' : ''}`}
                     role="switch"
                     aria-checked={settings.minimizeToTray}
-                    aria-label="关闭窗口时最小化到托盘"
+                    aria-label={T('关闭窗口时最小化到托盘')}
                     onClick={() => set({ minimizeToTray: !settings.minimizeToTray })}
+                  />
+                </div>
+                <div className="set-row">
+                  <div>
+                    <div className="set-label">{T('启动时自动检查更新')}</div>
+                    <div className="set-desc">{T('启动后自动检查一次新版本，发现后由你决定是否下载。')}</div>
+                  </div>
+                  <button
+                    className={`switch ${settings.autoCheckUpdates ? 'on' : ''}`}
+                    role="switch"
+                    aria-checked={settings.autoCheckUpdates}
+                    aria-label={T('启动时自动检查更新')}
+                    onClick={() => set({ autoCheckUpdates: !settings.autoCheckUpdates })}
                   />
                 </div>
               </>
@@ -171,21 +234,21 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
               <>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">发送键</div>
+                    <div className="set-label">{T('发送键')}</div>
                     <div className="set-desc">
-                      选择 Enter 发送（Shift+Enter 换行），或 Ctrl+Enter 发送（Enter 换行）。
+                      {T('选择 Enter 发送（Shift+Enter 换行），或 Ctrl+Enter 发送（Enter 换行）。')}
                     </div>
                   </div>
                   <select
                     value={settings.sendKey}
                     onChange={(e) => set({ sendKey: e.target.value === 'ctrl-enter' ? 'ctrl-enter' : 'enter' })}
                   >
-                    <option value="enter">Enter 发送</option>
-                    <option value="ctrl-enter">Ctrl + Enter 发送</option>
+                    <option value="enter">{T('Enter 发送')}</option>
+                    <option value="ctrl-enter">{T('Ctrl + Enter 发送')}</option>
                   </select>
                 </div>
                 <p className="set-hint">
-                  输入框里输入 <code>/</code> 唤起斜杠命令，<code>@</code> 联想工作目录里的文件；模型、effort 与权限模式在输入壳下方的三个下拉里切换。
+                  {T('输入框里输入 / 唤起斜杠命令，@ 联想工作目录里的文件；模型、思考强度与权限在输入壳下方切换。')}
                 </p>
               </>
             )}
@@ -193,14 +256,17 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
             {tab === 'sidebar' && (
               <div className="set-row">
                 <div>
-                  <div className="set-label">置顶 / 归档 / 别名</div>
+                  <div className="set-label">{T('置顶 / 归档 / 别名')}</div>
                   <div className="set-desc">
-                    项目右键菜单里设置，存在本应用设置中（不动 <code>~/.claude</code>）。
+                    {T('项目右键菜单里设置，存在本应用设置中（不动 ~/.claude）。')}
                   </div>
                 </div>
                 <div className="set-readout">
-                  置顶 {(settings.pinnedProjects ?? []).length} · 归档 {(settings.archivedProjects ?? []).length} · 别名{' '}
-                  {Object.keys(settings.projectAliases ?? {}).length}
+                  {T('置顶 {pinned} · 归档 {archived} · 别名 {aliases}', {
+                    pinned: (settings.pinnedProjects ?? []).length,
+                    archived: (settings.archivedProjects ?? []).length,
+                    aliases: Object.keys(settings.projectAliases ?? {}).length
+                  })}
                 </div>
               </div>
             )}
@@ -213,7 +279,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                       <td>
                         <kbd>{key}</kbd>
                       </td>
-                      <td>{desc}</td>
+                      <td>{T(desc)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -223,66 +289,84 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
             {tab === 'provider' && (
               <>
                 <p className="set-hint">
-                  下面这些全部来自 <code>~/.claude/settings.json</code> 与 Claude Code CLI，本应用只读展示、不保存副本；要改请编辑该文件或在终端里运行 <code>claude</code>。
+                  {T('下面这些全部来自 ~/.claude/settings.json 与 Claude Code CLI，本应用只读展示、不保存副本；要改请编辑该文件或在终端里运行 claude。')}
                 </p>
                 <div className="set-kv">
                   <div>
-                    <span>设置文件</span>
+                    <span>{T('设置文件')}</span>
                     <code>{preflight?.settings.configPath ?? '—'}</code>
                   </div>
                   <div>
-                    <span>默认模型</span>
+                    <span>{T('默认模型')}</span>
                     <code>{preflight?.settings.model ?? '—'}</code>
                   </div>
                   <div>
-                    <span>供应商</span>
-                    <code>{preflight?.settings.baseUrl ?? '（未设置，使用 Anthropic 官方端点）'}</code>
-                  </div>
-                  <div>
-                    <span>认证</span>
+                    <span>{T('供应商')}</span>
                     <code>
-                      {preflight?.auth.loggedIn ? `已登录 · ${preflight.auth.authMethod ?? '未知方式'}` : '未登录'}
-                      {preflight?.settings.authTokenPresent ? ' · 有 token' : ''}
+                      {preflight?.settings.baseUrl ?? T('（未设置，使用 Anthropic 官方端点）')}
                     </code>
                   </div>
                   <div>
-                    <span>模型列表</span>
+                    <span>{T('认证')}</span>
                     <code>
-                      {preflight?.models.length ?? 0} 项（{preflight?.settings.modelPicker.length ?? 0} 项来自 modelPicker）
+                      {preflight?.auth.loggedIn
+                        ? T('已登录 · {method}', { method: preflight.auth.authMethod ?? T('未知方式') })
+                        : T('未登录')}
+                      {preflight?.settings.authTokenPresent ? T(' · 有 token') : ''}
                     </code>
                   </div>
                   <div>
-                    <span>CLI 版本</span>
+                    <span>{T('模型列表')}</span>
                     <code>
-                      系统 {preflight?.cli.systemVersion ?? '—'} · SDK 自带 {preflight?.cli.bundledCliVersion ?? '—'}
+                      {T('{count} 项（{picker} 项来自 modelPicker）', {
+                        count: preflight?.models.length ?? 0,
+                        picker: preflight?.settings.modelPicker.length ?? 0
+                      })}
+                    </code>
+                  </div>
+                  <div>
+                    <span>{T('CLI 版本')}</span>
+                    <code>
+                      {T('系统 {system} · SDK 自带 {bundled}', {
+                        system: preflight?.cli.systemVersion ?? '—',
+                        bundled: preflight?.cli.bundledCliVersion ?? '—'
+                      })}
                     </code>
                   </div>
                 </div>
                 <div className="set-capability">
-                  <h3>当前会话能力</h3>
+                  <h3>{T('当前会话能力')}</h3>
                   {capabilities ? (
                     <div className="set-kv">
                       <div>
-                        <span>MCP 服务器</span>
+                        <span>{T('MCP 服务器')}</span>
                         <code>
                           {capabilities.mcpServers.length
                             ? capabilities.mcpServers
-                                .map((s) => (s.status ? `${s.name}（${s.status}）` : s.name))
+                                .map((s) =>
+                                  s.status ? T('{name}（{status}）', { name: s.name, status: s.status }) : s.name
+                                )
                                 .join(' · ')
-                            : '（无）'}
+                            : T('（无）')}
                         </code>
                       </div>
                       <div>
-                        <span>子代理</span>
-                        <code>{capabilities.agents.length ? capabilities.agents.join(' · ') : '（无）'}</code>
+                        <span>{T('子代理')}</span>
+                        <code>
+                          {capabilities.agents.length ? capabilities.agents.join(' · ') : T('（无）')}
+                        </code>
                       </div>
                       <div>
-                        <span>技能</span>
-                        <code>{capabilities.skills.length ? capabilities.skills.join(' · ') : '（无）'}</code>
+                        <span>{T('技能')}</span>
+                        <code>
+                          {capabilities.skills.length ? capabilities.skills.join(' · ') : T('（无）')}
+                        </code>
                       </div>
                     </div>
                   ) : (
-                    <p className="set-hint">开始一次对话后，这里会显示该会话可用的 MCP 服务器、子代理和技能。</p>
+                    <p className="set-hint">
+                      {T('开始一次对话后，这里会显示该会话可用的 MCP 服务器、子代理和技能。')}
+                    </p>
                   )}
                 </div>
               </>
@@ -293,44 +377,44 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                 <ProjectData />
                 <div className="set-row">
                   <div>
-                    <div className="set-label">应用设置文件</div>
-                    <div className="set-desc">主题、通知、置顶 / 归档 / 别名等项目显示设置都存在这里。</div>
+                    <div className="set-label">{T('应用设置文件')}</div>
+                    <div className="set-desc">
+                      {T('主题、通知、置顶 / 归档 / 别名等项目显示设置都存在这里。')}
+                    </div>
                   </div>
                   <div className="set-actions">
                     <code className="set-path">{snapshot?.settingsPath ?? '—'}</code>
                     <button onClick={() => snapshot?.settingsPath && props.onOpenPath(snapshot.settingsPath)}>
-                      打开目录
+                      {T('打开目录')}
                     </button>
                   </div>
                 </div>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">Claude 配置目录</div>
-                    <div className="set-desc">会话、设置与认证都在这里，由 Claude Code 管理。</div>
+                    <div className="set-label">{T('Claude 配置目录')}</div>
+                    <div className="set-desc">{T('会话、设置与认证都在这里，由 Claude Code 管理。')}</div>
                   </div>
                   <div className="set-actions">
                     <code className="set-path">{snapshot?.claudeHome ?? '—'}</code>
                     <button onClick={() => snapshot?.claudeHome && props.onOpenPath(snapshot.claudeHome)}>
-                      打开目录
+                      {T('打开目录')}
                     </button>
                   </div>
                 </div>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">诊断缓冲</div>
+                    <div className="set-label">{T('诊断缓冲')}</div>
                     <div className="set-desc">
-                      最近事件 / stderr / API 错误只存在内存里；删除项目时 ~/.claude.json 的备份在
-                      <code>backups</code> 目录。
+                      {T('最近事件 / stderr / API 错误只存在内存里；删除项目时 ~/.claude.json 的备份在 backups 目录。')}
                     </div>
                   </div>
-                  <button onClick={props.onClearDiagnostics}>清空诊断缓冲</button>
+                  <button onClick={props.onClearDiagnostics}>{T('清空诊断缓冲')}</button>
                 </div>
                 <div className="set-row">
                   <div>
-                    <div className="set-label">删除整个项目后的会话备份</div>
+                    <div className="set-label">{T('删除整个项目后的会话备份')}</div>
                     <div className="set-desc">
-                      清理空项目登记请使用上方「恢复项目登记」。删除整个项目前会把 <code>~/.claude/projects/&lt;项目&gt;</code> 整个目录复制到这里（保留最近 10 份 /
-                      30 天）；把子目录拷回原处即可恢复对话。
+                      {T('清理空项目登记请使用上方「恢复项目登记」。删除整个项目前会把 ~/.claude/projects/<项目> 整个目录复制到这里（保留最近 10 份 / 30 天）；把子目录拷回原处即可恢复对话。')}
                     </div>
                   </div>
                   <div className="set-actions">
@@ -343,7 +427,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                         if (dir) props.onOpenPath(dir)
                       }}
                     >
-                      打开目录
+                      {T('打开目录')}
                     </button>
                   </div>
                 </div>
@@ -354,7 +438,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
               <>
                 <div className="set-kv">
                   <div>
-                    <span>应用</span>
+                    <span>{T('应用')}</span>
                     <code>CC Go {preflight?.appVersion ?? snapshot?.appVersion ?? '—'}</code>
                   </div>
                   <div>
@@ -370,16 +454,39 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                     <code>{snapshot?.node ?? '—'}</code>
                   </div>
                   <div>
-                    <span>平台</span>
+                    <span>{T('平台')}</span>
                     <code>{snapshot?.platform ?? '—'}</code>
                   </div>
                 </div>
+                <div className="set-row set-update">
+                  <div>
+                    <div className="set-label">{T('自动更新')}</div>
+                    <div className="set-desc" data-update-status={update?.status ?? 'idle'}>
+                      {updateText(update)}
+                    </div>
+                  </div>
+                  <div className="set-actions">
+                    {update?.status === 'available' && (
+                      <button onClick={() => void window.cc.downloadUpdate()}>{T('下载更新')}</button>
+                    )}
+                    {update?.status === 'downloaded' && (
+                      <button className="primary" onClick={() => void window.cc.installUpdate()}>
+                        {T('重启并安装')}
+                      </button>
+                    )}
+                    <button
+                      disabled={update?.status === 'checking' || update?.status === 'downloading'}
+                      onClick={() => void window.cc.checkForUpdates()}
+                    >
+                      {T('检查更新')}
+                    </button>
+                  </div>
+                </div>
                 <p className="set-hint">
-                  CC Go 把 Claude Code CLI（官方 Agent SDK）包成桌面 App：配置、认证、模型与供应商、会话全部直接复用{' '}
-                  <code>~/.claude</code>，不另存模型库。
+                  {T('CC Go 把 Claude Code CLI（官方 Agent SDK）包成桌面 App：配置、认证、模型与供应商、会话全部直接复用 ~/.claude，不另存模型库。')}
                 </p>
                 <button onClick={() => props.onOpenExternal('https://github.com/doubyoungle/cc-go')}>
-                  打开 GitHub 仓库
+                  {T('打开 GitHub 仓库')}
                 </button>
               </>
             )}

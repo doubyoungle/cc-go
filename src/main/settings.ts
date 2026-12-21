@@ -20,7 +20,9 @@ const DEFAULTS: AppSettings = {
   showEmptyProjects: false,
   sidebarWidth: 268,
   compactSessions: true,
-  sendKey: 'enter'
+  sendKey: 'enter',
+  language: 'zh-CN',
+  autoCheckUpdates: true
 }
 
 export function appSettingsPath(): string {
@@ -57,7 +59,9 @@ function coerce(raw: unknown): AppSettings {
     compactSessions: o.compactSessions !== false,
     showEmptyProjects: o.showEmptyProjects === true,
     showArchived: typeof o.showArchived === 'boolean' ? o.showArchived : DEFAULTS.showArchived,
-    sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey
+    sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey,
+    language: o.language === 'en-US' ? 'en-US' : DEFAULTS.language,
+    autoCheckUpdates: o.autoCheckUpdates !== false
   }
 }
 

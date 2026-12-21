@@ -353,11 +353,45 @@ export interface CcApi {
   /** 用系统浏览器打开 Markdown 里的外链 */
   openExternal: (url: string) => Promise<void>
   onMenuAction: (cb: (action: MenuAction) => void) => () => void
+  // 自动更新（electron-updater）
+  getUpdateState: () => Promise<UpdateState>
+  checkForUpdates: () => Promise<UpdateState>
+  downloadUpdate: () => Promise<UpdateState>
+  installUpdate: () => Promise<void>
+  onUpdateState: (cb: (state: UpdateState) => void) => () => void
 }
 
 export type WindowControlAction = 'getState' | 'minimize' | 'toggleMaximize' | 'close'
 
 export type ThemeMode = 'auto' | 'light' | 'dark'
+
+/** 界面语言（只影响渲染层文案，不改 ~/.claude） */
+export type Locale = 'zh-CN' | 'en-US'
+
+/** 自动更新状态机 */
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+  | 'disabled'
+
+export interface UpdateState {
+  status: UpdateStatus
+  /** 当前应用版本 */
+  currentVersion: string
+  /** 可用更新 / 已下载的版本号 */
+  version?: string
+  /** 下载进度百分比（0–100） */
+  percent?: number
+  /** 错误信息或其它说明 */
+  message?: string
+  /** 最近一次检查的时间（ms 时间戳） */
+  checkedAt?: number
+}
 
 /** 应用自身设置（%APPDATA%/cc-go/settings.json；不写 ~/.claude） */
 export interface AppSettings {
@@ -381,6 +415,10 @@ export interface AppSettings {
   compactSessions: boolean
   /** 发送键：enter = Enter 发送（Shift+Enter 换行）；ctrl-enter = Ctrl+Enter 发送（Enter 换行） */
   sendKey: 'enter' | 'ctrl-enter'
+  /** 界面语言 */
+  language: Locale
+  /** 启动时自动检查更新 */
+  autoCheckUpdates: boolean
 }
 
 export interface DiagnosticsEntry {

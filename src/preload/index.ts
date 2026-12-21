@@ -105,6 +105,17 @@ const api: CcApi = {
   getDiagnostics: (): Promise<DiagnosticsSnapshot> => ipcRenderer.invoke('diagnostics:get'),
   clearDiagnostics: (): Promise<void> => ipcRenderer.invoke('diagnostics:clear'),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', url),
+
+  // 自动更新（electron-updater）
+  getUpdateState: () => ipcRenderer.invoke('updater:state'),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  onUpdateState: (cb) => {
+    const listener = (_event: unknown, payload: Parameters<typeof cb>[0]): void => cb(payload)
+    ipcRenderer.on('updater:state', listener)
+    return () => ipcRenderer.removeListener('updater:state', listener)
+  },
   onMenuAction: (cb: (action: MenuAction) => void) => {
     const listener = (_event: unknown, payload: MenuAction): void => cb(payload)
     ipcRenderer.on('menu:action', listener)

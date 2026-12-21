@@ -1,6 +1,7 @@
 /** 自绘标题栏（仿 PI-Desktop / ChatGPT Desktop）：左侧导航、中间标题、右侧诊断/主题/窗口控制，整条为拖拽区 */
 import { useEffect, useState } from 'react'
 import type { ThemeMode } from '../../shared/types'
+import { T } from './i18n'
 
 function IconSidebar(): React.JSX.Element {
   return (
@@ -167,14 +168,14 @@ export function TitleBar({
       <div className="titlebar-left no-drag">
         <button
           className="title-nav-btn"
-          title={sidebarOpen ? '收起侧栏 (Ctrl+B)' : '展开侧栏 (Ctrl+B)'}
-          aria-label="切换侧栏"
+          title={T(sidebarOpen ? '收起侧栏 (Ctrl+B)' : '展开侧栏 (Ctrl+B)')}
+          aria-label={T('切换侧栏')}
           aria-pressed={sidebarOpen}
           onClick={onToggleSidebar}
         >
           <IconSidebar />
         </button>
-        <button className="title-nav-btn" title="新会话 (Ctrl+N)" aria-label="新会话" onClick={onNewSession}>
+        <button className="title-nav-btn" title={T('新会话 (Ctrl+N)')} aria-label={T('新会话')} onClick={onNewSession}>
           <IconPlus />
         </button>
       </div>
@@ -184,31 +185,31 @@ export function TitleBar({
       </div>
 
       <div className="titlebar-right no-drag">
-        <button className="title-nav-btn" title="会话内查找 (Ctrl+F)" aria-label="会话内查找" onClick={onFind}>
+        <button className="title-nav-btn" title={T('会话内查找 (Ctrl+F)')} aria-label={T('会话内查找')} onClick={onFind}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
             <circle cx="6.7" cy="6.7" r="4.9" /><path d="m10.4 10.4 4 4" />
           </svg>
         </button>
         <button
           className="title-nav-btn"
-          title="诊断中心 (Ctrl+D)"
-          aria-label="诊断中心"
+          title={T('诊断中心 (Ctrl+D)')}
+          aria-label={T('诊断中心')}
           onClick={onOpenDiagnostics}
         >
           <IconPulse />
         </button>
         <button
           className="title-nav-btn"
-          title={`主题：${THEME_LABEL[theme]}（点击切换）`}
-          aria-label="切换主题"
+          title={T('主题：{theme}（点击切换）', { theme: T(THEME_LABEL[theme]) })}
+          aria-label={T('切换主题')}
           onClick={onCycleTheme}
         >
           {theme === 'light' ? <IconSun /> : theme === 'dark' ? <IconMoon /> : <IconAuto />}
         </button>
         <button
           className="title-nav-btn title-settings-btn"
-          title="设置 (Ctrl+,)"
-          aria-label="设置"
+          title={T('设置 (Ctrl+,)')}
+          aria-label={T('设置')}
           onClick={onOpenSettings}
         >
           <IconGear />
@@ -217,16 +218,16 @@ export function TitleBar({
           <div className="window-controls">
             <button
               className="window-control-btn"
-              title="最小化"
-              aria-label="最小化"
+              title={T('最小化')}
+              aria-label={T('最小化')}
               onClick={() => void window.cc.windowControl('minimize')}
             >
               <IconMinimize />
             </button>
             <button
               className="window-control-btn"
-              title={maximized ? '还原' : '最大化'}
-              aria-label={maximized ? '还原' : '最大化'}
+              title={T(maximized ? '还原' : '最大化')}
+              aria-label={T(maximized ? '还原' : '最大化')}
               onClick={() => {
                 void window.cc.windowControl('toggleMaximize').then((s) => setMaximized(s.maximized))
               }}
@@ -235,8 +236,8 @@ export function TitleBar({
             </button>
             <button
               className="window-control-btn close"
-              title="关闭"
-              aria-label="关闭"
+              title={T('关闭')}
+              aria-label={T('关闭')}
               onClick={() => void window.cc.windowControl('close')}
             >
               <IconClose />

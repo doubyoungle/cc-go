@@ -79,9 +79,14 @@ npm run dev
 | --- | --- |
 | `npm run typecheck` | 检查主进程与界面代码的类型 |
 | `npm run build` | 构建应用到 `out/` |
-| `npm test` | 依次跑 7 个无 GUI 回归套件（会话分组 / 删除项目备份 / 删除会话备份 / 搜索索引 / 能力清单 / 登记表清理恢复 / Markdown 渲染） |
+| `npm test` | 依次跑 9 个无 GUI 回归套件（会话分组 / 删除项目备份 / 删除会话备份 / 搜索索引 / 能力清单 / 更新状态机 / i18n / 登记表清理恢复 / Markdown 渲染） |
 | `npm run test:project-data` | 在临时目录验证登记清理、备份和恢复 |
 | `npm run dist:win` | 生成 Windows x64 安装包到 `release/` |
+
+## 自动更新与界面语言
+
+- **自动更新**。安装版启动 4 秒后自动检查一次新版本（可在「设置 → 通用 → 启动时自动检查更新」关闭）。发现新版本后到「设置 → 关于」点「下载更新」，下载完成再点「重启并安装」。更新包来自 GitHub Releases 的 `latest.yml`。
+- **界面语言**。「设置 → 通用 → 界面语言」可切换 简体中文 / English（默认简体中文）。当前英文覆盖标题栏与设置窗口，其余界面会回退显示中文。
 
 [发布工作流](.github/workflows/release.yml) 支持手动构建。推送与应用版本匹配的 `vX.Y.Z` 标签后，GitHub Actions 会构建并发布安装包和校验文件。
 

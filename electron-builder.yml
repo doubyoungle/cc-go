@@ -28,3 +28,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   shortcutName: CC Go
   uninstallDisplayName: CC Go
+publish:
+  provider: github
+  owner: doubyoungle
+  repo: cc-go

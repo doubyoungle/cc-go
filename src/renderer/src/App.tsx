@@ -14,7 +14,8 @@ import type {
   SessionListResult,
   SessionSummary,
   SessionCapabilities,
-  ThemeMode
+  ThemeMode,
+  UpdateState
 } from '../../shared/types'
 import { CopyMessage, ExecutionRun, readingRows, SidebarGrip } from './Reading'
 import { MessageQueue, useMessageQueue } from './MessageQueue'
@@ -38,6 +39,7 @@ import { Diagnostics } from './Diagnostics'
 import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
 import { ContextStatusLine, ModelThinkingChip, PermissionChip } from './ComposerControls'
+import { setLocale } from './i18n'
 import type { UsageSnapshot } from './ComposerControls'
 
 type Item = ChatItem
@@ -108,6 +110,7 @@ export function App(): React.JSX.Element {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
   const [settings, setSettings] = useState<AppSettings>({
     theme: 'auto',
     notifications: true,
@@ -120,8 +123,12 @@ export function App(): React.JSX.Element {
     showEmptyProjects: false,
     sidebarWidth: 268,
     compactSessions: true,
-    sendKey: 'enter'
+    sendKey: 'enter',
+    language: 'zh-CN',
+    autoCheckUpdates: true
   })
+  // 界面语言：每次渲染按设置同步（T() 读取模块级 locale）
+  setLocale(settings.language)
   const [systemDark, setSystemDark] = useState(true)
   const [diagOpen, setDiagOpen] = useState(false)
   const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
@@ -473,11 +480,14 @@ export function App(): React.JSX.Element {
       void loadSessions(false)
     })
     const offMenu = window.cc.onMenuAction((action) => setMenuAction(action))
+    const offUpdate = window.cc.onUpdateState((s) => setUpdate(s))
+    void window.cc.getUpdateState().then((s) => setUpdate(s))
     return () => {
       offEvent()
       offPermission()
       offSessions()
       offMenu()
+      offUpdate()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1666,6 +1676,7 @@ export function App(): React.JSX.Element {
       {exportSession && <ExportDialog session={exportSession} close={() => setExportSession(null)} />}
       <SettingsDialog
         capabilities={capabilities}
+        update={update}
         open={settingsOpen}
         settings={settings}
         preflight={preflight}
