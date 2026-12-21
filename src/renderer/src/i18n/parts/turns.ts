@@ -7,7 +7,7 @@ export const EN: Record<string, string> = {
   '构建': 'Build',
   '测试': 'Tests',
   '命令失败': 'command failed',
-  '无结果': 'no result',
+  '无结果': 'No result',
   '命令已返回': 'command returned',
   '命令成功': 'command succeeded',
   '{m} 分 {s} 秒': '{m} min {s} sec',

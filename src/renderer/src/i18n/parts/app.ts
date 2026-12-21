@@ -4,7 +4,7 @@
 export const EN: Record<string, string> = {
   // ---- 权限模式标签（PERMISSION_MODES，仅作数据；渲染时按 value 取用）----
   '默认（逐次询问）': 'Default (ask each time)',
-  '自动接受编辑': 'Accept edits automatically',
+  '自动接受编辑': 'Accept edits',
   '计划模式': 'Plan mode',
   '自动（分类器判定）': 'Auto (classifier decides)',
   '不询问（拒绝未授权）': 'Don\'t ask (deny unauthorized)',

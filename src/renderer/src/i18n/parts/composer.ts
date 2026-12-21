@@ -56,7 +56,7 @@ export const EN: Record<string, string> = {
   '思考中 ≈ {tokens} tokens': 'Thinking ≈ {tokens} tokens',
   '本轮 {cost}': 'This turn {cost}',
   '上下文已用 {percent}%，共 {total} tokens': 'Context used {percent}%, {total} tokens total',
-  '未知': 'unknown',
+  '未知': 'Unknown',
   '{text}（点击查看用量详情）': '{text} (click for usage details)',
 
   // ---- 用量详情弹层 ----
