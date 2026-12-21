@@ -39,7 +39,7 @@ import { Diagnostics } from './Diagnostics'
 import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
 import { ContextStatusLine, ModelThinkingChip, PermissionChip } from './ComposerControls'
-import { setLocale } from './i18n'
+import { setLocale, T } from './i18n'
 import type { UsageSnapshot } from './ComposerControls'
 
 type Item = ChatItem
@@ -155,7 +155,7 @@ export function App(): React.JSX.Element {
   const interrupt = async (): Promise<void> => {
     if (!delivery.interrupt() || !startedRef.current) return
     try { await window.cc.interrupt() }
-    catch { delivery.stopFailed(); pushNotice('error', '中断请求失败，队列已暂停') }
+    catch { delivery.stopFailed(); pushNotice('error', T('中断请求失败，队列已暂停')) }
   }
 
   const resolvedTheme: 'light' | 'dark' = settings.theme === 'auto' ? (systemDark ? 'dark' : 'light') : settings.theme
@@ -304,7 +304,7 @@ export function App(): React.JSX.Element {
           if(firstBranch.current){
             const parent=firstBranch.current
             firstBranch.current=null
-            rememberBranch(parent,{sessionId:ev.sessionId,title:parent.title+' · 首轮分支',cwd:parent.cwd,lastModified:Date.now()})
+            rememberBranch(parent,{sessionId:ev.sessionId,title:parent.title + ' · ' + T('首轮分支'),cwd:parent.cwd,lastModified:Date.now()})
           }
           visited(ev.sessionId)
           setInitModel(ev.model ?? '')
@@ -365,11 +365,11 @@ export function App(): React.JSX.Element {
           return
         case 'mode-changed':
           setPermissionMode(ev.permissionMode as PermissionModeName)
-          pushNotice('info', `权限模式已切换为 ${ev.permissionMode}`)
+          pushNotice('info', T('权限模式已切换为 {mode}', { mode: ev.permissionMode }))
           return
         case 'model-changed':
           setInitModel(ev.model)
-          pushNotice('info', `模型已切换为 ${ev.model}`)
+          pushNotice('info', T('模型已切换为 {model}', { model: ev.model }))
           return
         case 'effort-changed':
           setEffort(ev.effort as EffortLevelName)
@@ -383,7 +383,7 @@ export function App(): React.JSX.Element {
             setItems((prev) => [
               ...closeAssistant(prev),
               { kind: 'result', id: nextId(), isError: ev.isError || interrupted,
-                text: ev.isError ? '回合失败 · ' + ev.subtype : '回合结束',
+                text: ev.isError ? T('回合失败 · {subtype}', { subtype: ev.subtype }) : T('回合结束'),
                 metrics: { durationMs: ev.durationMs, costUsd: ev.costUsd,
                   inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, interrupted } }
             ])
@@ -391,7 +391,7 @@ export function App(): React.JSX.Element {
           if (!ev.local && settingsRef.current.notifications && !document.hasFocus()) {
             void window.cc.notify({
               title: `CC Go · ${titleRef.current}`,
-              body: interrupted ? '已中断' : ev.isError ? '回合出错，回到窗口查看' : '回合已完成'
+              body: interrupted ? T('已中断') : ev.isError ? T('回合出错，回到窗口查看') : T('回合已完成')
             })
           }
           return
@@ -418,7 +418,7 @@ export function App(): React.JSX.Element {
         }
         case 'status': {
           setPhase(
-            ev.status === 'compacting' ? '压缩上下文…' : ev.status === 'requesting' ? '请求中…' : null
+            ev.status === 'compacting' ? T('压缩上下文…') : ev.status === 'requesting' ? T('请求中…') : null
           )
           return
         }
@@ -433,7 +433,7 @@ export function App(): React.JSX.Element {
         }
         case 'session-title': {
           // /rename 之后 CLI 发来的新标题（侧栏由 watchProjects 自动刷新）
-          if (ev.title) pushNotice('info', `会话已重命名为「${ev.title}」`)
+          if (ev.title) pushNotice('info', T('会话已重命名为「{title}」', { title: ev.title }))
           return
         }
         case 'conversation-reset': {
@@ -444,7 +444,7 @@ export function App(): React.JSX.Element {
           setFind(null)
           setStreamedChars(0)
           setThinkingTokens(0)
-          pushNotice('info', '已清空上下文（/clear）')
+          pushNotice('info', T('已清空上下文（/clear）'))
           return
         }
         case 'closed':
@@ -452,7 +452,7 @@ export function App(): React.JSX.Element {
           if (delivery.hasActive()) {
             const interrupted = delivery.finish(true)
             setItems(prev => [...closeAssistant(prev), {
-              kind:'result', id:nextId(), isError:true, text:'连接已结束 · 未收到回合结果', metrics:{ interrupted }
+              kind:'result', id:nextId(), isError:true, text:T('连接已结束 · 未收到回合结果'), metrics:{ interrupted }
             }])
           }
           setPhase(null)
@@ -588,11 +588,11 @@ export function App(): React.JSX.Element {
       reading.prepare(s.sessionId)
       bumpSeq(history)
       setItems(history)
-      if (!history.length) pushNotice('info', '该会话没有可显示的消息。')
+      if (!history.length) pushNotice('info', T('该会话没有可显示的消息。'))
     } catch (err) {
       if (request !== historyRequest.current) return
       setItems([])
-      pushNotice('error', `读取历史失败：${(err as Error).message}`)
+      pushNotice('error', T('读取历史失败：{message}', { message: (err as Error).message }))
     } finally {
       if (request === historyRequest.current) setSwitching(false)
     }
@@ -601,7 +601,7 @@ export function App(): React.JSX.Element {
   const startFreshSession = async (dirOverride?: string): Promise<void> => {
     const dir = dirOverride ?? cwd
     if (!dir) {
-      pushNotice('warn', '先在左侧选一个项目目录，或点「选择目录」。')
+      pushNotice('warn', T('先在左侧选一个项目目录，或点「选择目录」。'))
       return
     }
     if (!delivery.leave()) return
@@ -633,7 +633,7 @@ export function App(): React.JSX.Element {
     const files = attachments
     if (!text && !files.length) return
     if (!cwd) {
-      pushNotice('warn', '先选择一个项目目录。')
+      pushNotice('warn', T('先选择一个项目目录。'))
       return
     }
     delivery.enqueue({ text, attachments:files, cwd })
@@ -656,24 +656,24 @@ export function App(): React.JSX.Element {
           resume: message!.branchTarget === null ? undefined : message!.branchTarget || sessionId || activeSessionId || undefined
         })
         if (!delivery.owns(id)) return
-        if (!res.ok) throw new Error(res.error || '启动会话失败')
+        if (!res.ok) throw new Error(res.error || T('启动会话失败'))
         startedRef.current = true
       }
       if (delivery.isStopping()) {
-        delivery.fail(id, '已中断，消息尚未发送')
+        delivery.fail(id, T('已中断，消息尚未发送'))
         return
       }
       setStreamedChars(0)
       setPhase(null)
       setThinkingTokens(0)
       setTurnStartedAt(Date.now())
-      const label = files.length ? '[附件 ' + files.map(f=>f.name).join(', ') + ']' : ''
+      const label = files.length ? T('[附件 {names}]', { names: files.map(f=>f.name).join(', ') }) : ''
       const shown = [text,label].filter(Boolean).join('\n')
       const userId = nextId()
       setItems(prev => [...closeAssistant(prev), {kind:'user', id:userId, text:shown}])
       try {
         const res = await window.cc.sendPrompt({ text, attachments: files })
-        if (!res.ok) throw new Error(res.error || '发送失败')
+        if (!res.ok) throw new Error(res.error || T('发送失败'))
       } catch (err) {
         if (delivery.owns(id)) setItems(prev => prev.filter(it => it.id !== userId))
         throw err
@@ -688,7 +688,7 @@ export function App(): React.JSX.Element {
       if (!picked.length) return
       setAttachments((prev) => [...prev, ...picked.map((a) => ({ ...a, key: `${a.name}-${Date.now()}-${Math.random()}` }))])
     } catch (err) {
-      pushNotice('error', `选择附件失败：${(err as Error).message}`)
+      pushNotice('error', T('选择附件失败：{message}', { message: (err as Error).message }))
     }
   }
 
@@ -727,7 +727,7 @@ export function App(): React.JSX.Element {
           updateToolItem(prev, callId, (t) => ({ ...t, children, subagentLoaded: true, subagentIds: ids }))
         )
       } catch (err) {
-        pushNotice('error', `加载子代理记录失败：${(err as Error).message}`)
+        pushNotice('error', T('加载子代理记录失败：{message}', { message: (err as Error).message }))
       }
     },
     [activeSessionId, cwd, pushNotice]
@@ -737,7 +737,7 @@ export function App(): React.JSX.Element {
     setPermissionMode(next)
     if (startedRef.current) {
       const res = await window.cc.setPermissionMode(next)
-      if (!res.ok) pushNotice('warn', res.error ?? '切换权限模式失败')
+      if (!res.ok) pushNotice('warn', res.error ?? T('切换权限模式失败'))
     }
   }
 
@@ -745,7 +745,7 @@ export function App(): React.JSX.Element {
     setModel(next)
     if (startedRef.current) {
       const res = await window.cc.setModel(next)
-      if (!res.ok) pushNotice('warn', res.error ?? '切换模型失败')
+      if (!res.ok) pushNotice('warn', res.error ?? T('切换模型失败'))
     }
   }
 
@@ -753,7 +753,7 @@ export function App(): React.JSX.Element {
     setEffort(next)
     if (startedRef.current) {
       const res = await window.cc.setEffort(next)
-      if (!res.ok) pushNotice('warn', res.error ?? '调整 effort 失败')
+      if (!res.ok) pushNotice('warn', res.error ?? T('调整 effort 失败'))
     }
   }
 
@@ -767,19 +767,19 @@ export function App(): React.JSX.Element {
       dir: dialog.session.cwd,
       title
     })
-    if (!res.ok) pushNotice('error', res.error ?? '改名失败')
+    if (!res.ok) pushNotice('error', res.error ?? T('改名失败'))
     await loadSessions(false)
   }
 
   const doFork = async (s: SessionSummary): Promise<void> => {
     const res = await window.cc.forkSession({ sessionId: s.sessionId, dir: s.cwd, title: `${s.title} (branch)` })
     if (!res.ok || !res.sessionId) {
-      pushNotice('error', res.error ?? '分叉失败')
+      pushNotice('error', res.error ?? T('分叉失败'))
       return
     }
     rememberBranch(s,{...s,sessionId:res.sessionId,title:s.title+" (branch)"})
     await loadSessions(false)
-    pushNotice('info', `已分叉为 ${res.sessionId.slice(0, 8)}…`)
+    pushNotice('info', T('已分叉为 {id}…', { id: res.sessionId.slice(0, 8) }))
     await openSession({
       sessionId: res.sessionId,
       title: `${s.title} (branch)`,
@@ -794,7 +794,7 @@ export function App(): React.JSX.Element {
       dir: s.cwd,
       archived: !s.archived
     })
-    if (!res.ok) pushNotice('error', res.error ?? '归档操作失败')
+    if (!res.ok) pushNotice('error', res.error ?? T('归档操作失败'))
     await loadSessions(false)
   }
 
@@ -804,7 +804,7 @@ export function App(): React.JSX.Element {
     setDialog(null)
     const res = await window.cc.deleteSession({ sessionId: target.sessionId, dir: target.cwd })
     if (!res.ok) {
-      pushNotice('error', res.error ?? '删除失败')
+      pushNotice('error', res.error ?? T('删除失败'))
       return
     }
     discardDraft(target.sessionId)
@@ -832,12 +832,12 @@ export function App(): React.JSX.Element {
   }
   const openProjectFolder = async (target: string): Promise<void> => {
     const res = await window.cc.openPath(target)
-    if (!res.ok) pushNotice('error', res.error ?? '打开文件夹失败')
+    if (!res.ok) pushNotice('error', res.error ?? T('打开文件夹失败'))
   }
 
   const copyProjectText = async (text: string, what: string): Promise<void> => {
     await window.cc.copyText(text)
-    pushNotice('info', `已复制${what}`)
+    pushNotice('info', T('已复制{what}', { what }))
   }
 
   const togglePinnedProject = async (p: ProjectGroup): Promise<void> => {
@@ -854,7 +854,7 @@ export function App(): React.JSX.Element {
     setSettings(await window.cc.setSettings({ archivedProjects: next }))
     pushNotice(
       'info',
-      has ? `已恢复项目「${p.name}」` : `已归档项目「${p.name}」，点侧栏顶部「显示已归档」可见`
+      has ? T('已恢复项目「{name}」', { name: p.name }) : T('已归档项目「{name}」，点侧栏顶部「显示已归档」可见', { name: p.name })
     )
   }
 
@@ -883,7 +883,7 @@ export function App(): React.JSX.Element {
       }
       const res = await window.cc.deleteProject({ cwd: project.cwd })
       if (!res.ok) {
-        pushNotice('error', res.error ?? '删除项目失败')
+        pushNotice('error', res.error ?? T('删除项目失败'))
         return
       }
       discardDraft('project:' + project.cwd.toLowerCase())
@@ -911,7 +911,8 @@ export function App(): React.JSX.Element {
       setDialog(null)
       pushNotice(
         'info',
-        `已删除项目「${project.name}」${res.removedSessions ? `（${res.removedSessions} 个会话记录）` : ''}`
+        T('已删除项目「{name}」', { name: project.name }) +
+          (res.removedSessions ? T('（{count} 个会话记录）', { count: res.removedSessions }) : '')
       )
       await loadSessions(false)
     } finally {
@@ -958,27 +959,27 @@ export function App(): React.JSX.Element {
     }
   }
   async function branchSend(text:string){
-    if(!branchEdit||occupied||switching||!currentId) throw Error('请等待当前任务结束')
-    const parent=activeSummary??{sessionId:currentId,cwd,title:'原会话',lastModified:Date.now()}
+    if(!branchEdit||occupied||switching||!currentId) throw Error(T('请等待当前任务结束'))
+    const parent=activeSummary??{sessionId:currentId,cwd,title:T('原会话'),lastModified:Date.now()}
     const dir=parent.cwd||cwd
     const history=await window.cc.loadMessages({sessionId:currentId,dir})
     const prompts=history.filter((i):i is Prompt=>i.kind==='user')
     const source=branchEdit.prompt
     const index=items.filter(i=>i.kind==='user').indexOf(source)
     const saved=source.uuid?prompts.find(p=>p.uuid===source.uuid):prompts[index]
-    if(!saved || (!source.uuid && saved.text!==source.text)) throw Error('无法定位原消息，请重新打开会话后重试')
+    if(!saved || (!source.uuid && saved.text!==source.text)) throw Error(T('无法定位原消息，请重新打开会话后重试'))
     let branchTarget:string|null=null
     if(saved !== prompts[0] && saved.before){
-      const title=parent.title+' · 分支 '+(links.filter(l=>l.parent.sessionId===currentId).length+1)
+      const title=parent.title + ' · ' + T('分支 {n}', { n: links.filter(l=>l.parent.sessionId===currentId).length+1 })
       const result=await window.cc.forkSession({sessionId:currentId,dir,title,upToMessageId:saved.before})
-      if(!result.ok||!result.sessionId) throw Error(result.error||'分叉失败')
+      if(!result.ok||!result.sessionId) throw Error(result.error||T('分叉失败'))
       const child={sessionId:result.sessionId,title,cwd:dir,lastModified:Date.now()}
       branchTarget=child.sessionId
       rememberBranch(parent,child)
       await openSession(child)
       void loadSessions(false)
     } else {
-      if(prompts[0]!==saved) throw Error('找不到分叉位置')
+      if(prompts[0]!==saved) throw Error(T('找不到分叉位置'))
       await startFreshSession(dir)
       firstBranch.current=parent
     }
@@ -1110,34 +1111,34 @@ export function App(): React.JSX.Element {
         <aside className={settings.compactSessions ? 'sidebar compact' : 'sidebar'}>
           <SidebarGrip width={settings.sidebarWidth} save={(sidebarWidth) => void changeSetting({ sidebarWidth })} />
           <div className="library-buttons">
-            <button onClick={() => setLibrary('search')} title="全局搜索 (Ctrl+K)">
+            <button onClick={() => setLibrary('search')} title={T('全局搜索 (Ctrl+K)')}>
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <circle cx="6.7" cy="6.7" r="4.9" /><path d="m10.4 10.4 4 4" />
               </svg>
-              搜索会话 <kbd>Ctrl K</kbd>
+              {T('搜索会话')} <kbd>Ctrl K</kbd>
             </button>
-            <button aria-label="最近会话" title="最近会话 (Ctrl+P)" onClick={() => setLibrary('recent')}>
+            <button aria-label={T('最近会话')} title={T('最近会话 (Ctrl+P)')} onClick={() => setLibrary('recent')}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                 <circle cx="8" cy="8" r="6" /><path d="M8 4v4l3 1.5" />
               </svg>
             </button>
           </div>
           <div className="sidebar-head">
-            <span>项目 / 会话</span>
+            <span>{T('项目 / 会话')}</span>
             <div className="sidebar-head-actions">
-              <button title="折叠所有项目" onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,false])))}>⊟</button>
-              <button title="展开所有项目" onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,true])))}>⊞</button>
+              <button title={T('折叠所有项目')} onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,false])))}>⊟</button>
+              <button title={T('展开所有项目')} onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,true])))}>⊞</button>
               <ProjectViewMenu settings={settings} onChange={changeSetting} />
-              <button onClick={() => void loadSessions(false)} title="刷新列表">
-                刷新
+              <button onClick={() => void loadSessions(false)} title={T('刷新列表')}>
+                {T('刷新')}
               </button>
             </div>
           </div>
-          {listError && <p className="bad sidebar-msg">列表读取失败：{listError}</p>}
-          {!list && !listError && <p className="sidebar-msg">加载中…</p>}
+          {listError && <p className="bad sidebar-msg">{T('列表读取失败：{message}', { message: listError })}</p>}
+          {!list && !listError && <p className="sidebar-msg">{T('加载中…')}</p>}
           <div className="projects">
             {list && !projectRows.length && !listError && (
-              <p className="sidebar-msg">{list.hasMore ? '请加载更多会话' : '暂无可见项目，可在排序菜单中调整显示选项。'}</p>
+              <p className="sidebar-msg">{list.hasMore ? T('请加载更多会话') : T('暂无可见项目，可在排序菜单中调整显示选项。')}</p>
             )}
             {projectRows.map(({ p, key, name, total, shown, visible }) => {
               const open = expanded[key] ?? false
@@ -1166,8 +1167,8 @@ export function App(): React.JSX.Element {
                     }}
                     onTogglePin={() => void togglePinnedProject(p)}
                     onToggleArchive={() => void toggleArchivedProject(p)}
-                    onCopyName={() => void copyProjectText(name, '项目名称')}
-                    onCopyPath={() => void copyProjectText(p.cwd, '项目路径')}
+                    onCopyName={() => void copyProjectText(name, T('项目名称'))}
+                    onCopyPath={() => void copyProjectText(p.cwd, T('项目路径'))}
                     onDelete={() =>
                       setDialog({
                         kind: 'deleteProject',
@@ -1180,7 +1181,7 @@ export function App(): React.JSX.Element {
                     <div className="sessions">
                       {shown === 0 && (
                         <div className="session-empty">
-                          {total === 0 ? (list?.hasMore ? '（当前页暂无会话）' : '（暂无会话）') : `（已归档 ${total} 个，在「排序」中开启「显示已归档」）`}
+                          {total === 0 ? (list?.hasMore ? T('（当前页暂无会话）') : T('（暂无会话）')) : T('（已归档 {count} 个，在「排序」中开启「显示已归档」）', { count: total })}
                         </div>
                       )}
                       {visible.map((s) => (
@@ -1209,17 +1210,17 @@ export function App(): React.JSX.Element {
           </div>
           {list?.hasMore && (
             <button className="load-more" onClick={() => void loadMore()} disabled={loadingMore}>
-              {loadingMore ? '加载中…' : '加载更多会话'}
+              {loadingMore ? T('加载中…') : T('加载更多会话')}
             </button>
           )}
 
           <div className="sidebar-foot">
             <div className="sidebar-foot-row">
-              <button onClick={() => setDiagOpen(true)} title="诊断中心 (Ctrl+D)">
-                诊断
+              <button onClick={() => setDiagOpen(true)} title={T('诊断中心 (Ctrl+D)')}>
+                {T('诊断')}
               </button>
-              <button onClick={() => void cycleTheme()} title="切换主题：跟随系统 / 深色 / 浅色">
-                主题·{THEME_LABEL[settings.theme]}
+              <button onClick={() => void cycleTheme()} title={T('切换主题：跟随系统 / 深色 / 浅色')}>
+                {T('主题')}·{T(THEME_LABEL[settings.theme])}
               </button>
             </div>
             <div className="sidebar-foot-row">
@@ -1227,17 +1228,17 @@ export function App(): React.JSX.Element {
                 className={settings.notifications ? 'on' : ''}
                 aria-pressed={settings.notifications}
                 onClick={() => void toggleSetting('notifications')}
-                title="回合结束且窗口未聚焦时发系统通知"
+                title={T('回合结束且窗口未聚焦时发系统通知')}
               >
-                通知
+                {T('通知')}
               </button>
               <button
                 className={settings.minimizeToTray ? 'on' : ''}
                 aria-pressed={settings.minimizeToTray}
                 onClick={() => void toggleSetting('minimizeToTray')}
-                title="关闭窗口时最小化到托盘而不是退出"
+                title={T('关闭窗口时最小化到托盘而不是退出')}
               >
-                关闭到托盘
+                {T('关闭到托盘')}
               </button>
               <span className="sidebar-version">{preflight?.appVersion ? `v${preflight.appVersion}` : ''}</span>
             </div>
@@ -1251,11 +1252,11 @@ export function App(): React.JSX.Element {
             const dest=back?l.parent:l.child
             const target=list?.projects.flatMap(p=>p.sessions).find(s=>s.sessionId===dest.sessionId)??dest
             return <button key={dest.sessionId} title={target.title} onClick={()=>void openSession(target)}>
-              {back?'← 来源':'↳ 分支'} · {target.title}</button>
+              {T(back ? '← 来源' : '↳ 分支')} · {target.title}</button>
           })}</nav>}
           {!!items.length && <div className="message-fold">
-            <button onClick={()=>foldMessages(false)}>全部折叠</button>
-            <button onClick={()=>foldMessages(true)}>全部展开</button>
+            <button onClick={()=>foldMessages(false)}>{T('全部折叠')}</button>
+            <button onClick={()=>foldMessages(true)}>{T('全部展开')}</button>
           </div>}
           {find !== null && <ThreadSearch initial={find} key={find} items={items} close={() => setFind(null)} />}
           <div
@@ -1267,18 +1268,18 @@ export function App(): React.JSX.Element {
               {items.length === 0 && (
                 <div className="empty">
                   <div className="empty-mark">&gt;_</div>
-                  <h1>{activeSessionId ? '这个会话还没有消息' : '开始新的对话'}</h1>
+                  <h1>{activeSessionId ? T('这个会话还没有消息') : T('开始新的对话')}</h1>
                   <p>
                     {cwd ? (
                       <>
-                        当前目录 <code>{cwd}</code>
+                        {T('当前目录')} <code>{cwd}</code>
                       </>
                     ) : (
-                      '先在左侧选一个项目，或用输入框里的目录按钮选择工作目录。'
+                      T('先在左侧选一个项目，或用输入框里的目录按钮选择工作目录。')
                     )}
                   </p>
                   <p className="empty-tips">
-                    输入 / 唤起斜杠命令 · 输入 @ 引用文件 · 模型与供应商来自 ~/.claude/settings.json
+                    {T('输入 / 唤起斜杠命令 · 输入 @ 引用文件 · 模型与供应商来自 ~/.claude/settings.json')}
                   </p>
                 </div>
               )}
@@ -1300,7 +1301,7 @@ export function App(): React.JSX.Element {
           <QuestionRail items={items} />
           {reading.away && (
             <div className="jump-anchor">
-              <button className="jump-bottom" aria-label="回到底部" title="回到底部" onClick={reading.scrollBottom}>
+              <button className="jump-bottom" aria-label={T('回到底部')} title={T('回到底部')} onClick={reading.scrollBottom}>
                 <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d="M8 2v12m-5-5 5 5 5-5" />
                 </svg>
@@ -1334,7 +1335,7 @@ export function App(): React.JSX.Element {
                       <span key={a.key} className="chip">
                         <span className="chip-name">{a.name}</span>
                         <span className="chip-size">{(a.sizeBytes / 1024).toFixed(0)} KB</span>
-                        <button onClick={() => removeAttachment(a.key)} title="移除">
+                        <button onClick={() => removeAttachment(a.key)} title={T('移除')}>
                           ×
                         </button>
                       </span>
@@ -1345,14 +1346,14 @@ export function App(): React.JSX.Element {
                   {showPlaceholderSuggestion && suggestion && (
                     <div className="composer-placeholder-suggestion" aria-hidden="true">
                       <span className="composer-suggestion-text">{suggestion}</span>
-                      <span className="composer-suggestion-hint">Tab 接受 · Esc 忽略</span>
+                      <span className="composer-suggestion-hint">{T('Tab 接受 · Esc 忽略')}</span>
                       {suggestionList.length > 1 && (
                         <span className="composer-suggestion-navigation">
                           <button
                             type="button"
                             className="composer-suggestion-nav-button"
-                            title="上一条建议"
-                            aria-label="上一条建议"
+                            title={T('上一条建议')}
+                            aria-label={T('上一条建议')}
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => cycleSuggestion(-1)}
                           >
@@ -1364,8 +1365,8 @@ export function App(): React.JSX.Element {
                           <button
                             type="button"
                             className="composer-suggestion-nav-button"
-                            title="下一条建议"
-                            aria-label="下一条建议"
+                            title={T('下一条建议')}
+                            aria-label={T('下一条建议')}
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => cycleSuggestion(1)}
                           >
@@ -1389,10 +1390,10 @@ export function App(): React.JSX.Element {
                     showPlaceholderSuggestion || ghostSuffix
                       ? ''
                       : busy
-                        ? '正在回复…（可继续输入，会排队）'
+                        ? T('正在回复…（可继续输入，会排队）')
                         : activeSessionId
-                          ? `继续「${activeSummary?.title ?? activeSessionId.slice(0, 8)}」…`
-                          : '输入消息，/ 唤起命令，@ 引用文件'
+                          ? T('继续「{name}」…', { name: activeSummary?.title ?? activeSessionId.slice(0, 8) })
+                          : T('输入消息，/ 唤起命令，@ 引用文件')
                   }
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -1469,20 +1470,20 @@ export function App(): React.JSX.Element {
                   <div className="composer-left">
                     <button
                       className="composer-icon"
-                      title="附加图片或 PDF"
-                      aria-label="附加附件"
+                      title={T('附加图片或 PDF')}
+                      aria-label={T('附加附件')}
                       onClick={() => void attachFiles()}
                     >
                       <IconPlusSmall />
                     </button>
                     <button
                       className="composer-chip"
-                      title={cwd ? `工作目录：${cwd}（点击更换）` : '选择工作目录'}
+                      title={cwd ? T('工作目录：{cwd}（点击更换）', { cwd }) : T('选择工作目录')}
                       disabled={occupied}
                       onClick={pickDirectory}
                     >
                       <span className="chip-label">
-                        {cwd ? (cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd) : '选择目录'}
+                        {cwd ? (cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd) : T('选择目录')}
                       </span>
                     </button>
                     <PermissionChip
@@ -1504,8 +1505,8 @@ export function App(): React.JSX.Element {
                     {busy && (
                       <button
                         className="composer-icon stop"
-                        title="中断 (Ctrl+.)"
-                        aria-label="中断"
+                        title={T('中断 (Ctrl+.)')}
+                        aria-label={T('中断')}
                         disabled={queue.stopping}
                         onClick={() => void interrupt()}
                       >
@@ -1514,8 +1515,8 @@ export function App(): React.JSX.Element {
                     )}
                     <button
                       className="send-btn"
-                      title={occupied ? "加入等待队列" : "发送 (Enter)"}
-                      aria-label="发送"
+                      title={occupied ? T('加入等待队列') : T('发送 (Enter)')}
+                      aria-label={T('发送')}
                       onClick={() => void send()}
                       disabled={switching || (!input.trim() && attachments.length === 0)}
                     >
@@ -1553,7 +1554,7 @@ export function App(): React.JSX.Element {
               }
             }}
           >
-            <h2>需要授权：{permission.toolName}</h2>
+            <h2>{T('需要授权：{tool}', { tool: permission.toolName })}</h2>
             <div className="perm-preview">
               <ToolPreview name={permission.toolName} input={permission.input} maxLines={120} />
             </div>
@@ -1562,7 +1563,7 @@ export function App(): React.JSX.Element {
                 <select
                   value={permDest || permission.destinations[0].destination}
                   onChange={(e) => setPermDest(e.target.value)}
-                  title="总是允许时把规则写到哪里"
+                  title={T('总是允许时把规则写到哪里')}
                 >
                   {permission.destinations.map((d) => (
                     <option key={d.destination} value={d.destination}>
@@ -1572,22 +1573,22 @@ export function App(): React.JSX.Element {
                 </select>
               )}
               <button className="primary" autoFocus onClick={() => void answerPermission('allow')}>
-                允许一次
+                {T('允许一次')}
               </button>
               <button
                 onClick={() =>
                   void answerPermission('allow-always', permDest || permission.destinations[0]?.destination)
                 }
                 disabled={!permission.hasSuggestions}
-                title={permission.hasSuggestions ? '把规则交给 CLI 写入所选范围' : '该请求没有可持久化的建议'}
+                title={permission.hasSuggestions ? T('把规则交给 CLI 写入所选范围') : T('该请求没有可持久化的建议')}
               >
-                总是允许
+                {T('总是允许')}
               </button>
               <button className="danger" onClick={() => void answerPermission('deny')}>
-                拒绝
+                {T('拒绝')}
               </button>
             </div>
-            <p className="hint">Enter = 允许一次，Esc = 拒绝。「总是允许」会把规则交给 CLI 写入上面所选的范围。</p>
+            <p className="hint">{T('Enter = 允许一次，Esc = 拒绝。「总是允许」会把规则交给 CLI 写入上面所选的范围。')}</p>
           </div>
         </div>
       )}
@@ -1595,7 +1596,7 @@ export function App(): React.JSX.Element {
       {dialog?.kind === 'rename' && (
         <div className="modal-backdrop">
           <div className="modal">
-            <h2>重命名会话</h2>
+            <h2>{T('重命名会话')}</h2>
             <input
               className="text-input"
               autoFocus
@@ -1606,11 +1607,11 @@ export function App(): React.JSX.Element {
                 if (e.key === 'Escape') setDialog(null)
               }}
             />
-            <p className="hint">写入会话的 custom-title 条目（与终端 /rename 等价）。</p>
+            <p className="hint">{T('写入会话的 custom-title 条目（与终端 /rename 等价）。')}</p>
             <div className="modal-actions">
-              <button onClick={() => setDialog(null)}>取消</button>
+              <button onClick={() => setDialog(null)}>{T('取消')}</button>
               <button className="primary" onClick={() => void submitRename()}>
-                保存
+                {T('保存')}
               </button>
             </div>
           </div>
@@ -1620,15 +1621,17 @@ export function App(): React.JSX.Element {
       {dialog?.kind === 'delete' && (
         <div className="modal-backdrop">
           <div className="modal">
-            <h2>删除会话？</h2>
+            <h2>{T('删除会话？')}</h2>
             <p>
-              将从 <code>~/.claude/projects</code> 删除「{dialog.session.title}」（删除前会先把该会话的记录备份到{' '}
-              <code>backups\deleted-sessions</code>，保留最近 20 份 / 30 天）。
+              {T('将从')} <code>~/.claude/projects</code>{' '}
+              {T('删除「{title}」（删除前会先把该会话的记录备份到', { title: dialog.session.title })}{' '}
+              <code>backups\deleted-sessions</code>
+              {T('，保留最近 20 份 / 30 天）。')}
             </p>
             <div className="modal-actions">
-              <button onClick={() => setDialog(null)}>取消</button>
+              <button onClick={() => setDialog(null)}>{T('取消')}</button>
               <button className="danger" onClick={() => void confirmDelete()}>
-                删除
+                {T('删除')}
               </button>
             </div>
           </div>
@@ -1738,7 +1741,7 @@ function readLinks(): Link[] {
 function rememberBranch(parent:SessionSummary, child:SessionSummary) {
   const minimal = ({sessionId,title,cwd,lastModified}:SessionSummary) => ({sessionId,title,cwd,lastModified})
   try { localStorage.setItem(branchKey,JSON.stringify([...readLinks(),{parent:minimal(parent),child:minimal(child)}])) }
-  catch { window.alert('分支已创建，但无法保存导航记录') }
+  catch { window.alert(T('分支已创建，但无法保存导航记录')) }
 }
 
 function BranchEditor({prompt, retry, submit, close}:{
@@ -1750,17 +1753,17 @@ function BranchEditor({prompt, retry, submit, close}:{
   const ref=useRef<HTMLDialogElement>(null)
   useEffect(()=>{ref.current?.showModal()},[])
   return <dialog ref={ref} className="branch-editor" onCancel={e=>pending?e.preventDefault():close()}>
-    <strong>{retry?'重新生成':'编辑历史消息'}</strong>
-    <p>从这条提问之前创建新分支，保留原会话。发送后模型可能再次执行工具，工作目录中的文件不会回滚。</p>
-    {prompt.hasFiles && <p>原附件无法自动带入，本次仅发送文字。</p>}
+    <strong>{retry ? T('重新生成') : T('编辑历史消息')}</strong>
+    <p>{T('从这条提问之前创建新分支，保留原会话。发送后模型可能再次执行工具，工作目录中的文件不会回滚。')}</p>
+    {prompt.hasFiles && <p>{T('原附件无法自动带入，本次仅发送文字。')}</p>}
     <textarea autoFocus rows={7} value={value} onChange={e=>setValue(e.target.value)} disabled={pending}/>
     {error && <p role="alert">{error}</p>}
-    <footer><button disabled={pending} onClick={close}>取消</button>
+    <footer><button disabled={pending} onClick={close}>{T('取消')}</button>
     <button disabled={pending||!value.trim()} onClick={async()=>{
       setPending(true)
       try { await submit(value.trim()); close() }
       catch(err){setError(String(err));setPending(false)}
-    }}>{pending?'创建中…':'在新分支发送'}</button></footer>
+    }}>{pending ? T('创建中…') : T('在新分支发送')}</button></footer>
   </dialog>
 }
 
@@ -1777,7 +1780,7 @@ const MessageRow = memo(function MessageRow({
     case 'user':
       return (
         <div className="row user">
-          {branch && <button className="branch-action" onClick={branch}>编辑</button>}
+          {branch && <button className="branch-action" onClick={branch}>{T('编辑')}</button>}
           <CopyMessage text={item.text} />
           <div className="bubble">{item.text}</div>
         </div>
@@ -1791,12 +1794,12 @@ const MessageRow = memo(function MessageRow({
           <div className="content">
             {hasThinking && (
               <details className="thinking">
-                <summary>思考 · {item.thinking.length} 字</summary>
+                <summary>{T('思考 · {count} 字', { count: item.thinking.length })}</summary>
                 <div className="pre">{item.thinking}</div>
               </details>
             )}
             {hasText ? <Markdown text={item.text} /> : item.open && <div className="text">…</div>}
-            {branch && <button className="branch-action" onClick={branch}>重新生成</button>}
+            {branch && <button className="branch-action" onClick={branch}>{T('重新生成')}</button>}
             {hasText && !item.open && <CopyMessage text={item.text} />}
           </div>
         </div>
@@ -1846,15 +1849,15 @@ function closeAssistant(items: Item[]): Item[] {
 function destLabel(d: string): string {
   switch (d) {
     case 'session':
-      return '仅本次会话'
+      return T('仅本次会话')
     case 'localSettings':
-      return '项目本地设置'
+      return T('项目本地设置')
     case 'projectSettings':
-      return '项目设置'
+      return T('项目设置')
     case 'userSettings':
-      return '用户全局设置'
+      return T('用户全局设置')
     case 'cliArg':
-      return '本次命令行'
+      return T('本次命令行')
     default:
       return d
   }

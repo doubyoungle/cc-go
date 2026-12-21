@@ -2,6 +2,7 @@
 import { ChangeCount, FileDiff, fileChange } from './FileDiff'
 import { memo, useMemo, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
+import { T } from './i18n'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -25,7 +26,7 @@ function shapeOf(name: string, input: Record<string, unknown>): ToolShape {
     case 'MultiEdit':
     case 'Write':
     case 'NotebookEdit':
-      return { file, summary: file || '(未指定文件)' }
+      return { file, summary: file || T('(未指定文件)') }
     case 'Bash':
     case 'PowerShell':
       return { command: str(input.command) || str(input.script), summary: (str(input.command) || str(input.script)).split('\n')[0].slice(0, 120) }
@@ -43,7 +44,7 @@ function shapeOf(name: string, input: Record<string, unknown>): ToolShape {
       return { summary: str(input.query).slice(0, 120) }
     case 'TodoWrite': {
       const todos = Array.isArray(input.todos) ? input.todos : []
-      return { summary: `${todos.length} 条待办` }
+      return { summary: T('{n} 条待办', { n: todos.length }) }
     }
     default:
       return { summary: Object.keys(input).slice(0, 4).join(', ') }
@@ -103,7 +104,7 @@ export const ToolCard = memo(function ToolCard({
   return (
     <div className="row tool" data-call-id={item.callId}>
       <div className={`tool-card ${item.ok === false ? 'failed' : ''}`}>
-          <button className="tool-head" aria-expanded={open} onClick={() => setOpen((v) => !v)} title="展开/收起">
+          <button className="tool-head" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={T('展开/收起')}>
             <span className="tool-caret">{open ? '▾' : '▸'}</span>
             <code className="tool-name">{item.name}</code>
             <span className="tool-summary" title={shape.file}>{shape.summary}</span>
@@ -111,7 +112,7 @@ export const ToolCard = memo(function ToolCard({
             <span
               className={`tool-status ${item.ok === false ? 'failed' : item.result !== undefined ? 'done' : 'running'}`}
             >
-              {item.ok === false ? '失败' : item.result !== undefined ? '完成' : '运行中…'}
+              {item.ok === false ? T('失败') : item.result !== undefined ? T('完成') : T('运行中…')}
             </span>
           </button>
 
@@ -121,7 +122,7 @@ export const ToolCard = memo(function ToolCard({
                 <ToolPreview name={item.name} input={input} />}
               {item.result !== undefined && (
                 <div className="tool-result">
-                  <div className="tool-result-label">结果</div>
+                  <div className="tool-result-label">{T('结果')}</div>
                   <div className="pre result">{item.result}</div>
                 </div>
               )}
@@ -139,11 +140,11 @@ export const ToolCard = memo(function ToolCard({
               )}
               {children.length === 0 && !item.subagentLoaded && onLoadSubagents && (
                 <button className="subagent-load" onClick={() => onLoadSubagents(item.callId)}>
-                  加载子代理对话
+                  {T('加载子代理对话')}
                 </button>
               )}
               {item.subagentLoaded && children.length === 0 && (
-                <div className="session-empty">该子代理没有可显示的记录</div>
+                <div className="session-empty">{T('该子代理没有可显示的记录')}</div>
               )}
             </div>
           )}
@@ -157,31 +158,31 @@ function SubagentChild({ item }: { item: ChatItem }): React.JSX.Element {
     case 'user':
       return (
         <div className="sub-item user">
-          <span className="sub-tag">问</span>
+          <span className="sub-tag">{T('问')}</span>
           <span className="sub-text">{item.text.slice(0, 600)}</span>
         </div>
       )
     case 'assistant':
       return (
         <div className="sub-item assistant">
-          <span className="sub-tag">答</span>
-          <span className="sub-text">{item.text.slice(0, 800) || (item.thinking ? `（思考 ${item.thinking.length} 字）` : '')}</span>
+          <span className="sub-tag">{T('答')}</span>
+          <span className="sub-text">{item.text.slice(0, 800) || (item.thinking ? T('（思考 {n} 字）', { n: item.thinking.length }) : '')}</span>
         </div>
       )
     case 'tool':
       if (['Edit', 'MultiEdit', 'Write'].includes(item.name)) return <ToolCard item={item} />
       return (
         <div className="sub-item tool">
-          <span className="sub-tag">具</span>
+          <span className="sub-tag">{T('具')}</span>
           <span className="sub-text">
-            <code>{item.name}</code> {item.ok === false ? '· 失败' : ''}
+            <code>{item.name}</code> {item.ok === false ? T('· 失败') : ''}
           </span>
         </div>
       )
     case 'notice':
       return (
         <div className="sub-item notice">
-          <span className="sub-tag">示</span>
+          <span className="sub-tag">{T('示')}</span>
           <span className="sub-text">{item.text}</span>
         </div>
       )

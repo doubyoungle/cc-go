@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ChatItem, TurnMetrics } from '../../shared/types'
 import { FileDiff, fileChange } from './FileDiff'
+import { T } from './i18n'
 import { CopyMessage } from './Reading'
 
 type Tool = Extract<ChatItem, { kind: 'tool' }>
@@ -37,13 +38,13 @@ function verification(tool: Tool): string | null {
     const cmd = part.trim().replace(/^(?:\w+=\S+\s+)+/, '')
     const script = cmd.match(/^(?:uv run )?(?:\S*[/\\])?python(?:3|\.exe)?\s+(?:-\w+\s+)*(?:\.?[/\\])?tests?[/\\]([\w.-]+\.py)\b/i)
     if (script) labels.add(script[1])
-    else if (/^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:typecheck|check:types|tsc)\b|^npx tsc\b/.test(cmd)) labels.add('类型检查')
-    else if (/^(?:npm|pnpm|yarn|bun|cargo|go|dotnet)\s+(?:run\s+)?build\b|^cmake --build\b/.test(cmd)) labels.add('构建')
-    else if (/^(?:(?:npm|pnpm|yarn|bun|cargo|go|dotnet)\s+(?:run\s+)?test\b|(?:uv run |python(?:3)? -m )?(?:pytest|unittest|vitest)\b)/.test(cmd)) labels.add('测试')
+    else if (/^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:typecheck|check:types|tsc)\b|^npx tsc\b/.test(cmd)) labels.add(T('类型检查'))
+    else if (/^(?:npm|pnpm|yarn|bun|cargo|go|dotnet)\s+(?:run\s+)?build\b|^cmake --build\b/.test(cmd)) labels.add(T('构建'))
+    else if (/^(?:(?:npm|pnpm|yarn|bun|cargo|go|dotnet)\s+(?:run\s+)?test\b|(?:uv run |python(?:3)? -m )?(?:pytest|unittest|vitest)\b)/.test(cmd)) labels.add(T('测试'))
   }
   if (!labels.size) return null
   const tally = tool.result?.match(/PASS\s+(\d+)\s*\/\s*FAIL\s+(\d+)/i)
-  const status = tool.ok === false ? '命令失败' : !tool.ok ? '无结果' : /[|;&]/.test(command) ? '命令已返回' : '命令成功'
+  const status = tool.ok === false ? T('命令失败') : !tool.ok ? T('无结果') : /[|;&]/.test(command) ? T('命令已返回') : T('命令成功')
   return [...labels].join('、') + ' · ' + status + (tally ? ' · ' + tally[0] : '')
 }
 
@@ -80,11 +81,13 @@ function usage(m: TurnMetrics): string[] {
   const fields: string[] = []
   if (m.durationMs !== undefined) {
     const s = Math.round(m.durationMs / 1000)
-    fields.push((m.history ? '约 ' : '') + (s >= 60 ? Math.floor(s/60) + ' 分 ' : '') + (s%60) + ' 秒')
+    const min = Math.floor(s / 60)
+    const time = min ? T('{m} 分 {s} 秒', { m: min, s: s % 60 }) : T('{s} 秒', { s })
+    fields.push(m.history ? T('约 {time}', { time }) : time)
   }
-  if (m.inputTokens !== undefined) fields.push('输入（含缓存）' + m.inputTokens.toLocaleString() + ' tokens')
-  if (m.outputTokens !== undefined) fields.push('输出 ' + m.outputTokens.toLocaleString() + ' tokens')
-  if (m.costUsd !== undefined) fields.push('SDK 报告费用 $' + m.costUsd.toFixed(4))
+  if (m.inputTokens !== undefined) fields.push(T('输入（含缓存）{n} tokens', { n: m.inputTokens.toLocaleString() }))
+  if (m.outputTokens !== undefined) fields.push(T('输出 {n} tokens', { n: m.outputTokens.toLocaleString() }))
+  if (m.costUsd !== undefined) fields.push(T('SDK 报告费用 ${cost}', { cost: m.costUsd.toFixed(4) }))
   return fields
 }
 
@@ -96,15 +99,15 @@ function FileDetails({file}: {file:FileEntry}): React.JSX.Element {
   const [open,setOpen] = useState(false)
   return <div className="summary-file">
     <button className="summary-path" onClick={() => setOpen(!open)} aria-expanded={open} title={file.path}>
-      <span>{open ? '▾' : '▸'}</span><small>{file.created ? '新增' : '修改'}</small>
+      <span>{open ? '▾' : '▸'}</span><small>{file.created ? T('新增') : T('修改')}</small>
       <span className="summary-name" dir="rtl"><bdi>{file.path}</bdi></span>
-      <small>{file.tools.length} 次</small>
-      {file.tools.length === file.unknown ? <small>无补丁</small> : <Counts {...file} />}
+      <small>{T('{n} 次', { n: file.tools.length })}</small>
+      {file.tools.length === file.unknown ? <small>{T('无补丁')}</small> : <Counts {...file} />}
     </button>
     {open && file.tools.map((t,i) => {
       const change = fileChange(t.name, t.input as Record<string, unknown>, t.patch)
       return change && <details key={t.callId} open={file.tools.length===1}>
-        <summary>第 {i+1} 次 · {t.name}</summary>
+        <summary>{T('第 {n} 次 · {tool}', { n: i+1, tool: t.name })}</summary>
         <FileDiff file={file.path} change={change} />
       </details>
     })}
@@ -117,13 +120,13 @@ export function TurnSummary({ item, tools }: { item:Result; tools:Tool[] }): Rea
   const data = useMemo(() => summarizeTools(tools),[tools])
   const {files,failures,checks,unknown,missing} = data
   const metrics = usage(item.metrics ?? {})
-  const status = item.metrics?.interrupted ? '已中断' : item.isError ? item.text : '本轮摘要'
-  const totals = files.length ? files.length + ' 个文件' : ''
+  const status = item.metrics?.interrupted ? T('已中断') : item.isError ? item.text : T('本轮摘要')
+  const totals = files.length ? T('{n} 个文件', { n: files.length }) : ''
   const hasStats = files.some(f => f.tools.length > f.unknown)
-  const toolText = [tools.length + ' 次工具调用', failures.length && failures.length + ' 次失败', missing && missing + ' 次无结果'].filter(Boolean).join(' · ')
-  const copy = [status,toolText,metrics.join(' · '),totals && totals + (hasStats ? ' 累计 +' + data.added + ' −' + data.deleted : ''),
-    ...files.map(f => (f.created ? '新增 ' : '修改 ') + f.path + (f.unknown === f.tools.length ? ' 无补丁' : ' +' + f.added + ' −' + f.deleted)),
-    unknown && unknown + ' 次缺少补丁，未计入行数',...checks,...failures.map(t => t.name + ' 失败')].filter(Boolean).join('\n')
+  const toolText = [T('{n} 次工具调用', { n: tools.length }), failures.length && T('{n} 次失败', { n: failures.length }), missing && T('{n} 次无结果', { n: missing })].filter(Boolean).join(' · ')
+  const copy = [status,toolText,metrics.join(' · '),totals && totals + (hasStats ? ' ' + T('累计 +{added} −{deleted}', { added: data.added, deleted: data.deleted }) : ''),
+    ...files.map(f => (f.created ? T('新增 {path}', { path: f.path }) : T('修改 {path}', { path: f.path })) + (f.unknown === f.tools.length ? ' ' + T('无补丁') : ' +' + f.added + ' −' + f.deleted)),
+    unknown && T('{n} 次缺少补丁，未计入行数', { n: unknown }),...checks,...failures.map(t => T('{name} 失败', { name: t.name }))].filter(Boolean).join('\n')
   return <div className="turn-summary">
     <div className="turn-heading">
       <button aria-expanded={open} className="turn-toggle" onClick={() => setOpen(!open)}>
@@ -131,27 +134,27 @@ export function TurnSummary({ item, tools }: { item:Result; tools:Tool[] }): Rea
         <strong className={item.isError ? 'bad' : ''}>{status}</strong>
         {totals && <span>{totals}</span>}
         {hasStats && <Counts {...data} />}
-        <span>{tools.length} 次工具调用</span>
-        {failures.length > 0 && <span className="bad">{failures.length} 次失败</span>}
-        {missing > 0 && <span>{missing} 次无结果</span>}
+        <span>{T('{n} 次工具调用', { n: tools.length })}</span>
+        {failures.length > 0 && <span className="bad">{T('{n} 次失败', { n: failures.length })}</span>}
+        {missing > 0 && <span>{T('{n} 次无结果', { n: missing })}</span>}
         {item.metrics?.durationMs !== undefined && <span className="turn-time">{metrics[0]}</span>}
       </button>
       <CopyMessage text={copy} />
     </div>
     {open && <div className="turn-details">
       {files.length > 0 && <>
-        <div className="summary-label">文件变更 · 按成功补丁累计，非净差异
-          {unknown > 0 && '（' + unknown + ' 次无补丁）'}
-          {files.length > 5 && <button onClick={() => setShowAll(!showAll)}>{showAll ? '收起' : '查看全部 ' + files.length + ' 个文件'}</button>}
+        <div className="summary-label">{T('文件变更 · 按成功补丁累计，非净差异')}
+          {unknown > 0 && T('（{n} 次无补丁）', { n: unknown })}
+          {files.length > 5 && <button onClick={() => setShowAll(!showAll)}>{showAll ? T('收起') : T('查看全部 {n} 个文件', { n: files.length })}</button>}
         </div>
         {files.slice(0,showAll ? undefined : 5).map(f => <FileDetails key={f.path} file={f} />)}
       </>}
       {checks.length > 0 && <details className="turn-checks">
-        <summary>测试与构建 · {checks.length} 条命令</summary>
+        <summary>{T('测试与构建 · {n} 条命令', { n: checks.length })}</summary>
         {checks.map((check,i) => <div key={i}>{check}</div>)}
       </details>}
       {failures.length > 0 && <details className="turn-failures">
-        <summary>失败记录 · {failures.map(t=>t.name).join('、')}</summary>
+        <summary>{T('失败记录 · {tools}', { tools: failures.map(t=>t.name).join('、') })}</summary>
         {failures.map(t => <pre key={t.callId}>{t.result || t.name}</pre>)}
       </details>}
       {!!metrics.length && <div className="turn-usage">{metrics.join(' · ')}</div>}

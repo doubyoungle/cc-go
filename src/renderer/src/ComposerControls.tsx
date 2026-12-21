@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EffortLevelName, ModelOption, PermissionModeName } from '../../shared/types'
+import { T } from './i18n'
 import './composer.css'
 
 export const EFFORT_LABEL: Record<EffortLevelName, string> = {
@@ -123,7 +124,7 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
   }, [open])
 
   const current = models.find((m) => m.model === model)
-  const modelLabel = current?.label || model || '（未设置模型）'
+  const modelLabel = current?.label || model || T('（未设置模型）')
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -161,16 +162,23 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
         ref={btnRef}
         type="button"
         className={`composer-chip composer-model-thinking-chip ${open ? 'active' : ''}`}
-        title={`${modelLabel} · 推理等级：${EFFORT_LABEL[effort]}（${EFFORT_DESC[effort]}）`}
-        aria-label={`模型：${modelLabel}。推理等级：${EFFORT_LABEL[effort]}`}
+        title={T('{model} · 推理等级：{level}（{desc}）', {
+          model: modelLabel,
+          level: T(EFFORT_LABEL[effort]),
+          desc: T(EFFORT_DESC[effort])
+        })}
+        aria-label={T('模型：{model}。推理等级：{level}', {
+          model: modelLabel,
+          level: T(EFFORT_LABEL[effort])
+        })}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
         onClick={toggle}
       >
         <span className="composer-model-thinking-model">{modelLabel}</span>
-        <span className="composer-model-thinking-level" title={`推理等级：${EFFORT_DESC[effort]}`}>
-          {EFFORT_LABEL[effort]}
+        <span className="composer-model-thinking-level" title={T('推理等级：{desc}', { desc: T(EFFORT_DESC[effort]) })}>
+          {T(EFFORT_LABEL[effort])}
         </span>
         <svg className="composer-model-thinking-chevron" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
           <path d="M3 7.5 6 4.5l3 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
@@ -181,7 +189,7 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
         <div
           className="cm-popover composer-model-menu composer-model-thinking-menu"
           role="menu"
-          aria-label="模型与推理等级"
+          aria-label={T('模型与推理等级')}
           style={style}
         >
           <div className="composer-menu-root">
@@ -194,11 +202,16 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
                 ref={searchRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="筛选模型"
-                aria-label="筛选模型"
+                placeholder={T('筛选模型')}
+                aria-label={T('筛选模型')}
               />
               {query && (
-                <button type="button" className="composer-model-search-clear" onClick={() => setQuery('')} aria-label="清空筛选">
+                <button
+                  type="button"
+                  className="composer-model-search-clear"
+                  onClick={() => setQuery('')}
+                  aria-label={T('清空筛选')}
+                >
                   ×
                 </button>
               )}
@@ -207,8 +220,8 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
             <div className="composer-model-body">
               <div className="composer-model-list">
                 {groups.map((g) => (
-                  <div key={g.source} className="composer-model-group" role="group" aria-label={g.label}>
-                    <div className="composer-model-group-label">{g.label}</div>
+                  <div key={g.source} className="composer-model-group" role="group" aria-label={T(g.label)}>
+                    <div className="composer-model-group-label">{T(g.label)}</div>
                     {g.models.map((m, i) => {
                       const active = m.model === model
                       return (
@@ -242,13 +255,13 @@ export function ModelThinkingChip(props: ModelThinkingChipProps): React.JSX.Elem
                     })}
                   </div>
                 ))}
-                {groups.length === 0 && <div className="composer-model-empty">没有匹配的模型</div>}
+                {groups.length === 0 && <div className="composer-model-empty">{T('没有匹配的模型')}</div>}
               </div>
             </div>
 
             <div className="composer-model-reasoning">
-              <span className="composer-model-reasoning-label">思考强度</span>
-              <ThinkingSlider levels={effortOptions} level={effort} label="思考强度" commit={onEffort} />
+              <span className="composer-model-reasoning-label">{T('思考强度')}</span>
+              <ThinkingSlider levels={effortOptions} level={effort} label={T('思考强度')} commit={onEffort} />
             </div>
           </div>
         </div>
@@ -282,7 +295,7 @@ function ThinkingSlider(props: {
         <div className="composer-thinking-ticks" aria-hidden="true">
           {levels.map((l, i) => (
             <span key={l} className={`composer-thinking-tick ${i === idx ? 'active' : ''}`}>
-              {EFFORT_LABEL[l]}
+              {T(EFFORT_LABEL[l])}
             </span>
           ))}
         </div>
@@ -294,8 +307,8 @@ function ThinkingSlider(props: {
           step={1}
           value={idx}
           aria-label={label}
-          aria-valuetext={EFFORT_LABEL[levels[idx] ?? level]}
-          title={EFFORT_DESC[level]}
+          aria-valuetext={T(EFFORT_LABEL[levels[idx] ?? level])}
+          title={T(EFFORT_DESC[level])}
           onChange={(e) => {
             const next = levels[Number(e.target.value)]
             if (next && next !== level) commit(next)
@@ -337,18 +350,18 @@ export function PermissionChip(props: {
         ref={btnRef}
         type="button"
         className={`composer-chip composer-permission-chip perm-${mode} ${open ? 'active' : ''}`}
-        title={`权限模式：${PERM_LABEL[mode]}`}
-        aria-label={`权限模式：${PERM_LABEL[mode]}`}
+        title={T('权限模式：{mode}', { mode: T(PERM_LABEL[mode]) })}
+        aria-label={T('权限模式：{mode}', { mode: T(PERM_LABEL[mode]) })}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
         onClick={toggle}
       >
         <span className="composer-perm-dot" aria-hidden="true" />
-        <span className="composer-permission-label">{PERM_SHORT[mode]}</span>
+        <span className="composer-permission-label">{T(PERM_SHORT[mode])}</span>
       </button>
       {open && (
-        <div className="cm-popover composer-permission-menu" role="menu" aria-label="权限模式" style={style}>
+        <div className="cm-popover composer-permission-menu" role="menu" aria-label={T('权限模式')} style={style}>
           {PERM_ORDER.map((m) => {
             const active = m === mode
             return (
@@ -364,7 +377,7 @@ export function PermissionChip(props: {
                 }}
               >
                 <span className="composer-perm-dot" aria-hidden="true" />
-                <span className="composer-permission-option-label">{PERM_LABEL[m]}</span>
+                <span className="composer-permission-option-label">{T(PERM_LABEL[m])}</span>
                 <span className="composer-model-check-slot" aria-hidden="true">
                   {active ? '✓' : ''}
                 </span>
@@ -439,10 +452,19 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
   const ctxText =
     ctxTokens !== undefined
       ? ctxWindow
-        ? `上下文 ${percent}% · ${fmtTokens(ctxTokens)} / ${fmtTokens(ctxWindow)} tokens`
-        : `上下文 ${fmtTokens(ctxTokens)} tokens`
-      : '上下文 —'
-  const rateText = rate > 0 ? `生成速度 ${rateEstimated ? '≈ ' : ''}${rate} tokens/s` : busy ? '生成中…' : '生成速度 —'
+        ? T('上下文 {percent}% · {used} / {total} tokens', {
+            percent,
+            used: fmtTokens(ctxTokens),
+            total: fmtTokens(ctxWindow)
+          })
+        : T('上下文 {used} tokens', { used: fmtTokens(ctxTokens) })
+      : T('上下文 —')
+  const rateText =
+    rate > 0
+      ? T('生成速度 {approx}{rate} tokens/s', { approx: rateEstimated ? '≈ ' : '', rate })
+      : busy
+        ? T('生成中…')
+        : T('生成速度 —')
 
   if (!busy && ctxTokens === undefined && !rate && !usage.costUsd) return null
 
@@ -466,10 +488,13 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
           ref={btnRef}
           type="button"
           className="context-inspector-trigger"
-          aria-label={`上下文已用 ${percent}%，共 ${ctxWindow ? fmtTokens(ctxWindow) : '未知'} tokens`}
+          aria-label={T('上下文已用 {percent}%，共 {total} tokens', {
+            percent,
+            total: ctxWindow ? fmtTokens(ctxWindow) : T('未知')
+          })}
           aria-haspopup="dialog"
           aria-expanded={open}
-          title={`${ctxText}（点击查看用量详情）`}
+          title={T('{text}（点击查看用量详情）', { text: ctxText })}
           onClick={toggle}
         >
           <svg className="context-inspector-ring" viewBox="0 0 24 24" aria-hidden="true">
@@ -492,16 +517,16 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
         <span className="statusline-text statusline-phase">{phase}</span>
       )}
       {busy && !phase && (thinkingTokens ?? 0) > 0 && (
-        <span className="statusline-text statusline-thinking">思考中 ≈ {fmtTokens(thinkingTokens ?? 0)} tokens</span>
+        <span className="statusline-text statusline-thinking">{T('思考中 ≈ {tokens} tokens', { tokens: fmtTokens(thinkingTokens ?? 0) })}</span>
       )}
       {usage.costUsd !== undefined && usage.costUsd > 0 && (
-        <span className="statusline-text">本轮 ${usage.costUsd.toFixed(4)}</span>
+        <span className="statusline-text">{T('本轮 {cost}', { cost: `$${usage.costUsd.toFixed(4)}` })}</span>
       )}
 
       {open && (
-        <div className="cm-popover context-inspector-popover is-open" role="dialog" aria-label="上下文与用量" style={style}>
+        <div className="cm-popover context-inspector-popover is-open" role="dialog" aria-label={T('上下文与用量')} style={style}>
           <div className="context-inspector-heading">
-            <span className="context-inspector-window">上下文窗口</span>
+            <span className="context-inspector-window">{T('上下文窗口')}</span>
             <span className="context-inspector-heading-percent">{ctxTokens !== undefined ? `${percent}%` : '—'}</span>
           </div>
           <div className="context-inspector-heading-value">
@@ -509,41 +534,51 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
               ? `${fmtTokens(ctxTokens)} / ${fmtTokens(ctxWindow)} tokens`
               : ctxTokens !== undefined
                 ? `${fmtTokens(ctxTokens)} tokens`
-                : '还没有用量数据'}
+                : T('还没有用量数据')}
           </div>
           <div className="context-inspector-kpis">
             <div>
-              <span>上下文用量</span>
-              <strong>{ctxWindow ? `${percent}% · 剩余 ${fmtTokens(Math.max(0, ctxWindow - (ctxTokens ?? 0)))}` : '—'}</strong>
+              <span>{T('上下文用量')}</span>
+              <strong>
+                {ctxWindow
+                  ? T('{percent}% · 剩余 {remaining}', {
+                      percent,
+                      remaining: fmtTokens(Math.max(0, ctxWindow - (ctxTokens ?? 0)))
+                    })
+                  : '—'}
+              </strong>
             </div>
             <div>
-              <span>输入</span>
+              <span>{T('输入')}</span>
               <strong>{usage.inputTokens !== undefined ? fmtTokens(usage.inputTokens) : '—'}</strong>
             </div>
             <div>
-              <span>输出</span>
+              <span>{T('输出')}</span>
               <strong>{usage.outputTokens !== undefined ? fmtTokens(usage.outputTokens) : '—'}</strong>
             </div>
             <div>
-              <span>缓存读取</span>
+              <span>{T('缓存读取')}</span>
               <strong>{usage.cacheReadTokens !== undefined ? fmtTokens(usage.cacheReadTokens) : '—'}</strong>
             </div>
             <div>
-              <span>缓存写入</span>
+              <span>{T('缓存写入')}</span>
               <strong>{usage.cacheWriteTokens !== undefined ? fmtTokens(usage.cacheWriteTokens) : '—'}</strong>
             </div>
             <div>
-              <span>生成速度</span>
+              <span>{T('生成速度')}</span>
               <strong>{rate > 0 ? `${rateEstimated ? '≈ ' : ''}${rate} tokens/s` : '—'}</strong>
             </div>
             <div>
-              <span>本轮耗时</span>
+              <span>{T('本轮耗时')}</span>
               <strong>{usage.durationMs ? `${(usage.durationMs / 1000).toFixed(1)} s` : '—'}</strong>
             </div>
             <div>
-              <span>轮次 / 费用</span>
+              <span>{T('轮次 / 费用')}</span>
               <strong>
-                {usage.numTurns ?? '—'} 轮 · {usage.costUsd !== undefined ? `$${usage.costUsd.toFixed(4)}` : '—'}
+                {T('{turns} 轮 · {cost}', {
+                  turns: usage.numTurns ?? '—',
+                  cost: usage.costUsd !== undefined ? `$${usage.costUsd.toFixed(4)}` : '—'
+                })}
               </strong>
             </div>
           </div>

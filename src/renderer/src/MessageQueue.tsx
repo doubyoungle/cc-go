@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { OutgoingMessage } from '../../shared/types'
+import { T } from './i18n'
 
 type Entry = OutgoingMessage & { cwd: string; branchTarget?:string|null; id: number; error?: string }
 interface QueueState {
@@ -58,9 +59,9 @@ export function useMessageQueue() {
       hasActive() { return !!ref.current.active },
       leave() {
         const {active,waiting} = ref.current
-        if ((active || waiting.length) && !window.confirm(
-          [active && '停止正在执行的任务', waiting.length && '清除 ' + waiting.length + ' 条等待消息'].filter(Boolean).join('并') + '，继续切换？'
-        )) return false
+        const pending = [active && T('停止正在执行的任务'), waiting.length && T('清除 {n} 条等待消息', { n: waiting.length })]
+          .filter(Boolean).join(T('并'))
+        if ((active || waiting.length) && !window.confirm(T('{pending}，继续切换？', { pending }))) return false
         ref.current = empty()
         setState(ref.current)
         return true
@@ -91,37 +92,37 @@ export function MessageQueue({ state, actions }: ReturnType<typeof useMessageQue
   const drag = useRef<number | null>(null)
   if (!active && !waiting.length) return null
   const preview = (m:Entry) => m.text || m.attachments?.map(a=>a.name).join('、')
-  return <section className="prompt-queue" aria-label="消息队列">
+  return <section className="prompt-queue" aria-label={T('消息队列')}>
     {active && <div className="queue-active">
-      <strong>{stopping ? '中断中' : '执行中'}</strong><span>{preview(active)}</span>
+      <strong>{stopping ? T('中断中') : T('执行中')}</strong><span>{preview(active)}</span>
     </div>}
     {waiting.length > 0 && <>
       <div className="queue-head">
-        <button aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{folded?'▸':'▾'} 等待 {waiting.length} 条</button>
-        {editing ? <small>编辑时暂停发送</small> :
-          <button className="queue-pause" onClick={()=>actions.pause(!paused)}>{paused ? '继续队列' : '暂停队列'}</button>}
-        <button onClick={()=>{if (window.confirm('清空全部等待消息及其附件？')) actions.clear()}}>清空</button>
+        <button aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{folded?'▸':'▾'} {T('等待 {n} 条', { n: waiting.length })}</button>
+        {editing ? <small>{T('编辑时暂停发送')}</small> :
+          <button className="queue-pause" onClick={()=>actions.pause(!paused)}>{paused ? T('继续队列') : T('暂停队列')}</button>}
+        <button onClick={()=>{if (window.confirm(T('清空全部等待消息及其附件？'))) actions.clear()}}>{T('清空')}</button>
       </div>
       {!folded && <div className="queue-list">{waiting.map((m,i)=>
         <div className="queue-entry" key={m.id} onDragOver={e=>{if(drag.current!==null)e.preventDefault()}}
           onDrop={e=>{ if(drag.current!==null){e.preventDefault();actions.move(drag.current,i);drag.current=null} }}>
           <div className="queue-line">
-            <span className="queue-grip" draggable title="拖动排序"
+            <span className="queue-grip" draggable title={T('拖动排序')}
               onDragStart={e=>{drag.current=m.id;e.dataTransfer.setData('text/plain',String(m.id));e.dataTransfer.effectAllowed='move'}}
               onDragEnd={()=>{drag.current=null}}>⠿</span>
             <span className="queue-text" title={preview(m)}>{i+1}. {preview(m)}</span>
-            <button title="上移" disabled={!i} onClick={()=>actions.move(m.id,i-1)}>↑</button>
-            <button title="下移" disabled={i===waiting.length-1} onClick={()=>actions.move(m.id,i+1)}>↓</button>
-            <button disabled={!!editing} onClick={()=>{setText(m.text);actions.edit(m.id)}}>编辑</button>
-            <button title="移除等待消息" onClick={()=>actions.remove(m.id)}>×</button>
+            <button title={T('上移')} disabled={!i} onClick={()=>actions.move(m.id,i-1)}>↑</button>
+            <button title={T('下移')} disabled={i===waiting.length-1} onClick={()=>actions.move(m.id,i+1)}>↓</button>
+            <button disabled={!!editing} onClick={()=>{setText(m.text);actions.edit(m.id)}}>{T('编辑')}</button>
+            <button title={T('移除等待消息')} onClick={()=>actions.remove(m.id)}>×</button>
           </div>
-          {!!m.attachments?.length && <small>附件 · {m.attachments.map(a=>a.name).join('、')}</small>}
-          {m.error && <div className="bad">发送失败 · {m.error}</div>}
+          {!!m.attachments?.length && <small>{T('附件 · {names}', { names: m.attachments.map(a=>a.name).join('、') })}</small>}
+          {m.error && <div className="bad">{T('发送失败 · {error}', { error: m.error })}</div>}
           {editing===m.id && <div className="queue-edit">
             <textarea autoFocus value={text} onChange={e=>setText(e.target.value)}
               onKeyDown={e=>{if(e.key==='Escape')actions.edit()}} />
-            <button onClick={()=>actions.edit()}>取消</button>
-            <button disabled={!text.trim()&&!m.attachments?.length} onClick={()=>actions.save(m.id,text.trim())}>保存</button>
+            <button onClick={()=>actions.edit()}>{T('取消')}</button>
+            <button disabled={!text.trim()&&!m.attachments?.length} onClick={()=>actions.save(m.id,text.trim())}>{T('保存')}</button>
           </div>}
         </div>
       )}</div>}

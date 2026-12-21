@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { T } from './i18n'
 
 // A syntax token can span several lines. Keep the highlighting on each fragment.
 // Newlines remain text, line numbers are CSS-only and never enter the clipboard.
@@ -58,8 +59,8 @@ export function CodeBlock({ children, offline }: { children?: ReactNode; offline
       if (save) {
         if (!await window.cc.saveCode(lang, text)) return
       } else await window.cc.copyText(text)
-      setFeedback(save ? '已保存' : '已复制')
-    } catch { setFeedback(save ? '保存失败' : '复制失败') }
+      setFeedback(save ? T('已保存') : T('已复制'))
+    } catch { setFeedback(save ? T('保存失败') : T('复制失败')) }
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setFeedback(''), 1600)
   }
@@ -68,7 +69,7 @@ export function CodeBlock({ children, offline }: { children?: ReactNode; offline
     <div className="code-block">
       <div className="code-head">
         <span className="code-lang">{lang}</span>
-        <button type="button" className="code-copy">复制</button>
+        <button type="button" className="code-copy">{T('复制')}</button>
       </div>
       <pre>{children}</pre>
     </div>
@@ -78,18 +79,18 @@ export function CodeBlock({ children, offline }: { children?: ReactNode; offline
     <div className={'code-block enhanced' + (numbers ? ' numbered' : '') + (wrap ? ' wrapped' : '') + (folded ? ' folded' : '')}>
       <div className="code-head">
         <span className="code-lang">{lang}</span>
-        <span className="code-size" aria-live="polite">{feedback || count + ' 行'}</span>
-        <button aria-pressed={numbers} onClick={() => setNumbers(!numbers)}>行号</button>
-        <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>换行</button>
-        {!full && count > 1 && <button aria-expanded={!folded} onClick={() => setShort(!folded)}>{folded ? '展开' : '折叠'}</button>}
-        <button className="code-save" onClick={() => void action(true)}>保存</button>
-        <button className="code-copy" onClick={() => void action(false)}>复制</button>
-        <button className="code-full" onClick={e => setFullHeight(full ? 0 : e.currentTarget.closest('.code-block')!.getBoundingClientRect().height)}>{full ? '退出全屏' : '全屏'}</button>
+        <span className="code-size" aria-live="polite">{feedback || T('{n} 行', { n: count })}</span>
+        <button aria-pressed={numbers} onClick={() => setNumbers(!numbers)}>{T('行号')}</button>
+        <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>{T('换行')}</button>
+        {!full && count > 1 && <button aria-expanded={!folded} onClick={() => setShort(!folded)}>{folded ? T('展开') : T('折叠')}</button>}
+        <button className="code-save" onClick={() => void action(true)}>{T('保存')}</button>
+        <button className="code-copy" onClick={() => void action(false)}>{T('复制')}</button>
+        <button className="code-full" onClick={e => setFullHeight(full ? 0 : e.currentTarget.closest('.code-block')!.getBoundingClientRect().height)}>{full ? T('退出全屏') : T('全屏')}</button>
       </div>
       <pre ref={pre}><code className={code?.props.className}>{lines.slice(0,count).map((line,i) => (
         <span key={i} className="source-line" data-line={i+1}>{line}{i < lines.length - 1 ? '\n' : ''}</span>
       ))}</code></pre>
-      {folded && <button className="show-code" onClick={() => setShort(false)}>展开全部 {count} 行</button>}
+      {folded && <button className="show-code" onClick={() => setShort(false)}>{T('展开全部 {n} 行', { n: count })}</button>}
     </div>
   )
   return full ? (

@@ -5,6 +5,7 @@
  */
 import { memo } from 'react'
 import { CodeBlock } from './CodeBlock'
+import { T } from './i18n'
 import type { Root } from 'mdast'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -54,7 +55,7 @@ export const Markdown = memo(function Markdown({ text, offline }: { text: string
           [rehypeHighlight, { detect: true, ignoreMissing: true }]
         ]}
         components={{
-          ...(offline ? { img: ({ alt }: { alt?: string }) => <span>{alt || '图片'}</span> } : {}),
+          ...(offline ? { img: ({ alt }: { alt?: string }) => <span>{alt || T('图片')}</span> } : {}),
           pre: ({ children }) => <CodeBlock offline={offline}>{children}</CodeBlock>,
           a: ({ href, children, title }) => (
             <a

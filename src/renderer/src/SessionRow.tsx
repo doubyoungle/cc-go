@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { SessionSummary } from '../../shared/types'
+import { T } from './i18n'
 
 export interface SessionRowProps {
   s: SessionSummary
@@ -27,7 +28,7 @@ interface MenuPos {
 export function SessionRow(props: SessionRowProps): React.JSX.Element {
   const { s, active, running } = props
   const branch = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : ''
-  const meta = [branch, s.tag && '#' + s.tag, s.archived && '已归档'].filter(Boolean)
+  const meta = [branch, s.tag && '#' + s.tag, s.archived && T('已归档')].filter(Boolean)
   const [menu, setMenu] = useState<MenuPos | null>(null)
   const [confirming, setConfirming] = useState(false)
   const kebabRef = useRef<HTMLButtonElement | null>(null)
@@ -97,8 +98,8 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
       <button
         ref={kebabRef}
         className="session-kebab"
-        title="更多操作"
-        aria-label="更多操作"
+        title={T('更多操作')}
+        aria-label={T('更多操作')}
         aria-haspopup="menu"
         aria-expanded={menu !== null}
         onClick={(e) => {
@@ -118,17 +119,17 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
           onMouseDown={(e) => e.stopPropagation()}
         >
           <button role="menuitem" onClick={() => runAndClose(props.onRename)}>
-            重命名
+            {T('重命名')}
           </button>
-          <button role="menuitem" onClick={() => runAndClose(props.onRecord)}>打开会话记录文件</button>
+          <button role="menuitem" onClick={() => runAndClose(props.onRecord)}>{T('打开会话记录文件')}</button>
           <button role="menuitem" onClick={() => runAndClose(props.onFork)}>
-            从此处分叉
+            {T('从此处分叉')}
           </button>
           <button role="menuitem" onClick={() => runAndClose(props.onExport)}>
-            导出 HTML
+            {T('导出 HTML')}
           </button>
           <button role="menuitem" onClick={() => runAndClose(props.onArchive)}>
-            {s.archived ? '恢复' : '归档'}
+            {s.archived ? T('恢复') : T('归档')}
           </button>
           <div className="session-menu-sep" />
           {confirming ? (
@@ -137,20 +138,20 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
               className="danger confirm"
               onClick={() => runAndClose(props.onDelete)}
             >
-              确认删除（不可恢复）
+              {T('确认删除（不可恢复）')}
             </button>
           ) : (
             <button
               role="menuitem"
               className="danger"
               disabled={running}
-              title={running ? '先停止正在运行的会话再删除' : undefined}
+              title={running ? T('先停止正在运行的会话再删除') : undefined}
               onClick={() => setConfirming(true)}
             >
-              删除
+              {T('删除')}
             </button>
           )}
-          {running && !confirming && <div className="session-menu-hint">先停止正在运行的会话再删除</div>}
+          {running && !confirming && <div className="session-menu-hint">{T('先停止正在运行的会话再删除')}</div>}
         </div>
       )}
     </div>
@@ -160,12 +161,12 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
 function relTime(ms: number): string {
   const diff = Date.now() - ms
   const min = Math.round(diff / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
+  if (min < 1) return T('刚刚')
+  if (min < 60) return T('{min} 分钟前', { min })
   const h = Math.round(min / 60)
-  if (h < 24) return `${h} 小时前`
+  if (h < 24) return T('{h} 小时前', { h })
   const d = Math.round(h / 24)
-  if (d < 30) return `${d} 天前`
+  if (d < 30) return T('{d} 天前', { d })
   return new Date(ms).toLocaleDateString()
 }
 

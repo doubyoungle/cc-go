@@ -1,4 +1,5 @@
 import type { AppSettings } from '../../shared/types'
+import { T } from './i18n'
 
 const orders = [
   ['recent', '最近更新'],
@@ -18,42 +19,42 @@ export function ProjectViewMenu({ settings, onChange }: Props): React.JSX.Elemen
       <button
         className="project-view-trigger"
         popoverTarget="project-view"
-        title="项目排序与显示"
-        aria-label="项目排序与显示"
+        title={T('项目排序与显示')}
+        aria-label={T('项目排序与显示')}
         data-active={showArchived || showEmptyProjects || projectSort !== 'recent'}
       >
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M2 4h8M2 8h6M2 12h4M12 3v10m-3-3 3 3 3-3" />
         </svg>
-        排序
+        {T('排序')}
       </button>
-      <div id="project-view" popover="auto" aria-label="项目排序与显示">
+      <div id="project-view" popover="auto" aria-label={T('项目排序与显示')}>
         <fieldset>
-          <legend>项目排序</legend>
+          <legend>{T('项目排序')}</legend>
           {orders.map(([value, label]) => (
             <label key={value}>
               <input type="radio" name="project-sort" value={value} checked={projectSort === value}
                 onChange={() => void onChange({ projectSort: value })} />
-              {label}
+              {T(label)}
             </label>
           ))}
         </fieldset>
         <fieldset>
-          <legend>显示选项</legend>
+          <legend>{T('显示选项')}</legend>
           <label>
             <input type="checkbox" checked={showEmptyProjects}
               onChange={() => void onChange({ showEmptyProjects: !showEmptyProjects })} />
-            显示空项目
+            {T('显示空项目')}
           </label>
           <label>
             <input type="checkbox" checked={showArchived}
               onChange={() => void onChange({ showArchived: !showArchived })} />
-            显示已归档
+            {T('显示已归档')}
           </label>
           <label>
             <input type="checkbox" checked={settings.compactSessions}
               onChange={() => void onChange({ compactSessions: !settings.compactSessions })} />
-            紧凑会话列表
+            {T('紧凑会话列表')}
           </label>
         </fieldset>
       </div>

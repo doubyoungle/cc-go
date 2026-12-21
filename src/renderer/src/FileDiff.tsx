@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FilePatch, PatchHunk } from '../../shared/types'
+import { T } from './i18n'
 
 type Change = { hunks: PatchHunk[]; source: string; preview?: boolean; approximate?: boolean }
 type Side = { number: number; text: string; sign: string }
@@ -36,21 +37,21 @@ function fromStrings(before: string, after: string): Change {
   while (i<n) lines.push('-' + a[start+i++])
   while (j<m) lines.push('+' + b[start+j++])
   for (let k=a.length-end; k<a.length; k++) lines.push(' ' + a[k])
-  return { hunks: [{ oldStart:1, newStart:1, lines }], source:'替换片段', approximate }
+  return { hunks: [{ oldStart:1, newStart:1, lines }], source:T('替换片段'), approximate }
 }
 
 export function fileChange(name: string, input: Record<string, unknown>, patch?: FilePatch): Change | null {
   if (!['Edit','MultiEdit','Write'].includes(name)) return null
-  if (patch) return { hunks: patch.hunks, source: patch.created ? '新建文件' : '记录的差异' }
+  if (patch) return { hunks: patch.hunks, source: patch.created ? T('新建文件') : T('记录的差异') }
   if (name === 'Write') {
     return { hunks: [{ oldStart:1, newStart:1, lines:split(String(input.content ?? '')).map(l => ' ' + l) }],
-      source: '写入预览 · 无原文', preview:true }
+      source: T('写入预览 · 无原文'), preview:true }
   }
   const edits = name === 'MultiEdit' && Array.isArray(input.edits) ? input.edits : [input]
   const changes = edits.map(e => fromStrings(String(e?.old_string ?? ''), String(e?.new_string ?? '')))
   const approximate = changes.some(c => c.approximate)
   return { hunks: changes.flatMap(c => c.hunks), approximate,
-    source: approximate ? '大段替换 · 未统计' : edits.some(e => e?.replace_all) ? '单处替换预览 · 全部替换' : '替换片段 · 相对行号' }
+    source: approximate ? T('大段替换 · 未统计') : edits.some(e => e?.replace_all) ? T('单处替换预览 · 全部替换') : T('替换片段 · 相对行号') }
 }
 
 export function ChangeCount({ change }: {change: Change}): React.JSX.Element | null {
@@ -108,7 +109,7 @@ export function FileDiff({ change, file, limit=200, failed=false }: {
   const [error, setError] = useState('')
   async function open(editor: 'default' | 'vscode'): Promise<void> {
     const result = await window.cc.openSource(file, editor)
-    setError(result.ok ? '' : result.error || '无法打开文件')
+    setError(result.ok ? '' : result.error || T('无法打开文件'))
   }
   const sourceEditor = /\.(py|js|ps1|cmd|bat|sh|vbs|pl|rb)$/i.test(file) ? 'vscode' : 'default'
   let remaining = all ? Infinity : limit
@@ -116,21 +117,21 @@ export function FileDiff({ change, file, limit=200, failed=false }: {
   return (
     <div className="file-change">
       <div className="diff-head">
-        <button className="source-path" title={(sourceEditor === 'vscode' ? '在 VS Code 中打开：' : '用默认应用打开：') + file}
-          disabled={!file} onClick={() => void open(sourceEditor)}>{file || '未记录路径'}</button>
-        {file && <button onClick={() => void open('vscode')} title="在 VS Code 中打开当前文件">VS Code ↗</button>}
+        <button className="source-path" title={(sourceEditor === 'vscode' ? T('在 VS Code 中打开：{file}', { file }) : T('用默认应用打开：{file}', { file }))}
+          disabled={!file} onClick={() => void open(sourceEditor)}>{file || T('未记录路径')}</button>
+        {file && <button onClick={() => void open('vscode')} title={T('在 VS Code 中打开当前文件')}>VS Code ↗</button>}
       </div>
       <div className="diff-head">
-        <span>{failed ? '未应用 · ' : ''}{change.source}</span>
+        <span>{failed ? T('未应用') + ' · ' : ''}{change.source}</span>
         <ChangeCount change={change} />
         {!change.preview && <div className="diff-switch">
-          <button aria-pressed={!side} onClick={() => setSide(false)}>统一</button>
-          <button aria-pressed={side} onClick={() => setSide(true)}>左右对比</button>
+          <button aria-pressed={!side} onClick={() => setSide(false)}>{T('统一')}</button>
+          <button aria-pressed={side} onClick={() => setSide(true)}>{T('左右对比')}</button>
         </div>}
       </div>
       {error && <div className="bad">{error}</div>}
       <div className="diff">
-        {side && <div className="diff-pair diff-labels"><span>修改前</span><span>修改后</span></div>}
+        {side && <div className="diff-pair diff-labels"><span>{T('修改前')}</span><span>{T('修改后')}</span></div>}
         {change.hunks.map((h,i) => {
           const rows = alignHunk(h, side)
           const shown = rows.slice(0, remaining)
@@ -145,9 +146,9 @@ export function FileDiff({ change, file, limit=200, failed=false }: {
             ) : <Cell key={k} side={left || right} oldNo={left?.number} newNo={change.preview ? undefined : right?.number || 0} />)}
           </div> : null
         })}
-        {!change.hunks.some(h => h.lines.length) && <div className="diff-hunk">空内容</div>}
+        {!change.hunks.some(h => h.lines.length) && <div className="diff-hunk">{T('空内容')}</div>}
       </div>
-      {(more > 0 || all) && <button className="diff-more" onClick={() => setAll(!all)}>{all ? '收起长差异' : '展开剩余 ' + more + ' 行'}</button>}
+      {(more > 0 || all) && <button className="diff-more" onClick={() => setAll(!all)}>{all ? T('收起长差异') : T('展开剩余 {n} 行', { n: more })}</button>}
     </div>
   )
 }

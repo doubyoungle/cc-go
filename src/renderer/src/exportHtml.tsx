@@ -4,6 +4,7 @@ import type { ChatItem } from '../../shared/types'
 import { Markdown } from './Markdown'
 import markdown from './markdown.css?inline'
 import style from './offline.css?inline'
+import { T } from './i18n'
 
 async function mathStyle(): Promise<string> {
   const css = (await import('katex/dist/katex.min.css?inline')).default
@@ -14,55 +15,58 @@ async function mathStyle(): Promise<string> {
     const first = url.replace(/["']/g, '')
     const file = [...files.keys()].find(f => first.includes(f.replace('.woff2', '')))
     const data = first.startsWith('data:') ? first : file && files.get(file)
-    if (!data || !data.startsWith('data:')) throw new Error('无法内嵌公式字体')
+    if (!data || !data.startsWith('data:')) throw new Error(T('无法内嵌公式字体'))
     return 'src:url(' + data + ') format("woff2")'
   })
 }
 
-const script = `
+/** 导出文件里的交互脚本（文案在导出时按当前界面语言写入，导出结果不依赖 i18n 运行时） */
+function offlineScript(): string {
+  return `
 const root=document.documentElement;
 document.querySelector('#theme').onclick=()=>root.dataset.theme=root.dataset.theme==='light'?'dark':'light';
 document.querySelector('#print').onclick=()=>window.print();
 document.querySelectorAll('.code-copy').forEach(b=>b.onclick=async()=>{
-  try {await navigator.clipboard.writeText(b.closest('.code-block').querySelector('pre').textContent);b.textContent='已复制'}
-  catch {b.textContent='请手动复制'}
-  setTimeout(()=>b.textContent='复制',1600)
+  try {await navigator.clipboard.writeText(b.closest('.code-block').querySelector('pre').textContent);b.textContent=${JSON.stringify(T('已复制'))}}
+  catch {b.textContent=${JSON.stringify(T('请手动复制'))}}
+  setTimeout(()=>b.textContent=${JSON.stringify(T('复制'))},1600)
 });
 `
+}
 
 export interface ExportOptions { thoughts: boolean; tools: boolean; mask: boolean }
 
 export async function exportHtml(title: string, items: ChatItem[], opts: ExportOptions): Promise<string> {
   const clean = (s: string) => !opts.mask ? s : s
-    .replace(/\b(?:sk|ghp|github_pat|xoxb)[_-][A-Za-z0-9_-]{12,}/g, '[已隐藏]')
-    .replace(/(\bBearer\s+)[^\s"']+/gi, '$1[已隐藏]')
-    .replace(/((?:password|passwd|api[_-]?key|auth[_-]?token|cookie|密码|口令)["']?\s*[:=：]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1[已隐藏]')
+    .replace(/\b(?:sk|ghp|github_pat|xoxb)[_-][A-Za-z0-9_-]{12,}/g, T('[已隐藏]'))
+    .replace(/(\bBearer\s+)[^\s"']+/gi, '$1' + T('[已隐藏]'))
+    .replace(/((?:password|passwd|api[_-]?key|auth[_-]?token|cookie|密码|口令)["']?\s*[:=：]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, '$1' + T('[已隐藏]'))
   const users = items.filter(i => i.kind === 'user')
   const nonce = crypto.randomUUID().replaceAll('-', '')
   const body = renderToStaticMarkup(
     <body>
-      <header><span>CC Go　/　会话记录</span><button id="theme">切换主题</button><button id="print">打印</button></header>
+      <header><span>CC Go　/　{T('会话记录')}</span><button id="theme">{T('切换主题')}</button><button id="print">{T('打印')}</button></header>
       <main>
         <h1>{clean(title)}</h1>
-        <p className="meta">{users.length} 条提问 · {items.filter(i => i.kind === 'assistant' && i.text.trim()).length} 条回复</p>
-        <nav><strong>提问目录</strong><ol>{users.map(u => <li key={u.id}><a href={'#q'+u.id}>{clean(u.text).slice(0,88)}</a></li>)}</ol></nav>
+        <p className="meta">{T('{questions} 条提问 · {answers} 条回复', { questions: users.length, answers: items.filter(i => i.kind === 'assistant' && i.text.trim()).length })}</p>
+        <nav><strong>{T('提问目录')}</strong><ol>{users.map(u => <li key={u.id}><a href={'#q'+u.id}>{clean(u.text).slice(0,88)}</a></li>)}</ol></nav>
         {items.map(i => {
-          if (i.kind === 'user') return <article key={i.id} id={'q'+i.id} className="question"><b>用户</b><div>{clean(i.text)}</div></article>
+          if (i.kind === 'user') return <article key={i.id} id={'q'+i.id} className="question"><b>{T('用户')}</b><div>{clean(i.text)}</div></article>
           if (i.kind === 'assistant' && (i.text.trim() || (opts.thoughts && i.thinking.trim()))) {
             return <article key={i.id} className="answer">
-              {opts.thoughts && i.thinking && <details><summary>思考</summary><pre>{clean(i.thinking)}</pre></details>}
-              {i.text.trim() && <><b>助手</b><Markdown text={clean(i.text)} offline /></>}
+              {opts.thoughts && i.thinking && <details><summary>{T('思考')}</summary><pre>{clean(i.thinking)}</pre></details>}
+              {i.text.trim() && <><b>{T('助手')}</b><Markdown text={clean(i.text)} offline /></>}
             </article>
           }
           if (i.kind === 'tool' && opts.tools) return <details key={i.id} className="tool">
-            <summary>{clean(i.name)} · {i.ok === false ? '失败' : i.result === undefined ? '无结果' : '完成'}</summary>
+            <summary>{clean(i.name)} · {i.ok === false ? T('失败') : i.result === undefined ? T('无结果') : T('完成')}</summary>
             <pre>{clean(JSON.stringify(i.input ?? {}, null, 2))}</pre>
             {i.result && <pre>{clean(i.result)}</pre>}
           </details>
           return null
         })}
       </main>
-      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: script }} />
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: offlineScript() }} />
     </body>
   )
   const math = body.includes('class="katex') ? await mathStyle() : ''

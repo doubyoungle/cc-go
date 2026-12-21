@@ -8,6 +8,7 @@
  * 悬停行尾的 ＋ 是「在 <项目> 中新建会话」（对应 PI-Desktop 的 projectNewTask 按钮）。
  */
 import { useEffect, useRef, useState } from 'react'
+import { T } from './i18n'
 import './project.css'
 
 export interface ProjectRowProps {
@@ -102,13 +103,13 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
       <button
         className="project-head"
         onClick={props.onToggle}
-        title={`${cwd}${pinned ? '\n已置顶' : ''}${archived ? '\n已归档' : ''}`}
+        title={[cwd, pinned ? T('已置顶') : '', archived ? T('已归档') : ''].filter(Boolean).join('\n')}
         aria-expanded={open}
       >
         <span className="caret">{open ? '▾' : '▸'}</span>
         <span className="project-name">{name}</span>
         {pinned && (
-          <span className="project-pin" title="已置顶" aria-label="已置顶">
+          <span className="project-pin" title={T('已置顶')} aria-label={T('已置顶')}>
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path
                 d="M9.6 1.8 14.2 6.4l-1.7.6-2 2 .4 3-1.1 1.1-2.9-2.9-3.3 3.3-.8-.8 3.3-3.3-2.9-2.9L4.3 5.4l3 .4 2-2 .3-2Z"
@@ -119,14 +120,14 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
             </svg>
           </span>
         )}
-        {archived && <span className="project-archived-tag">已归档</span>}
+        {archived && <span className="project-archived-tag">{T('已归档')}</span>}
         <span className="count">{count === total ? total : `${count}/${total}`}</span>
       </button>
 
       <button
         className="project-new"
-        title={`在 ${name} 中新建会话`}
-        aria-label={`在 ${name} 中新建会话`}
+        title={T('在 {name} 中新建会话', { name })}
+        aria-label={T('在 {name} 中新建会话', { name })}
         onClick={(e) => {
           e.stopPropagation()
           props.onNewTask()
@@ -138,8 +139,8 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
       <button
         ref={kebabRef}
         className="project-kebab"
-        title="项目操作"
-        aria-label={`打开“${name}”的操作菜单`}
+        title={T('项目操作')}
+        aria-label={T('打开“{name}”的操作菜单', { name })}
         aria-haspopup="menu"
         aria-expanded={menu !== null}
         onClick={(e) => {
@@ -157,22 +158,22 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
         <div
           className="session-menu project-menu"
           role="menu"
-          aria-label={`打开“${name}”的操作菜单`}
+          aria-label={T('打开“{name}”的操作菜单', { name })}
           style={{ left: Math.max(8, menu.x), top: menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <button role="menuitem" onClick={() => run(props.onRecord)}>打开项目会话记录文件夹</button>
+          <button role="menuitem" onClick={() => run(props.onRecord)}>{T('打开项目会话记录文件夹')}</button>
           <button role="menuitem" onClick={() => run(props.onOpenFolder)}>
-            打开文件夹
+            {T('打开文件夹')}
           </button>
           <button role="menuitem" onClick={() => run(props.onEdit)}>
-            编辑项目
+            {T('编辑项目')}
           </button>
           <button role="menuitem" onClick={() => run(props.onTogglePin)}>
-            {pinned ? '取消置顶' : '置顶项目'}
+            {pinned ? T('取消置顶') : T('置顶项目')}
           </button>
           <button role="menuitem" onClick={() => run(props.onToggleArchive)}>
-            {archived ? '恢复项目' : '归档项目'}
+            {archived ? T('恢复项目') : T('归档项目')}
           </button>
           <div className="session-menu-sep" />
 
@@ -188,18 +189,18 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
               aria-expanded={sub === 'copy'}
               onClick={() => setSub('copy')}
             >
-              复制
+              {T('复制')}
               <span className="sub-arrow" aria-hidden="true">
                 ›
               </span>
             </button>
             {sub === 'copy' && (
-              <div className="session-menu submenu" role="menu" aria-label="复制">
+              <div className="session-menu submenu" role="menu" aria-label={T('复制')}>
                 <button role="menuitem" onClick={() => run(props.onCopyName)}>
-                  复制项目名称
+                  {T('复制项目名称')}
                 </button>
                 <button role="menuitem" onClick={() => run(props.onCopyPath)}>
-                  复制项目路径
+                  {T('复制项目路径')}
                 </button>
               </div>
             )}
@@ -219,15 +220,15 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
               aria-expanded={sub === 'danger'}
               onClick={() => setSub('danger')}
             >
-              危险操作
+              {T('危险操作')}
               <span className="sub-arrow" aria-hidden="true">
                 ›
               </span>
             </button>
             {sub === 'danger' && (
-              <div className="session-menu submenu" role="menu" aria-label="危险操作">
+              <div className="session-menu submenu" role="menu" aria-label={T('危险操作')}>
                 <button role="menuitem" className="danger" onClick={() => run(props.onDelete)}>
-                  删除项目
+                  {T('删除项目')}
                 </button>
               </div>
             )}

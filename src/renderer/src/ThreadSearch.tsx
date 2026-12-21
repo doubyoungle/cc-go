@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
+import { T } from './i18n'
 
 function ranges(root: HTMLElement, term: string): Range[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -65,7 +66,7 @@ export function ThreadSearch({ initial, items, close }: {
   const step = (n: number) => hits.length && setIndex((current + n + hits.length) % hits.length)
   return (
     <div className="thread-find" role="search">
-      <input ref={input} autoFocus placeholder="查找对话正文" value={query}
+      <input ref={input} autoFocus placeholder={T('查找对话正文')} value={query}
         onChange={e => { setIndex(0); setQuery(e.target.value) }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return
@@ -73,9 +74,9 @@ export function ThreadSearch({ initial, items, close }: {
           if (e.key === 'Escape') close()
         }} />
       <span>{hits.length ? current + 1 : 0} / {hits.length}</span>
-      <button title="上一处 (Shift+Enter)" disabled={!hits.length} onClick={() => step(-1)}>↑</button>
-      <button title="下一处 (Enter)" disabled={!hits.length} onClick={() => step(1)}>↓</button>
-      <button title="关闭查找 (Esc)" onClick={close}>×</button>
+      <button title={T('上一处 (Shift+Enter)')} disabled={!hits.length} onClick={() => step(-1)}>↑</button>
+      <button title={T('下一处 (Enter)')} disabled={!hits.length} onClick={() => step(1)}>↓</button>
+      <button title={T('关闭查找 (Esc)')} onClick={close}>×</button>
     </div>
   )
 }
@@ -97,10 +98,10 @@ export function QuestionRail({ items }: { items: ChatItem[] }): React.JSX.Elemen
   }, [questions.length, questions[0]])
   if (questions.length < 2) return null
   return (
-    <nav className="question-rail" aria-label="按提问跳转">
+    <nav className="question-rail" aria-label={T('按提问跳转')}>
       {questions.map((q,i) => (
         <button key={q.id} aria-current={i === current} title={q.text.slice(0, 140)}
-          aria-label={'第 ' + (i+1) + ' 条提问 ' + q.text.slice(0, 64)}
+          aria-label={T('第 {n} 条提问 {text}', { n: i + 1, text: q.text.slice(0, 64) })}
           onClick={() => document.querySelectorAll('.thread .row.user')[i]?.scrollIntoView({ block: 'start' })}>
           <span />
         </button>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectGroup, SessionSummary } from '../../shared/types'
+import { T } from './i18n'
 
 const recentKey = 'cc-go.recent'
 function recent(): string[] {
@@ -119,11 +120,11 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
   useEffect(() => { box.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [selected])
   const choose = (hit: Hit) => onChoose(hit, hit.snippet ? query : '')
   return (
-    <dialog className="library" ref={box} onCancel={onClose} aria-label="搜索会话"
+    <dialog className="library" ref={box} onCancel={onClose} aria-label={T('搜索会话')}
       onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div>
         <div className="library-input">
-          <input autoFocus value={input} placeholder={recentOnly ? '快速切换最近会话，或输入关键词搜索' : '搜索项目、会话标题及对话正文'}
+          <input autoFocus value={input} placeholder={T(recentOnly ? '快速切换最近会话，或输入关键词搜索' : '搜索项目、会话标题及对话正文')}
             onChange={e => { setInput(e.target.value); setMatches(new Map()); setSelected(0) }}
             onKeyDown={e => {
               if (e.nativeEvent.isComposing || !hits.length) return
@@ -135,19 +136,19 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
             }} />
           <button onClick={onClose}>Esc</button>
         </div>
-        <div className="library-caption">{query ? hits.length + ' 项结果' : '最近会话'} <span>{status}</span></div>
+        <div className="library-caption">{query ? T('{n} 项结果', { n: hits.length }) : T('最近会话')} <span>{T(status)}</span></div>
         <div className="library-list" role="listbox">
           {hits.map((h,i) => (
             <button key={h.session?.sessionId || h.cwd} role="option" aria-selected={selected === i}
               onClick={() => choose(h)} title={h.cwd}>
               <span>{highlight(h.session?.title || h.project, query)}</span>
-              <small>{h.session ? h.project : '项目'}{h.session?.archived && ' · 已归档'}{h.count ? ' · ' + h.count + ' 条消息' : ''}</small>
+              <small>{h.session ? h.project : T('项目')}{h.session?.archived && ' · ' + T('已归档')}{h.count ? ' · ' + T('{n} 条消息', { n: h.count }) : ''}</small>
               {h.snippet && <div>{highlight(h.snippet, query)}</div>}
             </button>
           ))}
-          {!hits.length && !status && <p>没有匹配的项目或会话</p>}
+          {!hits.length && !status && <p>{T('没有匹配的项目或会话')}</p>}
         </div>
-        <div className="library-help">↑ ↓ 选择　 Enter 打开　 Esc 关闭　 ·　仅在本机搜索</div>
+        <div className="library-help">{T('↑ ↓ 选择　 Enter 打开　 Esc 关闭　 ·　仅在本机搜索')}</div>
       </div>
     </dialog>
   )

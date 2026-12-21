@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
+import { T } from './i18n'
 
 type Run = { kind: 'run'; id: number; callId: string; parts: ChatItem[]; tools: number; thoughts: number; failed: number; pending: boolean }
 
@@ -44,10 +45,10 @@ export function ExecutionRun({ run, live, children }: {
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d="M6 3.5 10.5 8 6 12.5" />
         </svg>
-        {run.tools} 次工具调用{run.thoughts > 0 && ' · ' + run.thoughts + ' 段思考'}
-        {running && <span className="run-progress">执行中…</span>}
-        {run.failed > 0 && <span className="run-error">{run.failed} 次失败</span>}
-        {!live && run.pending && <span className="run-error">有调用未返回</span>}
+        {T('{n} 次工具调用', { n: run.tools })}{run.thoughts > 0 && ' · ' + T('{n} 段思考', { n: run.thoughts })}
+        {running && <span className="run-progress">{T('执行中…')}</span>}
+        {run.failed > 0 && <span className="run-error">{T('{n} 次失败', { n: run.failed })}</span>}
+        {!live && run.pending && <span className="run-error">{T('有调用未返回')}</span>}
       </button>
       <div className="run-steps" hidden={!expanded}>{children}</div>
     </div>
@@ -69,8 +70,8 @@ export function CopyMessage({ text }: { text: string }): React.JSX.Element {
     timer.current = window.setTimeout(() => setStatus(''), 1600)
   }
   return (
-    <button className="message-copy" title={status || '复制消息'} aria-label={status || '复制消息'} onClick={copy}>
-      {status || <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+    <button className="message-copy" title={status ? T(status) : T('复制消息')} aria-label={status ? T(status) : T('复制消息')} onClick={copy}>
+      {status ? T(status) : <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
         <rect x="6" y="6" width="10" height="10" rx="2" />
         <path d="M12 4V3a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v7a1 1 0 0 0 1 1h1" />
       </svg>}
@@ -82,7 +83,7 @@ export function SidebarGrip({ width, save }: { width: number; save: (value: numb
   const clamp = (n: number): number => Math.max(220, Math.min(460, Math.round(n)))
   return (
     <div className="sidebar-grip" role="separator" aria-orientation="vertical" tabIndex={0}
-      aria-label="调整侧栏宽度" title="拖动调整侧栏宽度，双击还原" aria-valuemin={220} aria-valuemax={460} aria-valuenow={width}
+      aria-label={T('调整侧栏宽度')} title={T('拖动调整侧栏宽度，双击还原')} aria-valuemin={220} aria-valuemax={460} aria-valuenow={width}
       onDoubleClick={() => save(268)}
       onKeyDown={(e) => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

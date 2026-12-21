@@ -5,7 +5,16 @@
  * 约定：新增/修改界面文案时，同步在这里补英文；
  * `npm run test:i18n` 会检查 T('…') 用到的 key 是否都在这里。
  */
-export const EN: Record<string, string> = {
+import { EN as EN_APP } from './i18n/parts/app'
+import { EN as EN_COMPOSER } from './i18n/parts/composer'
+import { EN as EN_DIAGNOSTICS } from './i18n/parts/diagnostics'
+import { EN as EN_PROJECTS } from './i18n/parts/projects'
+import { EN as EN_TURNS } from './i18n/parts/turns'
+import { EN as EN_DIALOGS } from './i18n/parts/dialogs'
+import { EN as EN_MISC } from './i18n/parts/misc'
+
+/** 标题栏 + 设置窗口的英文（其他区域的英文在 ./i18n/parts/*.ts，按文件分组） */
+const BASE: Record<string, string> = {
   // ---- 标题栏 ----
   '收起侧栏 (Ctrl+B)': 'Collapse sidebar (Ctrl+B)',
   '展开侧栏 (Ctrl+B)': 'Expand sidebar (Ctrl+B)',
@@ -127,3 +136,16 @@ export const EN: Record<string, string> = {
   '重启并安装': 'Restart and install',
   '检查更新': 'Check for updates'
 }
+
+/** 各区域的英文字典，合并后对外导出为 EN（后面的分区可覆盖 BASE 的同名 key） */
+export const EN: Record<string, string> = Object.assign(
+  {},
+  BASE,
+  EN_APP,
+  EN_COMPOSER,
+  EN_DIAGNOSTICS,
+  EN_PROJECTS,
+  EN_TURNS,
+  EN_DIALOGS,
+  EN_MISC
+)

@@ -52,8 +52,12 @@ const fallback = T('这是一条没有英文翻译的文案')
 setLocale('zh-CN')
 const backToZh = T('设置')
 
-// ---- 2. 覆盖率：已迁移图标/设置窗口里的中文引号字面量都要有英文 ----
-const MIGRATED = ['src/renderer/src/TitleBar.tsx', 'src/renderer/src/SettingsDialog.tsx']
+// ---- 2. 覆盖率：渲染层所有 .tsx 里的中文引号字面量都要有英文 ----
+const RENDERER_DIR = path.join(ROOT, 'src', 'renderer', 'src')
+const MIGRATED = fs
+  .readdirSync(RENDERER_DIR)
+  .filter((f) => f.endsWith('.tsx'))
+  .map((f) => path.join('src', 'renderer', 'src', f))
 const CJK = /[\u4e00-\u9fff]/
 const missing = []
 let scanned = 0

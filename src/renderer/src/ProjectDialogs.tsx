@@ -3,6 +3,7 @@
  * 文案与流程对齐 PI-Desktop 的 project.delete* / project.edit* 对话框。
  */
 import { useEffect, useRef } from 'react'
+import { T } from './i18n'
 import './project.css'
 
 export interface DeleteProjectDialogProps {
@@ -50,35 +51,43 @@ export function DeleteProjectDialog(props: DeleteProjectDialogProps): React.JSX.
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <h2 id="project-delete-title">删除项目</h2>
+        <h2 id="project-delete-title">{T('删除项目')}</h2>
         <div className="pd-project">
           {name} · {cwd}
         </div>
-        <p className="pd-desc">将永久删除 {name}，此操作无法撤销。</p>
+        <p className="pd-desc">{T('将永久删除 {name}，此操作无法撤销。', { name })}</p>
         <p className="pd-warn">
           <span aria-hidden="true">⚠</span>
           <span>
-            {sessionCount} 个会话及其对话记录将被永久删除（删除前会先把会话记录整体备份到{' '}
-            <code>backups\deleted-projects</code>，保留最近 10 份 / 30 天）。
+            {T('{count} 个会话及其对话记录将被永久删除（删除前会先把会话记录整体备份到', {
+              count: sessionCount
+            })}{' '}
+            <code>backups\deleted-projects</code>
+            {T('，保留最近 10 份 / 30 天）。')}
           </span>
         </p>
         {runningCount > 0 && (
           <p className="pd-warn">
             <span aria-hidden="true">●</span>
-            <span>该项目中还有 {runningCount} 个会话正在运行，删除项目会将其停止。</span>
+            <span>
+              {T('该项目中还有 {count} 个会话正在运行，删除项目会将其停止。', { count: runningCount })}
+            </span>
           </p>
         )}
-        <p className="pd-kept">磁盘上的文件夹不会被删除。</p>
+        <p className="pd-kept">{T('磁盘上的文件夹不会被删除。')}</p>
         <p className="hint">
-          同时会从 <code>~/.claude.json</code> 中移除该项目的记录（原文件已备份到
-          <code>%APPDATA%\cc-go\backups</code>）。
+          {T('同时会从')}{' '}
+          <code>~/.claude.json</code>{' '}
+          {T('中移除该项目的记录（原文件已备份到')}
+          <code>%APPDATA%\cc-go\backups</code>
+          {T('）。')}
         </p>
         <div className="modal-actions">
           <button type="button" onClick={onCancel} disabled={busy}>
-            取消
+            {T('取消')}
           </button>
           <button type="button" className="danger" onClick={onConfirm} disabled={busy}>
-            {busy ? '删除中…' : runningCount > 0 ? '停止任务并删除' : '删除项目'}
+            {busy ? T('删除中…') : runningCount > 0 ? T('停止任务并删除') : T('删除项目')}
           </button>
         </div>
       </div>
@@ -124,9 +133,9 @@ export function EditProjectDialog(props: EditProjectDialogProps): React.JSX.Elem
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <h2 id="project-edit-title">编辑项目</h2>
+        <h2 id="project-edit-title">{T('编辑项目')}</h2>
         <label className="field-label" htmlFor="project-alias">
-          显示名称
+          {T('显示名称')}
         </label>
         <input
           id="project-alias"
@@ -141,24 +150,26 @@ export function EditProjectDialog(props: EditProjectDialogProps): React.JSX.Elem
           }}
         />
         <p className="hint">
-          只改本应用侧栏里的显示名称（留空即恢复为文件夹名），不改动 <code>~/.claude</code> 或磁盘上的文件夹。
+          {T('只改本应用侧栏里的显示名称（留空即恢复为文件夹名），不改动')}{' '}
+          <code>~/.claude</code>{' '}
+          {T('或磁盘上的文件夹。')}
         </p>
         <div className="field-row">
-          <span className="field-label">项目文件夹</span>
+          <span className="field-label">{T('项目文件夹')}</span>
           <code className="pd-path" title={cwd}>
             {cwd}
           </code>
           <button type="button" onClick={onOpenFolder}>
-            打开
+            {T('打开')}
           </button>
         </div>
-        <p className="hint">项目指令与项目记忆（CLAUDE.md / memory）在该目录或终端 claude 里管理。</p>
+        <p className="hint">{T('项目指令与项目记忆（CLAUDE.md / memory）在该目录或终端 claude 里管理。')}</p>
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>
-            取消
+            {T('取消')}
           </button>
           <button type="button" className="primary" onClick={onSave}>
-            保存更改
+            {T('保存更改')}
           </button>
         </div>
       </div>
