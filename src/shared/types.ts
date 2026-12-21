@@ -139,6 +139,12 @@ export interface ProjectDeleteResult extends MutationResult {
   backupPaths?: string[]
 }
 
+/** 删除会话的返回：传入备份目录且磁盘上找到记录时，带删除前的备份目录 */
+export interface SessionDeleteResult extends MutationResult {
+  /** 删除前会话记录（.jsonl + 同名子目录）的备份目录 */
+  backupPath?: string
+}
+
 export interface ForkResult extends MutationResult {
   sessionId?: string
 }
@@ -282,7 +288,7 @@ export interface CcApi {
   renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
   forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
-  deleteSession: (ref: SessionRef) => Promise<MutationResult>
+  deleteSession: (ref: SessionRef) => Promise<SessionDeleteResult>
   deleteProject: (ref: { cwd: string }) => Promise<ProjectDeleteResult>
   registryBackups: () => Promise<string[]>
   previewRegistry: (name:string) => Promise<RegistryPreview>

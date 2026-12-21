@@ -15,6 +15,7 @@ import type {
   PermissionDestination,
   PermissionRequestPayload,
   SessionListResult,
+  SessionDeleteResult,
   SessionRef,
   StartAgentInput,
   WindowControlAction,
@@ -40,7 +41,7 @@ const api: CcApi = {
     ipcRenderer.invoke('sessions:fork', ref),
   setArchived: (ref: SessionRef & { archived: boolean }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:archive', ref),
-  deleteSession: (ref: SessionRef): Promise<MutationResult> => ipcRenderer.invoke('sessions:delete', ref),
+  deleteSession: (ref: SessionRef): Promise<SessionDeleteResult> => ipcRenderer.invoke('sessions:delete', ref),
   deleteProject: (ref: { cwd: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:deleteProject', ref),
   registryBackups: () => ipcRenderer.invoke('registry:list'),

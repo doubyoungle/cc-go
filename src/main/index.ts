@@ -21,6 +21,7 @@ import type {
   PermissionDestination,
   PermissionRequestPayload,
   SessionListResult,
+  SessionDeleteResult,
   SessionRef,
   StartAgentInput,
   WindowControlAction,
@@ -338,8 +339,10 @@ function registerIpc(): void {
     }
   )
 
-  ipcMain.handle('sessions:delete', async (_event, ref: SessionRef): Promise<MutationResult> => {
-    const res = await deleteSessionById(ref)
+  ipcMain.handle('sessions:delete', async (_event, ref: SessionRef): Promise<SessionDeleteResult> => {
+    const res = await deleteSessionById(ref, {
+      backupDir: path.join(app.getPath('userData'), 'backups')
+    })
     if (res.ok) notifySessionsChanged()
     return res
   })

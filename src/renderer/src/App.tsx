@@ -1605,7 +1605,8 @@ export function App(): React.JSX.Element {
           <div className="modal">
             <h2>删除会话？</h2>
             <p>
-              将从 <code>~/.claude/projects</code> 删除「{dialog.session.title}」，不可恢复。
+              将从 <code>~/.claude/projects</code> 删除「{dialog.session.title}」（删除前会先把该会话的记录备份到{' '}
+              <code>backups\deleted-sessions</code>，保留最近 20 份 / 30 天）。
             </p>
             <div className="modal-actions">
               <button onClick={() => setDialog(null)}>取消</button>

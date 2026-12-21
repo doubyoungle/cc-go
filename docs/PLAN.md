@@ -327,6 +327,8 @@ SDK 自带 `claude-agent-sdk-win32-x64`（CLI 2.1.352），用户系统 CLI 是 
 | 10.22 | 修会话列表分组（同一项目两分组 / 会话「不全」） | 用户发现侧栏有两个 SpaceMit（其一空）、SpaceMit 下会话不全（有的在 CLI/Desktop 能看到）。根因：① `~/.claude.json` 登记键是 `C:/…/SpaceMit` 正斜杠、会话 `cwd` 是 `C:\…\SpaceMit` 反斜杠，分组键只 `toLowerCase()` → 拆成两个项目；② SDK `listSessions` 对 20 个开头被填 0 的 jsonl 返回 `cwd: undefined`（靠侧车 `custom-title.json` 才列出），旧逻辑归到「(未知项目)」。 | `sessions.ts`：分组键统一 `normCwd()`；登记项转反斜杠显示并合并；`sessionCwdIndex()` 用首行 → 整文件 → 目录名对照登记项三层补 cwd（带 mtime 缓存），摘要 cwd 同步补上；`test-session-grouping.mjs`（`npm run test:sync`）6 项断言。实测：SpaceMit 分组 12 → 31（另有子目录项目 1 个），(未知项目) 0；安装版 UI `SpaceMit | 31`，`732dc2c9` 在首位。 |
 | 10.23 | 项目 / 应用更名：CC Desktop / cc-desktop → CC Go / cc-go | 用户要求把项目名和应用名都改为 cc go。 | 全仓标识替换：`package.json`（`name` / `author`）、`electron-builder.yml`（`productName` / `artifactName` / `executableName` / `appId: com.ccgo.app` / `shortcutName` / `uninstallDisplayName`）、`CLAUDE_CODE_ENTRYPOINT=cc-go`、`CLAUDE_AGENT_SDK_CLIENT_APP=cc-go/<version>`、`CC_DESKTOP_CLAUDE_PATH` → `CC_GO_CLAUDE_PATH`、userData `%APPDATA%\cc-go`（旧 `settings.json` 与 `backups` 已手工迁移）、临时文件后缀 `.cc-go.tmp`、界面 / 托盘 / 窗口标题 / 诊断报告 / `check:ui` 断言文案；README、PLAN、DEV-ENV 同步并重建 HTML（`docs/CONVERSATION.*` 是历史对话导出，保留原文）。验证：`typecheck`、`build`、dev 与安装版 `check:ui`、`smoke`（新会话 `entrypoint=cc-go`）、`test:sync`、`test:delproj`、`check:md` 全过；新 NSIS 包 `release/cc-go-0.1.0-setup.exe` 静默安装到 `%LOCALAPPDATA%\Programs\cc-go`（桌面 `CC Go.lnk`）。 |
 
+> **基线说明**：`npm run check:ui` 的断言数随提交变化，上表各条目里的数字是**当时值**；2026-12-21 实测为 **48 项全过**（dev 模式）。
+
 ### 10.1 关于 10.3 的结论：方案 C（`CLAUDE_CODE_ENTRYPOINT` 覆盖）实现双向可见
 
 **目标**：桌面 App 与终端 CLI 的会话互相可见。找到的办法不改任何文件、也不伪造 `cli`。

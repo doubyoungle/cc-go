@@ -28,6 +28,9 @@ jobs:
       - name: Check types
         run: npm run typecheck
 
+      - name: Run no-GUI tests
+        run: npm test
+
       - name: Build Windows x64 installer
         run: npm run dist:win -- --publish never
 

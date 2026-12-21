@@ -26,6 +26,7 @@ import type {
   ProjectDeleteResult,
   ProjectGroup,
   SessionListResult,
+  SessionDeleteResult,
   SessionRef,
   SessionSummary
 } from '../shared/types'
@@ -450,10 +451,27 @@ export async function setSessionArchived(ref: SessionRef & { archived: boolean }
   }
 }
 
-export async function deleteSessionById(ref: SessionRef): Promise<MutationResult> {
+/**
+ * 删除单个会话。传入 backupDir 时，删除前先把该会话的磁盘记录（.jsonl + 同名子目录）复制到
+ * <backupDir>/deleted-sessions/；复制失败会返回错误、不执行删除。
+ */
+export async function deleteSessionById(
+  ref: SessionRef,
+  opts?: { backupDir?: string }
+): Promise<SessionDeleteResult> {
   try {
+    let backupPath: string | undefined
+    if (opts?.backupDir) backupPath = (await backupSessionFiles(ref, opts.backupDir))?.dir
     await deleteSession(ref.sessionId, ref.dir ? { dir: ref.dir } : undefined)
-    return { ok: true }
+    if (opts?.backupDir && backupPath) {
+      await pruneBackups(
+        opts.backupDir,
+        DELETED_SESSIONS_BACKUP_SUBDIR,
+        SESSION_BACKUP_KEEP,
+        SESSION_BACKUP_MAX_AGE_DAYS
+      )
+    }
+    return backupPath ? { ok: true, backupPath } : { ok: true }
   } catch (err) {
     return { ok: false, error: errMsg(err) }
   }
@@ -562,6 +580,12 @@ export const DELETED_PROJECTS_BACKUP_SUBDIR = 'deleted-projects'
 export const PROJECT_BACKUP_KEEP = 10
 export const PROJECT_BACKUP_MAX_AGE_DAYS = 30
 
+/** 删除单个会话时：会话记录的备份放在 <backupDir>/deleted-sessions/ 下 */
+export const DELETED_SESSIONS_BACKUP_SUBDIR = 'deleted-sessions'
+/** 单会话备份保留策略：最多留最近 20 份，且最久 30 天 */
+export const SESSION_BACKUP_KEEP = 20
+export const SESSION_BACKUP_MAX_AGE_DAYS = 30
+
 function backupStamp(d: Date): string {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
@@ -583,10 +607,15 @@ async function backupProjectDirs(dirs: string[], backupDir: string, stamp: strin
   return out
 }
 
-/** 清理过期的会话备份：只留最近 PROJECT_BACKUP_KEEP 份、且不超过 PROJECT_BACKUP_MAX_AGE_DAYS 天 */
-async function pruneProjectBackups(backupDir: string): Promise<void> {
+/** 清理过期的备份目录：只留最近 keep 份、且不超过 maxAgeDays 天 */
+async function pruneBackups(
+  backupDir: string,
+  subdir: string,
+  keep: number,
+  maxAgeDays: number
+): Promise<void> {
   try {
-    const destRoot = path.join(backupDir, DELETED_PROJECTS_BACKUP_SUBDIR)
+    const destRoot = path.join(backupDir, subdir)
     const ents = await readdir(destRoot, { withFileTypes: true })
     const items: Array<{ full: string; name: string; mtime: number }> = []
     for (const e of ents) {
@@ -598,15 +627,70 @@ async function pruneProjectBackups(backupDir: string): Promise<void> {
     // 新的在前：先按 mtime 倒序（同一秒内再按名字倒序）
     items.sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? 1 : a.name > b.name ? -1 : 0))
     const now = Date.now()
-    const maxAge = PROJECT_BACKUP_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
+    const maxAge = maxAgeDays * 24 * 60 * 60 * 1000
     for (let i = 0; i < items.length; i++) {
-      if (i >= PROJECT_BACKUP_KEEP || now - items[i].mtime > maxAge) {
+      if (i >= keep || now - items[i].mtime > maxAge) {
         await rm(items[i].full, { recursive: true, force: true }).catch(() => {})
       }
     }
   } catch {
     /* 清理失败不影响删除结果 */
   }
+}
+
+/**
+ * 在 ~/.claude/projects 下定位某个会话的磁盘记录：
+ *   <项目目录>/<sessionId>.jsonl（对话正文）+ <项目目录>/<sessionId>/（工具产物、子代理）
+ * 先看 ref.dir 编码出的目录，找不到再扫其余项目目录；只认 projects 之内的路径。
+ */
+async function findSessionFiles(
+  sessionId: string,
+  dir?: string
+): Promise<{ jsonl?: string; subdir?: string; projectDir?: string }> {
+  if (!sessionId) return {}
+  const root = path.resolve(os.homedir(), '.claude', 'projects')
+  const names: string[] = []
+  if (dir) names.push(encodeProjectDirName(dir))
+  for (const e of await readdir(root, { withFileTypes: true }).catch(() => [] as Dirent[])) {
+    if (e.isDirectory() && !names.includes(e.name)) names.push(e.name)
+  }
+  for (const name of names) {
+    const base = path.resolve(root, name)
+    if (!base.startsWith(root + path.sep)) continue
+    const jsonl = path.join(base, `${sessionId}.jsonl`)
+    const subdir = path.join(base, sessionId)
+    const hasJsonl = await stat(jsonl).then((s) => s.isFile()).catch(() => false)
+    const hasSubdir = await stat(subdir).then((s) => s.isDirectory()).catch(() => false)
+    if (hasJsonl || hasSubdir) {
+      return {
+        jsonl: hasJsonl ? jsonl : undefined,
+        subdir: hasSubdir ? subdir : undefined,
+        projectDir: base
+      }
+    }
+  }
+  return {}
+}
+
+/**
+ * 删除单个会话前，把它的磁盘记录复制到 <backupDir>/deleted-sessions/<项目目录名>-<sessionId 前 8 位>-<时间戳>/。
+ * 任何一步失败都抛错 —— 调用方据此放弃删除（宁可不删，也不丢对话）。
+ * 磁盘上找不到记录时返回 null（没有可备份的东西）。
+ */
+async function backupSessionFiles(
+  ref: SessionRef,
+  backupDir: string
+): Promise<{ dir: string; files: number } | null> {
+  const found = await findSessionFiles(ref.sessionId, ref.dir)
+  if (!found.jsonl && !found.subdir) return null
+  const destRoot = path.join(backupDir, DELETED_SESSIONS_BACKUP_SUBDIR)
+  await mkdir(destRoot, { recursive: true })
+  const label = `${path.basename(found.projectDir ?? 'project')}-${ref.sessionId.slice(0, 8)}-${backupStamp(new Date())}`
+  const dest = path.join(destRoot, label)
+  await mkdir(dest, { recursive: true })
+  if (found.jsonl) await cp(found.jsonl, path.join(dest, path.basename(found.jsonl)), { force: true })
+  if (found.subdir) await cp(found.subdir, path.join(dest, ref.sessionId), { recursive: true, force: true })
+  return { dir: dest, files: (found.jsonl ? 1 : 0) + (found.subdir ? 1 : 0) }
 }
 
 /**
@@ -644,7 +728,14 @@ export async function deleteProjectByCwd(
       await rm(d, { recursive: true, force: true })
     }
     const reg = await removeRegisteredProject(cwd, opts?.backupDir)
-    if (opts?.backupDir && backupPaths.length) await pruneProjectBackups(opts.backupDir)
+    if (opts?.backupDir && backupPaths.length) {
+      await pruneBackups(
+        opts.backupDir,
+        DELETED_PROJECTS_BACKUP_SUBDIR,
+        PROJECT_BACKUP_KEEP,
+        PROJECT_BACKUP_MAX_AGE_DAYS
+      )
+    }
     return {
       ok: true,
       removedSessions,

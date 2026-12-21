@@ -1,12 +1,12 @@
 {
   "name": "cc-go",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "CC Go — Claude Code CLI 宿主桌面应用（复用 ~/.claude 配置与会话）",
   "type": "module",
   "main": "./out/main/index.js",
   "author": "cc-go",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -28,8 +28,10 @@
     "check:developer": "electron scripts/check-developer.cjs",
     "check:md": "node scripts/check-markdown.mjs",
     "test:delproj": "node scripts/test-delete-project.mjs",
+    "test:delsess": "node scripts/test-delete-session.mjs",
     "test:project-data": "node scripts/test-project-data.mjs",
     "test:sync": "node scripts/test-session-grouping.mjs",
+    "test": "npm run test:sync && npm run test:delproj && npm run test:delsess && npm run test:project-data && npm run check:md",
     "dist:win": "node scripts/make-icon.mjs && npm run build && electron-builder --win --config electron-builder.yml"
   },
   "dependencies": {
