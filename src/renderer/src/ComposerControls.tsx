@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EffortLevelName, ModelOption, PermissionModeName } from '../../shared/types'
 import { T } from './i18n'
+import { composerRuntimeMetrics } from './composerMetrics'
 import './composer.css'
 
 export const EFFORT_LABEL: Record<EffortLevelName, string> = {
@@ -412,6 +413,8 @@ export interface ContextStatusLineProps {
   /** 本轮已流式输出的字符数（估算实时速度用） */
   streamedChars: number
   turnStartedAt: number | null
+  /** 第一个流式输出的时间戳（ms）；与输入框 placeholder 共用同一套 TTFT/TPS 指标 */
+  firstTokenAt?: number | null
   /** system:status 阶段提示（如「压缩上下文…」），null 表示无 */
   phase?: string | null
   /** system:thinking_tokens 估算的思考 token 数（0 表示未在思考） */
@@ -419,7 +422,7 @@ export interface ContextStatusLineProps {
 }
 
 export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Element | null {
-  const { usage, busy, streamedChars, turnStartedAt, phase, thinkingTokens } = props
+  const { usage, busy, streamedChars, turnStartedAt, phase, thinkingTokens, firstTokenAt } = props
   const [open, setOpen] = useState(false)
   const [, setTick] = useState(0)
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -441,13 +444,19 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
   const percent = Math.round(ratio * 100)
   const level = percent >= 90 ? 'high' : percent >= 70 ? 'warn' : 'ok'
 
-  // 估算实时速度：流式字符 ≈ 3 字符/token
-  const liveRate =
-    busy && turnStartedAt && streamedChars > 40
-      ? Math.max(1, Math.round(streamedChars / 3 / Math.max(0.6, (Date.now() - turnStartedAt) / 1000)))
-      : 0
+  // 运行中实时 TPS：与输入框 placeholder 共用 composerMetrics（从第一个 token 算起）
+  const liveMetrics = busy
+    ? composerRuntimeMetrics({
+        busy,
+        startedAt: turnStartedAt,
+        firstTokenAt: firstTokenAt ?? null,
+        streamedChars,
+        reportedOutputTokens: usage.outputTokens
+      })
+    : undefined
+  const liveRate = liveMetrics?.tps ?? 0
   const rate = busy ? liveRate : (usage.throughput ?? 0)
-  const rateEstimated = busy && !!liveRate
+  const rateEstimated = busy && !!liveRate && !!liveMetrics?.estimated
 
   const ctxText =
     ctxTokens !== undefined

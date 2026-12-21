@@ -101,6 +101,11 @@ export const EN: Record<string, string> = {
   '上一条建议': 'Previous suggestion',
   '下一条建议': 'Next suggestion',
   '正在回复…（可继续输入，会排队）': 'Replying… (you can keep typing — messages are queued)',
+  // 运行中的实时指标（输入框 placeholder）
+  '正在测量 TTFT… · TPS —': 'Measuring TTFT… · TPS —',
+  'TTFT {seconds}s · 正在测量 TPS…': 'TTFT {seconds}s · measuring TPS…',
+  'TTFT {seconds}s · TPS {tps} tokens/s': 'TTFT {seconds}s · TPS {tps} tokens/s',
+  'TTFT {seconds}s · TPS ≈{tps} tokens/s': 'TTFT {seconds}s · TPS ≈{tps} tokens/s',
   '继续「{name}」…': 'Continue "{name}"…',
   '输入消息，/ 唤起命令，@ 引用文件': 'Type a message, / for commands, @ to reference files',
   '编辑': 'Edit',

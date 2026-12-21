@@ -40,6 +40,7 @@ import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
 import { ContextStatusLine, ModelThinkingChip, PermissionChip } from './ComposerControls'
 import { setLocale, T } from './i18n'
+import { COMPOSER_METRICS_REFRESH_MS, composerRuntimeMetrics } from './composerMetrics'
 import type { UsageSnapshot } from './ComposerControls'
 
 type Item = ChatItem
@@ -135,6 +136,8 @@ export function App(): React.JSX.Element {
   const [usage, setUsage] = useState<UsageSnapshot>({})
   const [streamedChars, setStreamedChars] = useState(0)
   const [turnStartedAt, setTurnStartedAt] = useState<number | null>(null)
+  const [firstTokenAt, setFirstTokenAt] = useState<number | null>(null)
+  const [, setMetricsTick] = useState(0)
   const [sugIndex, setSugIndex] = useState(0)
   const [sugDismissed, setSugDismissed] = useState(false)
   const [phase, setPhase] = useState<string | null>(null)
@@ -152,6 +155,13 @@ export function App(): React.JSX.Element {
 
   const busy = !!queue.active
   const occupied = busy || queue.waiting.length > 0
+
+  // 运行中每秒重算一次 TTFT / TPS（输入框 placeholder 用，参考 PI-Desktop）
+  useEffect(() => {
+    if (!busy) return
+    const id = window.setInterval(() => setMetricsTick((t) => t + 1), COMPOSER_METRICS_REFRESH_MS)
+    return () => window.clearInterval(id)
+  }, [busy])
   const interrupt = async (): Promise<void> => {
     if (!delivery.interrupt() || !startedRef.current) return
     try { await window.cc.interrupt() }
@@ -322,14 +332,18 @@ export function App(): React.JSX.Element {
           return
         case 'text-delta':
           setStreamedChars((n) => n + ev.text.length)
+          setFirstTokenAt((t) => t ?? Date.now())
           // 开始出正文 → 不再处于思考阶段
           setThinkingTokens((n) => (n === 0 ? n : 0))
           setItems((prev) => appendDelta(prev, 'text', ev.text))
           return
         case 'thinking-delta':
+          setStreamedChars((n) => n + ev.text.length)
+          setFirstTokenAt((t) => t ?? Date.now())
           setItems((prev) => appendDelta(prev, 'thinking', ev.text))
           return
         case 'tool-use': {
+          setFirstTokenAt((t) => t ?? Date.now())
           const child: Item = { kind: 'tool', id: nextId(), callId: ev.id, name: ev.name, input: ev.input }
           if (ev.parentToolUseId) {
             setItems((prev) => addToToolChildren(prev, ev.parentToolUseId as string, child))
@@ -667,6 +681,7 @@ export function App(): React.JSX.Element {
       setPhase(null)
       setThinkingTokens(0)
       setTurnStartedAt(Date.now())
+      setFirstTokenAt(null)
       const label = files.length ? T('[附件 {names}]', { names: files.map(f=>f.name).join(', ') }) : ''
       const shown = [text,label].filter(Boolean).join('\n')
       const userId = nextId()
@@ -1068,6 +1083,29 @@ export function App(): React.JSX.Element {
       ? suggestion.slice(input.length)
       : ''
   const showPlaceholderSuggestion = !input && !sugDismissed && !!suggestion
+  // 运行中实时指标（TTFT / TPS）：拼成输入框 placeholder，参考 PI-Desktop
+  const liveMetrics = composerRuntimeMetrics({
+    busy,
+    startedAt: turnStartedAt,
+    firstTokenAt,
+    streamedChars,
+    reportedOutputTokens: usage.outputTokens
+  })
+  const runtimeHint = !busy
+    ? ''
+    : !liveMetrics || liveMetrics.ttftMs === undefined
+      ? T('正在测量 TTFT… · TPS —')
+      : liveMetrics.tps === undefined
+        ? T('TTFT {seconds}s · 正在测量 TPS…', { seconds: (liveMetrics.ttftMs / 1000).toFixed(1) })
+        : liveMetrics.estimated
+          ? T('TTFT {seconds}s · TPS ≈{tps} tokens/s', {
+              seconds: (liveMetrics.ttftMs / 1000).toFixed(1),
+              tps: liveMetrics.tps
+            })
+          : T('TTFT {seconds}s · TPS {tps} tokens/s', {
+              seconds: (liveMetrics.ttftMs / 1000).toFixed(1),
+              tps: liveMetrics.tps
+            })
   const cycleSuggestion = (dir: number): void => {
     if (!suggestionList.length) return
     setSugIndex((i) => (i + dir + suggestionList.length) % suggestionList.length)
@@ -1390,7 +1428,7 @@ export function App(): React.JSX.Element {
                     showPlaceholderSuggestion || ghostSuffix
                       ? ''
                       : busy
-                        ? T('正在回复…（可继续输入，会排队）')
+                        ? runtimeHint || T('正在回复…（可继续输入，会排队）')
                         : activeSessionId
                           ? T('继续「{name}」…', { name: activeSummary?.title ?? activeSessionId.slice(0, 8) })
                           : T('输入消息，/ 唤起命令，@ 引用文件')
@@ -1530,6 +1568,7 @@ export function App(): React.JSX.Element {
                 busy={busy}
                 streamedChars={streamedChars}
                 turnStartedAt={turnStartedAt}
+                firstTokenAt={firstTokenAt}
                 phase={phase}
                 thinkingTokens={thinkingTokens}
               />
