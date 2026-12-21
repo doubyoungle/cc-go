@@ -45,4 +45,10 @@ jobs:
           Set-Location release
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $installer" | Set-Content "$installer.sha256" -Encoding utf8NoBOM
-          gh release create $env:GITHUB_REF_NAME $installer "$installer.sha256" --verify-tag --title "CC Go v$version" --generate-notes
+          gh release view $env:GITHUB_REF_NAME --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # 同名 release 已存在（例如移动 / 重推 tag）：只覆盖资产，不重复创建
+            gh release upload $env:GITHUB_REF_NAME $installer "$installer.sha256" --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME $installer "$installer.sha256" --verify-tag --title "CC Go v$version" --generate-notes
+          }
