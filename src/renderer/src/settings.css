@@ -262,3 +262,18 @@ kbd {
   white-space: nowrap;
   font-size: 11.5px;
 }
+
+/* 当前会话能力（设置 → 模型与供应商 下半部分） */
+.set-capability {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.set-capability h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}

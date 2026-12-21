@@ -22,7 +22,7 @@ app.once('browser-window-created', (_, win) => {
   for (const [channel, value] of Object.entries({
     'sessions:list': { projects:[{ name:'Sample',cwd:root,sessions:[s],lastModified:42 }],total:1,hasMore:false },
     'sessions:messages': fixture,
-    'sessions:search': { count:1,snippet:'answer = 42' }
+    'sessions:searchAll': [{ sessionId: 'qa', snippet: 'answer = 42', count: 1 }]
   })) {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, () => value)

@@ -79,7 +79,7 @@ npm run dev
 | --- | --- |
 | `npm run typecheck` | 检查主进程与界面代码的类型 |
 | `npm run build` | 构建应用到 `out/` |
-| `npm test` | 依次跑 5 个无 GUI 回归套件（会话分组 / 删除项目备份 / 删除会话备份 / 登记表清理恢复 / Markdown 渲染） |
+| `npm test` | 依次跑 7 个无 GUI 回归套件（会话分组 / 删除项目备份 / 删除会话备份 / 搜索索引 / 能力清单 / 登记表清理恢复 / Markdown 渲染） |
 | `npm run test:project-data` | 在临时目录验证登记清理、备份和恢复 |
 | `npm run dist:win` | 生成 Windows x64 安装包到 `release/` |
 

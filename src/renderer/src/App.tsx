@@ -13,6 +13,7 @@ import type {
   ProjectGroup,
   SessionListResult,
   SessionSummary,
+  SessionCapabilities,
   ThemeMode
 } from '../../shared/types'
 import { CopyMessage, ExecutionRun, readingRows, SidebarGrip } from './Reading'
@@ -84,6 +85,7 @@ export function App(): React.JSX.Element {
   const [effort, setEffort] = useState<EffortLevelName>('high')
   const [permissionMode, setPermissionMode] = useState<PermissionModeName>('default')
   const [slashCommands, setSlashCommands] = useState<string[]>([])
+  const [capabilities, setCapabilities] = useState<SessionCapabilities | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [palette, setPalette] = useState<PaletteState>(null)
   const {state: queue, actions: delivery} = useMessageQueue()
@@ -304,6 +306,11 @@ export function App(): React.JSX.Element {
             setSlashCommands((ev.slashCommands ?? []).filter((c) => !terminal.has(c)))
             const m = ev.permissionMode as PermissionModeName | undefined
             if (m && PERMISSION_MODES.some((p) => p.value === m)) setPermissionMode(m)
+            setCapabilities({
+              mcpServers: ev.mcpServers ?? [],
+              agents: ev.agents ?? [],
+              skills: ev.skills ?? []
+            })
           }
           return
         case 'text-delta':
@@ -1658,6 +1665,7 @@ export function App(): React.JSX.Element {
         }} />}
       {exportSession && <ExportDialog session={exportSession} close={() => setExportSession(null)} />}
       <SettingsDialog
+        capabilities={capabilities}
         open={settingsOpen}
         settings={settings}
         preflight={preflight}

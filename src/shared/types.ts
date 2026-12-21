@@ -190,6 +190,13 @@ export interface PermissionRequestPayload {
   destinations: PermissionDestinationOption[]
 }
 
+/** 当前会话 init 事件报告的能力清单（MCP 服务器 / 子代理 / 技能） */
+export interface SessionCapabilities {
+  mcpServers: Array<{ name: string; status?: string }>
+  agents: string[]
+  skills: string[]
+}
+
 export type AgentEvent =
   | {
       type: 'init'
@@ -202,6 +209,12 @@ export type AgentEvent =
       permissionMode?: string
       cliVersion?: string
       apiKeySource?: string
+      /** CLI 报告的 MCP 服务器（来自 init 的 mcp_servers） */
+      mcpServers?: Array<{ name: string; status?: string }>
+      /** init 里的 agents 名字 */
+      agents?: string[]
+      /** init 里的 skills 名字 */
+      skills?: string[]
     }
   | { type: 'text-delta'; text: string }
   | { type: 'thinking-delta'; text: string }
@@ -274,13 +287,22 @@ export type AgentEvent =
   | { type: 'model-changed'; model: string }
   | { type: 'effort-changed'; effort: string }
 
+/** Ctrl+K 正文搜索的一次命中（主进程按会话聚合） */
+export interface SessionSearchHit {
+  sessionId: string
+  /** 命中处的片段（前后各取若干字符） */
+  snippet: string
+  /** 命中的消息条数 */
+  count: number
+}
+
 export interface CcApi {
   getPreflight: () => Promise<PreflightSnapshot>
   pickDirectory: () => Promise<string | null>
 
   // 会话与项目
   listSessions: (opts?: { limit?: number; offset?: number }) => Promise<SessionListResult>
-  searchMessages: (ref: SessionRef, query: string) => Promise<{ snippet: string; count: number } | null>
+  searchSessions: (query: string) => Promise<SessionSearchHit[]>
   saveCode: (language: string, code: string) => Promise<boolean>
   openSource: (file: string, editor: 'default' | 'vscode') => Promise<MutationResult>
   saveConversation: (title: string, html: string) => Promise<string | null>

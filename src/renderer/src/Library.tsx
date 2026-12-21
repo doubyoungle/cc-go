@@ -73,29 +73,27 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
     session, cwd: p.cwd, project: aliases.get(p.cwd.toLowerCase()) || p.name
   }))).sort((a,b) => b.session.lastModified - a.session.lastModified), [projects, aliases])
 
+  // 正文搜索改走主进程索引（一次 IPC 返回所有会话的命中），不再每个会话各调一次
   useEffect(() => {
     let stop = false
     setMatches(new Map())
     if (!catalog.length) return
     if (!query) { setStatus(''); return }
     setStatus('正在搜索正文…')
-    async function scan(): Promise<void> {
-      const found = new Map<string, {snippet: string; count: number}>()
-      let errors = 0
-      for (let i = 0; i < catalog.length && !stop; i += 3) {
-        await Promise.all(catalog.slice(i, i + 3).map(async ({ session }) => {
-          try {
-            const result = await window.cc.searchMessages({ sessionId: session.sessionId, dir: session.cwd }, query)
-            if (result) found.set(session.sessionId, result)
-          } catch { errors++ }
-        }))
-        if (stop) return
-        setMatches(new Map(found))
-        setStatus('搜索正文 ' + Math.min(i + 3, catalog.length) + ' / ' + catalog.length)
-      }
-      if (!stop) setStatus(errors ? errors + ' 个会话无法读取' : '')
-    }
-    const timer = window.setTimeout(() => void scan(), 260)
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const hits = await window.cc.searchSessions(query)
+          if (stop) return
+          const found = new Map<string, {snippet: string; count: number}>()
+          for (const h of hits) found.set(h.sessionId, { snippet: h.snippet, count: h.count })
+          setMatches(found)
+          setStatus('')
+        } catch {
+          if (!stop) setStatus('搜索失败')
+        }
+      })()
+    }, 200)
     return () => { stop = true; clearTimeout(timer) }
   }, [catalog, query])
 

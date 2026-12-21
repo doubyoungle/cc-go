@@ -4,7 +4,13 @@ import { ProjectData } from './ProjectData'
  * 原则：只放「本应用自己的偏好」；~/.claude 里的模型 / 供应商 / 认证一律只读展示并指向来源文件。
  */
 import { useEffect, useRef, useState } from 'react'
-import type { AppSettings, DiagnosticsSnapshot, PreflightSnapshot, ThemeMode } from '../../shared/types'
+import type {
+  AppSettings,
+  DiagnosticsSnapshot,
+  PreflightSnapshot,
+  SessionCapabilities,
+  ThemeMode
+} from '../../shared/types'
 import { THEME_LABEL } from './TitleBar'
 import './settings.css'
 
@@ -40,6 +46,8 @@ export interface SettingsDialogProps {
   settings: AppSettings
   preflight: PreflightSnapshot | null
   snapshot: DiagnosticsSnapshot | null
+  /** 当前会话 init 报告的能力清单（MCP 服务器 / 子代理 / 技能）；未开始会话时为 null */
+  capabilities?: SessionCapabilities | null
   onChange: (patch: Partial<AppSettings>) => void | Promise<void>
   onOpenPath: (target: string) => void
   onOpenExternal: (url: string) => void
@@ -48,7 +56,7 @@ export interface SettingsDialogProps {
 }
 
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | null {
-  const { open, settings, preflight, snapshot } = props
+  const { open, settings, preflight, snapshot, capabilities } = props
   const [tab, setTab] = useState<TabId>('general')
   const dialogRef = useRef<HTMLDivElement | null>(null)
 
@@ -249,6 +257,33 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                       系统 {preflight?.cli.systemVersion ?? '—'} · SDK 自带 {preflight?.cli.bundledCliVersion ?? '—'}
                     </code>
                   </div>
+                </div>
+                <div className="set-capability">
+                  <h3>当前会话能力</h3>
+                  {capabilities ? (
+                    <div className="set-kv">
+                      <div>
+                        <span>MCP 服务器</span>
+                        <code>
+                          {capabilities.mcpServers.length
+                            ? capabilities.mcpServers
+                                .map((s) => (s.status ? `${s.name}（${s.status}）` : s.name))
+                                .join(' · ')
+                            : '（无）'}
+                        </code>
+                      </div>
+                      <div>
+                        <span>子代理</span>
+                        <code>{capabilities.agents.length ? capabilities.agents.join(' · ') : '（无）'}</code>
+                      </div>
+                      <div>
+                        <span>技能</span>
+                        <code>{capabilities.skills.length ? capabilities.skills.join(' · ') : '（无）'}</code>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="set-hint">开始一次对话后，这里会显示该会话可用的 MCP 服务器、子代理和技能。</p>
+                  )}
                 </div>
               </>
             )}

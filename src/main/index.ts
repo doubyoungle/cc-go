@@ -33,6 +33,7 @@ import { appSettingsPath, applyThemeSource, getSettings, updateSettings } from '
 import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
 import { resolveClaudeExecutable } from './binary'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
+import { searchAllSessions } from './search'
 import {
   DELETED_PROJECTS_BACKUP_SUBDIR,
   deleteProjectByCwd,
@@ -275,20 +276,9 @@ function registerIpc(): void {
   )
 
   registerCodeActions()
-  ipcMain.handle('sessions:search', async (_event, ref: SessionRef, query: string) => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return null
-    let count = 0
-    let snippet = ''
-    for (const item of await loadSessionItems(ref, false)) {
-      if (item.kind !== 'assistant' && item.kind !== 'user') continue
-      const at = item.text.toLowerCase().indexOf(needle)
-      if (at < 0) continue
-      count++
-      if (!snippet) snippet = (at > 35 ? '…' : '') + item.text.slice(Math.max(0, at - 35), at + needle.length + 70)
-    }
-    return count ? { snippet, count } : null
-  })
+
+  // Ctrl+K 正文搜索：主进程索引一次返回所有命中（见 src/main/search.ts）
+  ipcMain.handle('sessions:searchAll', (_event, query: string) => searchAllSessions(query))
 
   ipcMain.handle('sessions:saveHtml', async (event, title: string, html: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)

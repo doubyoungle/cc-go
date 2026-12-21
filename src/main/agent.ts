@@ -2,6 +2,7 @@
  * M0 会话宿主：包装官方 Agent SDK 的 query()，把 stream-json 事件归一化成
  * 渲染层可直接消费的 AgentEvent，并把权限提示通过回调交回 UI。
  */
+import { namesFromInit, mcpServersFromInit } from './capabilities'
 import {
   query,
   type PermissionMode,
@@ -134,6 +135,8 @@ export interface AgentHostOptions {
   onEvent: (event: AgentEvent) => void
   requestPermission: (prompt: PermissionPrompt) => Promise<PermissionDecisionResult>
 }
+
+// 能力清单（mcp_servers / agents / skills）的归一化在 ./capabilities，见文件顶部 import
 
 export class AgentHost {
   private readonly queue = new PromptStream()
@@ -331,7 +334,10 @@ export class AgentHost {
               : [],
             permissionMode: m.permissionMode as string | undefined,
             cliVersion: m.claude_code_version as string | undefined,
-            apiKeySource: m.apiKeySource as string | undefined
+            apiKeySource: m.apiKeySource as string | undefined,
+            mcpServers: mcpServersFromInit(m.mcp_servers),
+            agents: namesFromInit(m.agents),
+            skills: namesFromInit(m.skills)
           })
         } else if (subtype === 'api_error') {
           const error = m.error as { message?: string } | undefined

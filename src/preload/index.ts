@@ -30,7 +30,7 @@ const api: CcApi = {
   // 会话与项目
   listSessions: (opts?: { limit?: number; offset?: number }): Promise<SessionListResult> =>
     ipcRenderer.invoke('sessions:list', opts),
-  searchMessages: (ref, query) => ipcRenderer.invoke('sessions:search', ref, query),
+  searchSessions: (query: string) => ipcRenderer.invoke('sessions:searchAll', query),
   saveCode: (language, code) => ipcRenderer.invoke('code:save', language, code),
   openSource: (file, editor) => ipcRenderer.invoke('code:open', file, editor),
   saveConversation: (title, html) => ipcRenderer.invoke('sessions:saveHtml', title, html),
