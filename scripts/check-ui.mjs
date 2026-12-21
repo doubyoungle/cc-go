@@ -271,7 +271,8 @@ const EXPR = `(async () => {
   key('d', { ctrlKey: true });
   await sleep(250);
   out.diagOpenByShortcut = !!document.querySelector('.modal-diag');
-  key('d', { ctrlKey: true });
+  // 当前版本：弹窗打开时全局快捷键让位给浮层（Esc 关闭），所以再按 Ctrl+D 不会关闭
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   await sleep(120);
   out.diagToggledOff = !document.querySelector('.modal-diag');
   key('l', { ctrlKey: true });
@@ -309,11 +310,11 @@ const EXPR = `(async () => {
     await sleep(150);
     out.settingsClosedByEsc = !document.querySelector('.settings-dialog');
   }
-  // Ctrl+, 打开再关
+  // Ctrl+, 打开设置浮窗（弹窗打开时全局快捷键让位给浮层，用 Esc 关闭）
   key(',', { ctrlKey: true });
   await sleep(250);
   out.settingsOpenByShortcut = !!document.querySelector('.settings-dialog');
-  key(',', { ctrlKey: true });
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   await sleep(150);
   out.settingsToggledOff = !document.querySelector('.settings-dialog');
   // 兜底：无论设置浮窗是否开着，确保关干净，避免影响后续断言
@@ -355,8 +356,6 @@ const EXPR = `(async () => {
   out.composerWidth = stack ? Math.round(stack.getBoundingClientRect().width) : null;
   out.composerSelects = document.querySelectorAll('.composer-toolbar select').length;
   out.hasSendBtn = !!document.querySelector('.send-btn');
-  const thread = document.querySelector('.thread');
-  out.threadMaxWidth = thread ? getComputedStyle(thread).maxWidth : null;
   const clickSession = async (i) => {
     const el = document.querySelectorAll('.session-main')[i];
     if (!el) return false;
@@ -372,14 +371,16 @@ const EXPR = `(async () => {
       if (!(await clickSession(i))) break;
     }
   }
-  if (thread) {
+  const thread = document.querySelector('.thread');
+  out.threadMaxWidth = thread ? getComputedStyle(thread).maxWidth : null;
+  const threadParent = thread ? thread.parentElement : null;
+  if (thread && threadParent) {
     const r = thread.getBoundingClientRect();
-    const parent = thread.parentElement;
-    const pLeft = parent.getBoundingClientRect().left;
+    const pLeft = threadParent.getBoundingClientRect().left;
     out.threadWidth = Math.round(r.width);
     out.threadLeftGap = Math.round(r.left - pLeft);
     // 用 clientWidth 排除滚动条占位（scrollbar-gutter），测的是内容区居中
-    out.threadRightGap = Math.round(pLeft + parent.clientWidth - r.right);
+    out.threadRightGap = Math.round(pLeft + threadParent.clientWidth - r.right);
   }
   out.rows = {
     user: document.querySelectorAll('.row.user').length,
@@ -588,11 +589,11 @@ const check = (name, cond, extra = '') => checks.push({ name, ok: !!cond, extra 
 if (parsed && !parsed.error) {
   check('标题栏 46px 且为拖拽区', parsed.hasTitlebar && parsed.titlebarHeight === '46px' && parsed.appRegion === 'drag', `${parsed.titlebarHeight}/${parsed.appRegion}`)
   check('窗口控制 3 按钮', parsed.windowBtns === 3, String(parsed.windowBtns))
-  check('标题栏按钮包含 诊断/主题/设置', (parsed.titleBtns || []).length === 3 && (parsed.titleBtns || []).some((t) => t.startsWith('设置')), JSON.stringify(parsed.titleBtns))
+  check('标题栏按钮包含 会话内查找/诊断/主题/设置', (parsed.titleBtns || []).length === 4 && ['查找', '诊断', '主题', '设置'].every((k) => (parsed.titleBtns || []).some((t) => String(t).includes(k))), JSON.stringify(parsed.titleBtns))
   check('Ctrl+B 折叠/展开侧栏', String(parsed.collapsedClass).includes('sidebar-collapsed') && parsed.sidebarDisplay === 'none' && !String(parsed.restoredClass).includes('sidebar-collapsed'))
   check('侧栏项目/会话可展开', parsed.projectCount > 0 && parsed.sessionCount > 0, `${parsed.projectCount} 项目 / ${parsed.sessionCount} 会话`)
   check('会话右键菜单与 Esc 关闭', parsed.menuOpen && parsed.menuClosed && (parsed.menuItems || []).includes('从此处分叉'), JSON.stringify(parsed.menuItems))
-  check('项目右键菜单项与 PI-Desktop 一致（打开文件夹/编辑项目/置顶/归档/复制/危险操作）', parsed.projectMenuOpen === true && JSON.stringify(parsed.projectMenuItems) === JSON.stringify(['打开文件夹', '编辑项目', '置顶项目', '归档项目', '复制', '危险操作']) && parsed.projectMenuClosed === true, JSON.stringify(parsed.projectMenuItems))
+  check('项目右键菜单项（记录文件夹/打开文件夹/编辑项目/置顶/归档/复制/危险操作）', parsed.projectMenuOpen === true && JSON.stringify(parsed.projectMenuItems) === JSON.stringify(['打开项目会话记录文件夹', '打开文件夹', '编辑项目', '置顶项目', '归档项目', '复制', '危险操作']) && parsed.projectMenuClosed === true, JSON.stringify(parsed.projectMenuItems))
   check('项目菜单二级子菜单：复制 ▸ 名称/路径、危险操作 ▸ 删除项目', JSON.stringify(parsed.projectSubCopy) === JSON.stringify(['复制项目名称', '复制项目路径']) && JSON.stringify(parsed.projectSubDanger) === JSON.stringify(['删除项目']), JSON.stringify({ copy: parsed.projectSubCopy, danger: parsed.projectSubDanger }))
   check('删除项目确认对话框（PI 文案 + 不删磁盘文件夹 + Esc 关闭）', typeof parsed.projectDeleteDialog === 'string' && /删除项目/.test(parsed.projectDeleteDialog) && /此操作无法撤销/.test(parsed.projectDeleteDialog) && /个会话及其对话记录将被永久删除/.test(parsed.projectDeleteDialog) && /磁盘上的文件夹不会被删除/.test(parsed.projectDeleteDialog) && JSON.stringify(parsed.projectDeleteButtons) === JSON.stringify(['取消', '删除项目']) && parsed.projectDeleteDialogClosed === true, JSON.stringify({ buttons: parsed.projectDeleteButtons, dialog: (parsed.projectDeleteDialog || '').slice(0, 60) }))
   check('编辑项目对话框（显示名称 + 项目文件夹 + 保存更改）', !!parsed.projectEditDialog && parsed.projectEditDialog.title === '编辑项目' && parsed.projectEditDialog.path.length > 0 && parsed.projectEditDialog.value.length > 0 && JSON.stringify(parsed.projectEditDialog.buttons) === JSON.stringify(['取消', '保存更改']) && parsed.projectEditDialogClosed === true, JSON.stringify(parsed.projectEditDialog))
@@ -610,12 +611,12 @@ if (parsed && !parsed.error) {
   check('诊断中心「预检」页展示环境预检', (parsed.diagTabs || []).some((t) => t.startsWith('预检')) && /设置文件/.test(parsed.diagPreflightKv || ''), (parsed.diagPreflightKv || '').slice(0, 60))
   check('诊断快照含 Electron/设置路径', /Electron/.test(parsed.diagKv || '') && /settings\.json/.test(parsed.diagKv || ''), (parsed.diagKv || '').slice(0, 80))
   check('诊断中心 Esc 关闭', parsed.diagClosedByEsc === true)
-  check('Ctrl+D 开关诊断中心', parsed.diagOpenByShortcut === true && parsed.diagToggledOff === true)
+  check('Ctrl+D 打开诊断中心（Esc 关闭）', parsed.diagOpenByShortcut === true && parsed.diagToggledOff === true)
   check('Ctrl+L 聚焦输入框', parsed.focusedTag === 'TEXTAREA', String(parsed.focusedTag))
   check('设置浮窗：左导航 7 个分类 + role=dialog + Esc 关闭', parsed.hasSettingsBtn === true && parsed.settingsOpen === true && parsed.settingsRole === 'dialog' && JSON.stringify(parsed.settingsTabs) === JSON.stringify(['通用', '对话', '侧栏与项目', '快捷键', '模型与供应商', '路径与数据', '关于']) && parsed.settingsClosedByEsc === true, JSON.stringify(parsed.settingsTabs))
   check('设置开关即时生效并持久化（通用 tab 的关闭到托盘）', parsed.settingsToggle && parsed.settingsToggle.before !== parsed.settingsToggle.after && parsed.settingsToggle.restored === parsed.settingsToggle.before, JSON.stringify(parsed.settingsToggle))
   check('设置内容：快捷键表 + 关于页版本信息', (parsed.settingsShortcuts || 0) >= 6 && /CC Go/.test(parsed.settingsAbout || '') && /Electron/.test(parsed.settingsAbout || ''), JSON.stringify({ shortcuts: parsed.settingsShortcuts, about: (parsed.settingsAbout || '').slice(0, 80) }))
-  check('Ctrl+, 开关设置浮窗', parsed.settingsOpenByShortcut === true && parsed.settingsToggledOff === true)
+  check('Ctrl+, 打开设置浮窗（Esc 关闭）', parsed.settingsOpenByShortcut === true && parsed.settingsToggledOff === true)
   check('通知开关可切换并持久化', parsed.notifToggle && parsed.notifToggle.before !== parsed.notifToggle.after && parsed.notifToggle.persisted === (parsed.notifToggle.after === 'true') && parsed.notifRestored === (parsed.notifToggle.before === 'true'), JSON.stringify(parsed.notifToggle))
   check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === (parsed.trayToggle.before === 'true'), JSON.stringify(parsed.trayToggle))
   check('消息行启用 content-visibility', parsed.contentVisibility === 'auto', String(parsed.contentVisibility))
