@@ -74,3 +74,41 @@ export function composerRuntimeMetrics(input: ComposerMetricsInput): ComposerRun
     tokens > 0 && streamMs >= MIN_STREAM_MS ? Math.max(1, Math.round(tokens / (streamMs / 1000))) : undefined
   return tps === undefined ? { ttftMs, estimated } : { ttftMs, tps, estimated }
 }
+
+/**
+ * 一次模型响应的「流式片段」：从第一个 delta 开始累计字符，响应结束（收到 assistant 消息）后冻结。
+ * 生成速度按片段算，而不是按整轮算 —— 一整轮里夹着工具执行 / 等授权的时间（几十秒到几分钟），
+ * 拿整轮墙钟去除只会得到 1 tokens/s 这种假数字。
+ */
+export interface StreamSegment {
+  startedAt: number
+  /** 最后一个 delta 的时间戳；片段结束后不再变化 */
+  updatedAt: number
+  chars: number
+  /** 响应已结束（收到 assistant 消息 / result）：冻结速度 */
+  ended?: boolean
+}
+
+/** 新增一段流式输出字符；已结束的片段之后再输出 → 开一个新片段 */
+export function growStreamSegment(seg: StreamSegment | null, chars: number, now: number): StreamSegment {
+  if (!seg || seg.ended) return { startedAt: now, updatedAt: now, chars }
+  return { ...seg, chars: seg.chars + chars, updatedAt: now }
+}
+
+/** 响应结束：冻结片段（不再累加时间） */
+export function endStreamSegment(seg: StreamSegment | null): StreamSegment | null {
+  return seg && !seg.ended ? { ...seg, ended: true } : seg
+}
+
+/**
+ * 当前（或刚结束的）片段的生成速度：本段已流式字符估算 token ÷ 本段流式时长。
+ * 太短（<250ms）或还没输出 → undefined；始终是估算值（assistant 消息的 output_tokens 在流式模式下为 0）。
+ */
+export function streamingTps(seg: StreamSegment | null | undefined, now: number = Date.now()): number | undefined {
+  if (!seg || seg.chars <= 0) return undefined
+  const tokens = estimateTokensFromChars(seg.chars)
+  const end = seg.ended ? seg.updatedAt : Math.max(seg.updatedAt, now)
+  const span = end - seg.startedAt
+  if (tokens <= 0 || span < MIN_STREAM_MS) return undefined
+  return Math.max(1, Math.round(tokens / (span / 1000)))
+}

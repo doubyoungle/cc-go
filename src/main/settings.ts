@@ -22,7 +22,8 @@ const DEFAULTS: AppSettings = {
   compactSessions: true,
   sendKey: 'enter',
   language: 'zh-CN',
-  autoCheckUpdates: true
+  autoCheckUpdates: true,
+  modelContextWindows: {}
 }
 
 export function appSettingsPath(): string {
@@ -39,6 +40,16 @@ function stringRecord(raw: unknown): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof v === 'string' && v.trim()) out[k] = v
+  }
+  return out
+}
+
+/** 正数数值映射（模型 id → 上下文窗口 token 数） */
+function numberRecord(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = Math.round(v)
   }
   return out
 }
@@ -61,7 +72,8 @@ function coerce(raw: unknown): AppSettings {
     showArchived: typeof o.showArchived === 'boolean' ? o.showArchived : DEFAULTS.showArchived,
     sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey,
     language: o.language === 'en-US' ? 'en-US' : DEFAULTS.language,
-    autoCheckUpdates: o.autoCheckUpdates !== false
+    autoCheckUpdates: o.autoCheckUpdates !== false,
+    modelContextWindows: numberRecord(o.modelContextWindows)
   }
 }
 

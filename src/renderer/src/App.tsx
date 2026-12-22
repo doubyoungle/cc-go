@@ -5,6 +5,7 @@ import type {
   ChatItem,
   EffortLevelName,
   MenuAction,
+  ModelCallUsage,
   PermissionDestination,
   PermissionModeName,
   PermissionRequestPayload,
@@ -15,11 +16,13 @@ import type {
   SessionSummary,
   SessionCapabilities,
   ThemeMode,
+  TurnMetrics,
   UpdateState
 } from '../../shared/types'
 import { CopyMessage, ExecutionRun, readingRows, SidebarGrip } from './Reading'
 import { MessageQueue, useMessageQueue } from './MessageQueue'
 import { TurnSummary, turnTools } from './TurnSummary'
+import { TurnUsageCapsule } from './TurnUsageCapsule'
 import './tasks.css'
 import './reading.css'
 import './developer.css'
@@ -40,7 +43,16 @@ import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
 import { ContextStatusLine, ModelThinkingChip, PermissionChip } from './ComposerControls'
 import { setLocale, T } from './i18n'
-import { COMPOSER_METRICS_REFRESH_MS, composerRuntimeMetrics } from './composerMetrics'
+import {
+  COMPOSER_METRICS_REFRESH_MS,
+  composerRuntimeMetrics,
+  endStreamSegment,
+  growStreamSegment,
+  streamingTps,
+  type StreamSegment
+} from './composerMetrics'
+import { clearContextUsage, mergeUsage, resetTurnUsage } from './usageState'
+import { turnUsageBreakdown } from './turnUsage'
 import type { UsageSnapshot } from './ComposerControls'
 
 type Item = ChatItem
@@ -126,7 +138,8 @@ export function App(): React.JSX.Element {
     compactSessions: true,
     sendKey: 'enter',
     language: 'zh-CN',
-    autoCheckUpdates: true
+    autoCheckUpdates: true,
+    modelContextWindows: {}
   })
   // 界面语言：每次渲染按设置同步（T() 读取模块级 locale）
   setLocale(settings.language)
@@ -134,6 +147,8 @@ export function App(): React.JSX.Element {
   const [diagOpen, setDiagOpen] = useState(false)
   const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
   const [usage, setUsage] = useState<UsageSnapshot>({})
+  /** 当前（或刚结束的）模型响应的流式片段：状态行的实时生成速度按片段算 */
+  const [streamSegment, setStreamSegment] = useState<StreamSegment | null>(null)
   const [streamedChars, setStreamedChars] = useState(0)
   const [turnStartedAt, setTurnStartedAt] = useState<number | null>(null)
   const [firstTokenAt, setFirstTokenAt] = useState<number | null>(null)
@@ -145,13 +160,61 @@ export function App(): React.JSX.Element {
   const [promptSuggestion, setPromptSuggestion] = useState('')
   const settingsRef = useRef(settings)
   const titleRef = useRef('CC Go')
+  /** 主模型 id（init / model-changed 给的那个）：用量事件里给 modelContextWindows 当 key */
+  const modelKeyRef = useRef('')
   const reading = useReadingPosition(items)
   const historyRequest = useRef(0)
   const [switching, setSwitching] = useState(false)
   const rows = useMemo(() => readingRows(items), [items])
+  /**
+   * 每条助手回复 → 本轮整轮用量（挂在回复下面的胶囊用）。
+   * 只有「本轮最后一个非空助手回复 + 紧跟着 result 行」才挂：中途的思考 / 工具段不挂，
+   * 回合以工具调用收尾时也不挂（那条回复不在回合末尾）。
+   */
+  const usageByReply = useMemo(() => {
+    const map = new Map<number, TurnMetrics>()
+    let reply: number | null = null
+    for (const it of items) {
+      if (it.kind === 'assistant') {
+        if (it.text.trim()) reply = it.id
+      } else if (it.kind === 'result') {
+        if (reply !== null && it.metrics && turnUsageBreakdown(it.metrics).totalTokens > 0) map.set(reply, it.metrics)
+        reply = null
+      } else if (it.kind === 'tool' || it.kind === 'user') {
+        reply = null
+      }
+    }
+    return map
+  }, [items])
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const startedRef = useRef(false)
   const fileSearchSeq = useRef(0)
+  /** 本轮逐次模型调用（回复下方「Token 消耗明细」的「模型调用明细」） */
+  const turnCallsRef = useRef<ModelCallUsage[]>([])
+  /** 当前这次模型调用的起点：上一响应结束，或本轮发出消息 */
+  const callStartRef = useRef<number | null>(null)
+  /** 当前这次模型调用的首字时间 */
+  const callFirstTokenRef = useRef<number | null>(null)
+  /** 当前调用的响应 id（同一响应拆成多个 content block 时复用，不重复计数） */
+  const callMessageIdRef = useRef('')
+  /** result 的 usage 事件比 result 事件先到：先暂存整轮聚合，等 result 事件一起落到 result 行 */
+  const turnTotalsRef = useRef<
+    Pick<TurnMetrics, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'durationMs' | 'costUsd' | 'numTurns'> | null
+  >(null)
+  /** 新的一次流式输出 / 工具调用：记下本次调用的起点与首字时间 */
+  const noteStreamActivity = useCallback((): void => {
+    const now = Date.now()
+    if (callStartRef.current === null) callStartRef.current = now
+    if (callFirstTokenRef.current === null) callFirstTokenRef.current = now
+  }, [])
+  /** 清掉本轮调用计时（切会话 / 新一轮 / 连接结束） */
+  const resetTurnCalls = useCallback((boundary: number | null): void => {
+    turnCallsRef.current = []
+    turnTotalsRef.current = null
+    callMessageIdRef.current = ''
+    callFirstTokenRef.current = null
+    callStartRef.current = boundary
+  }, [])
 
   const busy = !!queue.active
   const occupied = busy || queue.waiting.length > 0
@@ -173,6 +236,30 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     settingsRef.current = settings
   }, [settings])
+
+  // 主模型 id：init / model-changed 更新 initModel；还没 init 时用选中的模型
+  useEffect(() => {
+    modelKeyRef.current = initModel || model
+  }, [initModel, model])
+
+  /**
+   * 缓存模型的上下文窗口（%APPDATA%/cc-go/settings.json）：SDK 只在 result.modelUsage 里给窗口，
+   * 记下来之后任务一开始（还没收到 result）以及重开 CC Go 打开历史会话时都能算「上下文占比」。
+   * 每个模型记自己的窗口（转录里写的是响应模型名，可能和主模型别名不同）。
+   */
+  const rememberModelWindows = useCallback((windows: Record<string, number>): void => {
+    const next = { ...(settingsRef.current.modelContextWindows ?? {}) }
+    let changed = false
+    for (const [key, win] of Object.entries(windows)) {
+      if (!key || typeof win !== 'number' || !(win > 0)) continue
+      const rounded = Math.round(win)
+      if (next[key] === rounded) continue
+      next[key] = rounded
+      changed = true
+    }
+    if (!changed) return
+    void window.cc.setSettings({ modelContextWindows: next }).then(setSettings)
+  }, [])
 
   // 主题：auto 跟随系统（nativeTheme.themeSource 已由主进程按设置同步）
   useEffect(() => {
@@ -331,18 +418,23 @@ export function App(): React.JSX.Element {
           }
           return
         case 'text-delta':
+          noteStreamActivity()
           setStreamedChars((n) => n + ev.text.length)
           setFirstTokenAt((t) => t ?? Date.now())
+          setStreamSegment((seg) => growStreamSegment(seg, ev.text.length, Date.now()))
           // 开始出正文 → 不再处于思考阶段
           setThinkingTokens((n) => (n === 0 ? n : 0))
           setItems((prev) => appendDelta(prev, 'text', ev.text))
           return
         case 'thinking-delta':
+          noteStreamActivity()
           setStreamedChars((n) => n + ev.text.length)
           setFirstTokenAt((t) => t ?? Date.now())
+          setStreamSegment((seg) => growStreamSegment(seg, ev.text.length, Date.now()))
           setItems((prev) => appendDelta(prev, 'thinking', ev.text))
           return
         case 'tool-use': {
+          noteStreamActivity()
           setFirstTokenAt((t) => t ?? Date.now())
           const child: Item = { kind: 'tool', id: nextId(), callId: ev.id, name: ev.name, input: ev.input }
           if (ev.parentToolUseId) {
@@ -389,19 +481,41 @@ export function App(): React.JSX.Element {
           setEffort(ev.effort as EffortLevelName)
           return
         case 'result': {
+          setStreamSegment((seg) => endStreamSegment(seg))
           const interrupted = delivery.finish(ev.isError)
           // 本地斜杠命令（/cost、/rename、/clear…）不算「回合结束」：只收起正在进行的气泡，不补结果行
           if (ev.local) {
             setItems((prev) => closeAssistant(prev))
           } else {
+            const totals = turnTotalsRef.current
+            const calls = turnCallsRef.current
+            const callCount = calls.length || totals?.numTurns
+            // ev.inputTokens（result 事件）已经是「含缓存」的 prompt 总量；没有时用 usage 事件自己加
+            const inputTokens =
+              ev.inputTokens ??
+              (totals?.inputTokens !== undefined
+                ? totals.inputTokens + (totals.cacheReadTokens ?? 0) + (totals.cacheWriteTokens ?? 0)
+                : undefined)
             setItems((prev) => [
               ...closeAssistant(prev),
               { kind: 'result', id: nextId(), isError: ev.isError || interrupted,
                 text: ev.isError ? T('回合失败 · {subtype}', { subtype: ev.subtype }) : T('回合结束'),
-                metrics: { durationMs: ev.durationMs, costUsd: ev.costUsd,
-                  inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, interrupted } }
+                metrics: {
+                  durationMs: totals?.durationMs ?? ev.durationMs,
+                  costUsd: totals?.costUsd ?? ev.costUsd,
+                  inputTokens,
+                  outputTokens: totals?.outputTokens ?? ev.outputTokens,
+                  cacheReadTokens: totals?.cacheReadTokens,
+                  cacheWriteTokens: totals?.cacheWriteTokens,
+                  numTurns: callCount,
+                  stopReason: ev.stopReason,
+                  calls: calls.length ? [...calls] : undefined,
+                  interrupted
+                } }
             ])
           }
+          // 本轮调用计时清零：下一轮从新的起点重新开始
+          resetTurnCalls(null)
           if (!ev.local && settingsRef.current.notifications && !document.hasFocus()) {
             void window.cc.notify({
               title: `CC Go · ${titleRef.current}`,
@@ -411,23 +525,59 @@ export function App(): React.JSX.Element {
           return
         }
         case 'usage': {
-          setUsage((prev) => {
-            const next: UsageSnapshot = { ...prev }
-            if (ev.contextTokens !== undefined) next.contextTokens = ev.contextTokens
-            if (ev.contextWindow !== undefined) next.contextWindow = ev.contextWindow
-            if (ev.inputTokens !== undefined) next.inputTokens = ev.inputTokens
-            if (ev.outputTokens !== undefined) next.outputTokens = ev.outputTokens
-            if (ev.cacheReadTokens !== undefined) next.cacheReadTokens = ev.cacheReadTokens
-            if (ev.cacheWriteTokens !== undefined) next.cacheWriteTokens = ev.cacheWriteTokens
-            if (ev.durationMs !== undefined) next.durationMs = ev.durationMs
-            if (ev.costUsd !== undefined) next.costUsd = ev.costUsd
-            if (ev.numTurns !== undefined) next.numTurns = ev.numTurns
-            if (ev.durationMs && ev.outputTokens) {
-              const sec = ev.durationMs / 1000
-              if (sec > 0) next.throughput = Math.max(1, Math.round(ev.outputTokens / sec))
+          // assistant 的 usage 是「单次请求」→ 更新上下文占用，并结束当前流式片段（响应完成）
+          // result 的 usage 是「整轮所有请求的累加」→ 只更新耗时 / 费用 / 轮次 / 上下文窗口（见 usageState.ts）
+          if (ev.source === 'assistant') {
+            setStreamSegment((seg) => endStreamSegment(seg))
+            const now = Date.now()
+            const start = callStartRef.current ?? now
+            const first = callFirstTokenRef.current
+            const id = ev.messageId ?? ''
+            const input =
+              ev.inputTokens !== undefined || ev.cacheReadTokens !== undefined || ev.cacheWriteTokens !== undefined
+                ? (ev.inputTokens ?? 0) + (ev.cacheReadTokens ?? 0) + (ev.cacheWriteTokens ?? 0)
+                : undefined
+            const entry: ModelCallUsage = {
+              durationMs: Math.max(0, now - start),
+              firstTokenMs: first !== null && first >= start ? first - start : undefined,
+              inputTokens: input,
+              outputTokens: ev.outputTokens,
+              cacheReadTokens: ev.cacheReadTokens,
+              cacheWriteTokens: ev.cacheWriteTokens,
+              stopReason: ev.stopReason
             }
-            return next
-          })
+            const list = turnCallsRef.current
+            if (id && id === callMessageIdRef.current && list.length) {
+              // 同一条响应拆成多个 content block：覆盖更新最后一条，不重复计数
+              const prev = list[list.length - 1]
+              list[list.length - 1] = {
+                ...prev,
+                ...entry,
+                firstTokenMs: prev.firstTokenMs ?? entry.firstTokenMs,
+                stopReason: entry.stopReason ?? prev.stopReason
+              }
+            } else {
+              list.push(entry)
+              callMessageIdRef.current = id
+            }
+            callStartRef.current = now
+            callFirstTokenRef.current = null
+          } else if (ev.source === 'result') {
+            turnTotalsRef.current = {
+              inputTokens: ev.inputTokens,
+              outputTokens: ev.outputTokens,
+              cacheReadTokens: ev.cacheReadTokens,
+              cacheWriteTokens: ev.cacheWriteTokens,
+              durationMs: ev.durationMs,
+              costUsd: ev.costUsd,
+              numTurns: ev.numTurns
+            }
+          }
+          if (ev.modelContextWindows) rememberModelWindows(ev.modelContextWindows)
+          else if (ev.contextWindow !== undefined && modelKeyRef.current) {
+            rememberModelWindows({ [modelKeyRef.current]: ev.contextWindow })
+          }
+          setUsage((prev) => mergeUsage(prev, ev))
           return
         }
         case 'status': {
@@ -451,30 +601,46 @@ export function App(): React.JSX.Element {
           return
         }
         case 'conversation-reset': {
-          // /clear：CLI 开了新的 conversation，清空当前消息流
+          // /clear：CLI 开了新的 conversation，清空当前消息流与上下文占用（窗口保留）
           setItems([])
           setActiveSessionId('')
           setSessionId(ev.newSessionId || '')
           setFind(null)
           setStreamedChars(0)
           setThinkingTokens(0)
+          setStreamSegment(null)
+          setUsage((prev) => clearContextUsage(prev))
+          resetTurnCalls(null)
           pushNotice('info', T('已清空上下文（/clear）'))
           return
         }
         case 'closed':
           startedRef.current = false
+          setStreamSegment((seg) => endStreamSegment(seg))
           if (delivery.hasActive()) {
             const interrupted = delivery.finish(true)
+            const calls = turnCallsRef.current
+            const sumOf = (pick: (c: ModelCallUsage) => number | undefined): number | undefined =>
+              calls.length ? calls.reduce((n, c) => n + (pick(c) ?? 0), 0) : undefined
             setItems(prev => [...closeAssistant(prev), {
-              kind:'result', id:nextId(), isError:true, text:T('连接已结束 · 未收到回合结果'), metrics:{ interrupted }
+              kind:'result', id:nextId(), isError:true, text:T('连接已结束 · 未收到回合结果'),
+              metrics: {
+                interrupted,
+                calls: calls.length ? [...calls] : undefined,
+                inputTokens: sumOf((c) => c.inputTokens),
+                outputTokens: sumOf((c) => c.outputTokens),
+                cacheReadTokens: sumOf((c) => c.cacheReadTokens),
+                cacheWriteTokens: sumOf((c) => c.cacheWriteTokens)
+              }
             }])
           }
           setPhase(null)
           setThinkingTokens(0)
+          resetTurnCalls(null)
           return
       }
     },
-    [pushNotice, delivery]
+    [pushNotice, delivery, rememberModelWindows, noteStreamActivity, resetTurnCalls]
   )
 
   // 首屏：预检 + 列表 + 事件订阅
@@ -590,6 +756,8 @@ export function App(): React.JSX.Element {
     reading.prepare('')
     setItems([])
     setUsage({})
+    setStreamSegment(null)
+    resetTurnCalls(null)
     setPhase(null)
     setThinkingTokens(0)
     setActiveSessionId(s.sessionId)
@@ -597,11 +765,16 @@ export function App(): React.JSX.Element {
     setInitModel('')
     if (s.cwd) setCwd(s.cwd)
     try {
-      const history = await window.cc.loadMessages({ sessionId: s.sessionId, dir: s.cwd })
+      const [history, saved] = await Promise.all([
+        window.cc.loadMessages({ sessionId: s.sessionId, dir: s.cwd }),
+        // 上次 / 上次打开时的用量状态（从会话转录推导）：重开 CC Go 也能看到上次的上下文占用与速度
+        window.cc.loadUsage({ sessionId: s.sessionId, dir: s.cwd }).catch(() => ({}))
+      ])
       if (request !== historyRequest.current) return
       reading.prepare(s.sessionId)
       bumpSeq(history)
       setItems(history)
+      if (saved && Object.keys(saved).length) setUsage(saved)
       if (!history.length) pushNotice('info', T('该会话没有可显示的消息。'))
     } catch (err) {
       if (request !== historyRequest.current) return
@@ -628,6 +801,8 @@ export function App(): React.JSX.Element {
     startedRef.current = false
     reading.prepare('')
     setUsage({})
+    setStreamSegment(null)
+    resetTurnCalls(null)
     setPhase(null)
     setThinkingTokens(0)
     setFind(null)
@@ -682,6 +857,11 @@ export function App(): React.JSX.Element {
       setThinkingTokens(0)
       setTurnStartedAt(Date.now())
       setFirstTokenAt(null)
+      // 新一轮：清掉上一轮的耗时 / 费用 / 吞吐（否则上一轮 result 的 outputTokens 会混进本轮实时速度），
+      // 上下文占用与窗口保留（状态行不闪成「上下文 —」）
+      setStreamSegment(null)
+      resetTurnCalls(Date.now())
+      setUsage((prev) => resetTurnUsage(prev))
       const label = files.length ? T('[附件 {names}]', { names: files.map(f=>f.name).join(', ') }) : ''
       const shown = [text,label].filter(Boolean).join('\n')
       const userId = nextId()
@@ -1083,29 +1263,33 @@ export function App(): React.JSX.Element {
       ? suggestion.slice(input.length)
       : ''
   const showPlaceholderSuggestion = !input && !sugDismissed && !!suggestion
-  // 运行中实时指标（TTFT / TPS）：拼成输入框 placeholder，参考 PI-Desktop
+  // 运行中实时指标：TTFT 按整轮（发出消息 → 第一个流式输出）；TPS 按「当前响应片段」算
+  // （不能拿整轮墙钟：整轮里有工具执行 / 等授权，长任务会被算成 1 tokens/s）
   const liveMetrics = composerRuntimeMetrics({
     busy,
     startedAt: turnStartedAt,
     firstTokenAt,
-    streamedChars,
-    reportedOutputTokens: usage.outputTokens
+    streamedChars
   })
+  const liveTps = busy ? streamingTps(streamSegment) : undefined
   const runtimeHint = !busy
     ? ''
     : !liveMetrics || liveMetrics.ttftMs === undefined
       ? T('正在测量 TTFT… · TPS —')
-      : liveMetrics.tps === undefined
+      : liveTps === undefined
         ? T('TTFT {seconds}s · 正在测量 TPS…', { seconds: (liveMetrics.ttftMs / 1000).toFixed(1) })
-        : liveMetrics.estimated
-          ? T('TTFT {seconds}s · TPS ≈{tps} tokens/s', {
-              seconds: (liveMetrics.ttftMs / 1000).toFixed(1),
-              tps: liveMetrics.tps
-            })
-          : T('TTFT {seconds}s · TPS {tps} tokens/s', {
-              seconds: (liveMetrics.ttftMs / 1000).toFixed(1),
-              tps: liveMetrics.tps
-            })
+        : T('TTFT {seconds}s · TPS ≈{tps} tokens/s', {
+            seconds: (liveMetrics.ttftMs / 1000).toFixed(1),
+            tps: liveTps
+          })
+  // 上下文窗口：本轮 result 还没到就用缓存的「模型 → 窗口」
+  // （历史会话恢复的快照带自己的 model；没带时用当前会话的模型）
+  const modelKey = usage.model || initModel || model
+  const cachedWindow = settings.modelContextWindows?.[modelKey]
+  const usageForLine = useMemo<UsageSnapshot>(
+    () => (usage.contextWindow === undefined && cachedWindow ? { ...usage, contextWindow: cachedWindow } : usage),
+    [usage, cachedWindow]
+  )
   const cycleSuggestion = (dir: number): void => {
     if (!suggestionList.length) return
     setSugIndex((i) => (i + dir + suggestionList.length) % suggestionList.length)
@@ -1132,7 +1316,10 @@ export function App(): React.JSX.Element {
   /* ----------------------------- 渲染 ----------------------------- */
 
   return (
-    <div className="app">
+    <div
+      className={sidebarOpen ? 'app' : 'app sidebar-collapsed'}
+      style={{ '--sidebar-width': settings.sidebarWidth + 'px' } as React.CSSProperties}
+    >
       <TitleBar
         title={activeSummary?.title ?? 'CC Go'}
         sidebarOpen={sidebarOpen}
@@ -1330,7 +1517,7 @@ export function App(): React.JSX.Element {
                   ))}
                 </ExecutionRun>
               ) : (
-                <MessageRow key={it.id} item={it} branch={currentId&&!occupied&&!switching&&(it.kind==='user'||targets.has(it.id))?
+                <MessageRow key={it.id} item={it} usage={usageByReply.get(it.id)} branch={currentId&&!occupied&&!switching&&(it.kind==='user'||targets.has(it.id))?
                   ()=>setBranchEdit({prompt:it.kind==='user'?it:targets.get(it.id)!,retry:it.kind!=='user'}):undefined} onLoadSubagents={loadSubagentsFor} />
               ))}
             </div>
@@ -1564,11 +1751,9 @@ export function App(): React.JSX.Element {
                 </div>
               </div>
               <ContextStatusLine
-                usage={usage}
+                usage={usageForLine}
                 busy={busy}
-                streamedChars={streamedChars}
-                turnStartedAt={turnStartedAt}
-                firstTokenAt={firstTokenAt}
+                streamSegment={streamSegment}
                 phase={phase}
                 thinkingTokens={thinkingTokens}
               />
@@ -1809,10 +1994,13 @@ function BranchEditor({prompt, retry, submit, close}:{
 const MessageRow = memo(function MessageRow({
   branch,
   item,
+  usage,
   onLoadSubagents
 }: {
   branch?:()=>void
   item: Item
+  /** 本轮整轮用量（挂在这条回复下面的胶囊）：只有回合末尾的助手回复才有 */
+  usage?: TurnMetrics
   onLoadSubagents?: (callId: string) => void
 }): React.JSX.Element | null {
   switch (item.kind) {
@@ -1840,6 +2028,11 @@ const MessageRow = memo(function MessageRow({
             {hasText ? <Markdown text={item.text} /> : item.open && <div className="text">…</div>}
             {branch && <button className="branch-action" onClick={branch}>{T('重新生成')}</button>}
             {hasText && !item.open && <CopyMessage text={item.text} />}
+            {hasText && !item.open && usage && (
+              <div className="message-meta">
+                <TurnUsageCapsule metrics={usage} />
+              </div>
+            )}
           </div>
         </div>
       )

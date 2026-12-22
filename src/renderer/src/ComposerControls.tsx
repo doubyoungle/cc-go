@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EffortLevelName, ModelOption, PermissionModeName } from '../../shared/types'
 import { T } from './i18n'
-import { composerRuntimeMetrics } from './composerMetrics'
+import { streamingTps, type StreamSegment } from './composerMetrics'
+import type { UsageSnapshot } from './usageState'
 import './composer.css'
 
 export const EFFORT_LABEL: Record<EffortLevelName, string> = {
@@ -393,28 +394,14 @@ export function PermissionChip(props: {
 
 /* ------------------------------ 状态行（上下文窗口 / 生成速度） ------------------------------ */
 
-export interface UsageSnapshot {
-  contextTokens?: number
-  contextWindow?: number
-  inputTokens?: number
-  outputTokens?: number
-  cacheReadTokens?: number
-  cacheWriteTokens?: number
-  /** tokens/s（来自 result 的整轮聚合） */
-  throughput?: number
-  durationMs?: number
-  costUsd?: number
-  numTurns?: number
-}
+export type { UsageSnapshot }
+
 
 export interface ContextStatusLineProps {
   usage: UsageSnapshot
   busy: boolean
-  /** 本轮已流式输出的字符数（估算实时速度用） */
-  streamedChars: number
-  turnStartedAt: number | null
-  /** 第一个流式输出的时间戳（ms）；与输入框 placeholder 共用同一套 TTFT/TPS 指标 */
-  firstTokenAt?: number | null
+  /** 当前 / 上一次模型响应的流式片段：实时生成速度按片段算，不按整轮墙钟 */
+  streamSegment?: StreamSegment | null
   /** system:status 阶段提示（如「压缩上下文…」），null 表示无 */
   phase?: string | null
   /** system:thinking_tokens 估算的思考 token 数（0 表示未在思考） */
@@ -422,7 +409,7 @@ export interface ContextStatusLineProps {
 }
 
 export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Element | null {
-  const { usage, busy, streamedChars, turnStartedAt, phase, thinkingTokens, firstTokenAt } = props
+  const { usage, busy, streamSegment, phase, thinkingTokens } = props
   const [open, setOpen] = useState(false)
   const [, setTick] = useState(0)
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -443,20 +430,15 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
   const ratio = ctxTokens && ctxWindow ? Math.min(1, ctxTokens / ctxWindow) : 0
   const percent = Math.round(ratio * 100)
   const level = percent >= 90 ? 'high' : percent >= 70 ? 'warn' : 'ok'
+  // 窗口未知时不显示「0%」这种假比例
+  const percentText = ctxTokens === undefined || !ctxWindow ? '—' : `${percent}%`
 
-  // 运行中实时 TPS：与输入框 placeholder 共用 composerMetrics（从第一个 token 算起）
-  const liveMetrics = busy
-    ? composerRuntimeMetrics({
-        busy,
-        startedAt: turnStartedAt,
-        firstTokenAt: firstTokenAt ?? null,
-        streamedChars,
-        reportedOutputTokens: usage.outputTokens
-      })
-    : undefined
-  const liveRate = liveMetrics?.tps ?? 0
+  // 运行中的实时速度：当前（或刚结束的）模型响应片段 = 本段字符估算 token ÷ 本段流式时长。
+  // 不能按整轮墙钟算：整轮里夹着工具执行 / 等授权的时间，长任务会被算成 1 tokens/s。
+  // 流式模式下 assistant 消息的 output_tokens 为 0（非最终值），所以这个数字始终是估算值。
+  const liveRate = busy ? (streamingTps(streamSegment) ?? 0) : 0
   const rate = busy ? liveRate : (usage.throughput ?? 0)
-  const rateEstimated = busy && !!liveRate && !!liveMetrics?.estimated
+  const rateEstimated = busy && liveRate > 0
 
   const ctxText =
     ctxTokens !== undefined
@@ -497,10 +479,11 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
           ref={btnRef}
           type="button"
           className="context-inspector-trigger"
-          aria-label={T('上下文已用 {percent}%，共 {total} tokens', {
-            percent,
-            total: ctxWindow ? fmtTokens(ctxWindow) : T('未知')
-          })}
+          aria-label={
+            ctxWindow
+              ? T('上下文已用 {percent}%，共 {total} tokens', { percent, total: fmtTokens(ctxWindow) })
+              : T('上下文 {used} tokens', { used: fmtTokens(ctxTokens) })
+          }
           aria-haspopup="dialog"
           aria-expanded={open}
           title={T('{text}（点击查看用量详情）', { text: ctxText })}
@@ -517,7 +500,7 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
               strokeDashoffset={String(C * (1 - ratio))}
             />
           </svg>
-          <span className="context-inspector-ring-value">{ctxTokens !== undefined ? `${percent}%` : '—'}</span>
+          <span className="context-inspector-ring-value">{percentText}</span>
         </button>
       </div>}
       {ctxTokens !== undefined && <span className="statusline-text">{ctxText}</span>}
@@ -536,7 +519,7 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
         <div className="cm-popover context-inspector-popover is-open" role="dialog" aria-label={T('上下文与用量')} style={style}>
           <div className="context-inspector-heading">
             <span className="context-inspector-window">{T('上下文窗口')}</span>
-            <span className="context-inspector-heading-percent">{ctxTokens !== undefined ? `${percent}%` : '—'}</span>
+            <span className="context-inspector-heading-percent">{percentText}</span>
           </div>
           <div className="context-inspector-heading-value">
             {ctxTokens !== undefined && ctxWindow

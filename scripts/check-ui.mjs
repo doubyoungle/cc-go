@@ -548,7 +548,11 @@ const EXPR = `(async () => {
   await sleep(250);
   m57.permMenuClosed = !document.querySelector('.composer-permission-menu');
 
+  // 打开历史会话后状态行会恢复「上一次用量」（见 sessions:usage / sessionUsage.ts）；
+  // 没用量数据的会话仍应隐藏。Ctrl+N 新会话后再断言一次「无数据即隐藏」。
   m57.statusline = !!document.querySelector('.composer-statusline');
+  m57.contextRing = document.querySelector('.context-inspector-ring-value')?.textContent?.trim() ?? null;
+  m57.contextText = document.querySelector('.statusline-text')?.textContent?.trim() ?? null;
 
   // 输入建议改由 Claude Code 自带的 prompt_suggestion 提供（不再用本地历史提词）。
   // 自检不触发真实回合，这里断言「没有建议时不显示占位建议 / 幽灵补全」。
@@ -565,6 +569,7 @@ const EXPR = `(async () => {
   key('n', { ctrlKey: true });
   await sleep(200);
   out.emptyHeadingAfterNew = document.querySelector('.empty h1')?.textContent ?? null;
+  out.statuslineAfterNew = !!document.querySelector('.composer-statusline');
   return JSON.stringify(out);
 })()`
 
@@ -621,7 +626,7 @@ if (parsed && !parsed.error) {
   check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === (parsed.trayToggle.before === 'true'), JSON.stringify(parsed.trayToggle))
   check('消息行启用 content-visibility', parsed.contentVisibility === 'auto', String(parsed.contentVisibility))
   check('对话区：无右栏/无工具栏/无消息标签', parsed.noChatToolbar === true && parsed.noSidePanel === true && parsed.layoutChildren === 2 && parsed.rows && parsed.rows.tag === 0, JSON.stringify({ noToolbar: parsed.noChatToolbar, noSide: parsed.noSidePanel, layout: parsed.layoutChildren, rows: parsed.rows }))
-  check('对话流限宽 820px 且居中', parsed.threadMaxWidth === '820px' && parsed.threadWidth <= 820 && Math.abs(parsed.threadLeftGap - parsed.threadRightGap) <= 2, `${parsed.threadWidth}px / gaps ${parsed.threadLeftGap}:${parsed.threadRightGap}`)
+  check('对话流限宽 760px（PI-Desktop 内容列宽）且居中', parsed.threadMaxWidth === '760px' && parsed.threadWidth <= 760 && Math.abs(parsed.threadLeftGap - parsed.threadRightGap) <= 2, `${parsed.threadWidth}px / gaps ${parsed.threadLeftGap}:${parsed.threadRightGap}`)
   check('输入壳限宽 768px、无原生下拉 + 发送按钮', parsed.composerMaxWidth === '768px' && parsed.composerWidth <= 768 && parsed.composerSelects === 0 && parsed.hasSendBtn === true, `${parsed.composerWidth}px / selects ${parsed.composerSelects}`)
   check('会话消息渲染：用户气泡右对齐 + 无标签', parsed.rows && parsed.rows.tag === 0 && parsed.rows.user + parsed.rows.assistant + parsed.rows.tool > 0 && (!parsed.bubble || (parsed.bubble.rightGap <= 4 && /^18px/.test(parsed.bubble.radius))), JSON.stringify({ rows: parsed.rows, bubble: parsed.bubble }))
   check('工具卡片单行摘要（圆角 12px、头部 ≤ 40px）', !parsed.toolCard || (parsed.toolCard.radius === '12px' && parsed.toolCard.headHeight !== null && parsed.toolCard.headHeight <= 40), JSON.stringify(parsed.toolCard))
@@ -639,7 +644,8 @@ if (parsed && !parsed.error) {
   check('模型面板：点选模型后保持打开（Esc 关闭），点外部再关闭', !!m57.modelPickKeepsOpen && m57.modelPickKeepsOpen.picked === true && m57.modelPickKeepsOpen.open === true && m57.modelPickKeepsOpen.checked === 1 && m57.modelMenuEscClosed === true && m57.modelMenuReopened === true && m57.modelMenuClosed === true, JSON.stringify({ pick: m57.modelPickKeepsOpen, esc: m57.modelMenuEscClosed, reopened: m57.modelMenuReopened, outside: m57.modelMenuClosed }))
   check('思考强度滑块 5 档（低/中/高/极高/最高）', !!m57.modelMenu && m57.modelMenu.reasoningLabel === '思考强度' && JSON.stringify(m57.modelMenu.ticks) === JSON.stringify(['低', '中', '高', '极高', '最高']) && !!m57.modelMenu.range && m57.modelMenu.range.label === '思考强度' && Number(m57.modelMenu.range.max) >= 2 && !!m57.modelMenu.activeTick, JSON.stringify({ ticks: m57.modelMenu && m57.modelMenu.ticks, range: m57.modelMenu && m57.modelMenu.range, active: m57.modelMenu && m57.modelMenu.activeTick }))
   check('权限芯片菜单：6 种模式 + 当前项勾选 + 关闭', !!m57.permMenu && m57.permMenu.open === true && (m57.permMenu.options || []).length === 6 && m57.permMenu.checked === 1 && m57.permMenuClosed === true, JSON.stringify(m57.permMenu))
-  check('无用量数据时隐藏状态行', !m57.statusline, JSON.stringify(m57.statusline))
+  check('打开历史会话：状态行恢复上次用量（有数据才显示、占比不超过 100%）', m57.statusline === false || (typeof m57.contextText === 'string' && /tokens/.test(m57.contextText) && (m57.contextRing === '—' || /^\d{1,3}%$/.test(m57.contextRing))), JSON.stringify({ statusline: m57.statusline, ring: m57.contextRing, text: m57.contextText }))
+  check('新会话（无用量数据）隐藏状态行', parsed.statuslineAfterNew === false, JSON.stringify(parsed.statuslineAfterNew))
   check('输入建议改由 Claude Code 自带提示：无本地历史提词（无事件时无占位建议 / 幽灵补全）', !!m57.noLocalSuggestion && m57.noLocalSuggestion.placeholderSuggestion === false && m57.noLocalSuggestion.ghost === false && (m57.noLocalSuggestion.placeholder || '').length > 0, JSON.stringify(m57.noLocalSuggestion))
   check('应用设置不再保存本地提词 promptHistory', (() => { try { const f = path.join(process.env.APPDATA || '', 'cc-go', 'settings.json'); if (!fs.existsSync(f)) return true; return !Object.prototype.hasOwnProperty.call(JSON.parse(fs.readFileSync(f, 'utf8')), 'promptHistory') } catch { return true } })())
 } else {

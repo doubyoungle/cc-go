@@ -98,11 +98,38 @@ export interface SessionListResult {
 export interface PatchHunk { oldStart: number; newStart: number; lines: string[] }
 export interface FilePatch { hunks: PatchHunk[]; created?: boolean }
 
-export interface TurnMetrics {
+/**
+ * 单次模型调用（一次 API 请求）的用量与耗时 —— 回复下方「Token 消耗明细」里的
+ * 「模型调用明细」用。实时回合才有耗时字段；历史会话从转录推导，只有 token 与结束原因。
+ */
+export interface ModelCallUsage {
+  /** 本次请求耗时（ms）：上一次响应结束（或本轮开始）→ 本次响应结束 */
   durationMs?: number
+  /** 首字延迟（ms）：同上起点 → 本次首个流式输出 */
+  firstTokenMs?: number
+  /** 本次请求的 prompt 侧 token（输入 + 缓存读 + 缓存写） */
   inputTokens?: number
   outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  /** 结束原因（end_turn / tool_use / max_tokens…） */
+  stopReason?: string
+}
+
+export interface TurnMetrics {
+  durationMs?: number
+  /** 整轮输入（含缓存）：input + cache_read + cache_creation */
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
   costUsd?: number
+  /** 本轮模型调用次数 */
+  numTurns?: number
+  /** 本轮最后一次响应的结束原因 */
+  stopReason?: string
+  /** 逐次模型调用明细 */
+  calls?: ModelCallUsage[]
   history?: boolean
   interrupted?: boolean
 }
@@ -118,6 +145,27 @@ export interface SessionRef {
   sessionId: string
   /** 项目目录；留空则由 SDK 在所有项目里查找 */
   dir?: string
+}
+
+/**
+ * 从会话转录（~/.claude/projects/*.jsonl）推导出的「上一次回合的用量状态」：
+ * 重开 CC Go / 打开历史会话时用它恢复状态行（上下文占用 / 生成速度 / 本轮耗时）。
+ * 转录里没有费用与 result 事件，所以没有 costUsd；其余字段与实时 usage 语义一致。
+ */
+export interface SessionUsage {
+  /** 最后一条 assistant 消息的上下文占用 = input + cache_read + cache_creation */
+  contextTokens?: number
+  /** 该消息模型在应用设置（modelContextWindows）里缓存的窗口 */
+  contextWindow?: number
+  /** 该消息的模型 id（用来再查一次窗口缓存） */
+  model?: string
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  throughput?: number
+  durationMs?: number
+  numTurns?: number
 }
 
 export interface MutationResult {
@@ -224,17 +272,32 @@ export type AgentEvent =
   | { type: 'notice'; level: 'info' | 'warn' | 'error'; text: string }
   | { type: 'stderr'; text: string }
   | {
-      /** 用量（Token 计数）：assistant 消息带 prompt 侧用量，result 带整轮聚合与耗时 */
+      /**
+       * 用量（Token 计数）：
+       * - source='assistant'：assistant 消息的 message.usage（单次 API 请求）。
+       *   此时 contextTokens = input + cache_read + cache_creation，就是「当前上下文占用」。
+       * - source='result'：整轮结算。result 的 usage 是整轮所有 API 请求的**累加**
+       *   （实测：3 次请求 13450 + 13779 + 13852 → usage 里 input+cache_read = 41081），
+       *   不是当前上下文，所以这条**不带** contextTokens，只带耗时/费用/轮次/上下文窗口。
+       */
       type: 'usage'
+      source?: 'assistant' | 'result'
+      /** assistant 事件：这条用量所属的 API 响应 id（同一响应的多个 content block 同 id） */
+      messageId?: string
+      /** assistant 事件：这次响应的结束原因（end_turn / tool_use / max_tokens…） */
+      stopReason?: string
       inputTokens?: number
       outputTokens?: number
       cacheReadTokens?: number
       cacheWriteTokens?: number
-      /** 本次请求的上下文 token 数 = input + cache_read + cache_creation */
+      /** 仅 assistant 事件：本次请求的上下文 token 数 = input + cache_read + cache_creation */
       contextTokens?: number
       contextWindow?: number
+      /** result 事件附带：modelUsage 里每个模型的上下文窗口（键是模型 id），渲染层存进设置缓存 */
+      modelContextWindows?: Record<string, number>
       /** 整轮耗时（result 时给出），用来算 tokens/s */
       durationMs?: number
+      /** 本轮费用（SDK 的 total_cost_usd 是整条 query 的累计值，主进程已算成单轮差值） */
       costUsd?: number
       numTurns?: number
     }
@@ -307,6 +370,8 @@ export interface CcApi {
   openSource: (file: string, editor: 'default' | 'vscode') => Promise<MutationResult>
   saveConversation: (title: string, html: string) => Promise<string | null>
   loadMessages: (ref: SessionRef) => Promise<ChatItem[]>
+  /** 历史会话上一次用量状态（从会话转录推导；没有数据时返回空对象） */
+  loadUsage: (ref: SessionRef) => Promise<SessionUsage>
   renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
   forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
@@ -419,6 +484,11 @@ export interface AppSettings {
   language: Locale
   /** 启动时自动检查更新 */
   autoCheckUpdates: boolean
+  /**
+   * 每个模型的上下文窗口（模型 id → tokens）。SDK 只在 result.modelUsage 里给，
+   * 这里缓存上一次拿到的值，任务一开始就能显示「上下文占比」而不是等回合结束。
+   */
+  modelContextWindows: Record<string, number>
 }
 
 export interface DiagnosticsEntry {

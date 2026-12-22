@@ -23,6 +23,7 @@ import type {
   SessionListResult,
   SessionDeleteResult,
   SessionRef,
+  SessionUsage,
   StartAgentInput,
   WindowControlAction,
   DiagnosticsSnapshot,
@@ -49,6 +50,7 @@ import {
   forkSessionById,
   listProjectSessions,
   loadSessionItems,
+  loadSessionUsage,
   listSubagentIds,
   loadSubagentItems,
   renameSessionTitle,
@@ -313,6 +315,15 @@ function registerIpc(): void {
       return await loadSessionItems(ref)
     } catch {
       return []
+    }
+  })
+
+  // 历史会话「上一次用量状态」（从转录推导）：重开 CC Go / 打开历史会话时恢复状态行
+  ipcMain.handle('sessions:usage', async (_event, ref: SessionRef): Promise<SessionUsage> => {
+    try {
+      return await loadSessionUsage(ref, getSettings().modelContextWindows ?? {})
+    } catch {
+      return {}
     }
   })
 

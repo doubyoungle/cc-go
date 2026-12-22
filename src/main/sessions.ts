@@ -3,6 +3,7 @@
  * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
  */
 import { attachRecordedPatches } from './recordedPatch'
+import { lastTurnUsageFromTranscript, type TranscriptEntry } from './sessionUsage'
 import { watch, type Dirent, type FSWatcher } from 'node:fs'
 import { cp, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -28,11 +29,14 @@ import type {
   SessionListResult,
   SessionDeleteResult,
   SessionRef,
-  SessionSummary
+  SessionSummary,
+  SessionUsage
 } from '../shared/types'
 
 const DEFAULT_LIMIT = 300
 const HISTORY_LIMIT = 1000
+/** 读转录末尾时的上限：够覆盖最后一回合（更早的内容不影响「上一次用量」） */
+const TRANSCRIPT_TAIL_BYTES = 8 * 1024 * 1024
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -243,19 +247,34 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
   const toolIndex = new Map<string, Extract<ChatItem, { kind: 'tool' }>>()
 
   // SDK splits a single model response into blocks carrying the same message ID and usage.
-  const usage = new Map<string, { input: number; output: number }>()
+  // input 记「含缓存」的 prompt 侧总量（input + 缓存读 + 缓存写），缓存桶另存，供回复下方的消耗明细用。
+  const usage = new Map<string, { input: number; output: number; cacheRead: number; cacheWrite: number; stopReason?: string }>()
   let started = false, start = NaN, end = NaN, stop = ''
   const finishTurn = (): void => {
     if (!summaries || !started || !stop || stop === 'tool_use') return
     const complete = stop === 'end_turn' || stop === 'stop_sequence'
     const totals = [...usage.values()]
+    const sum = (pick: (u: { input: number; output: number; cacheRead: number; cacheWrite: number }) => number): number | undefined =>
+      totals.length ? totals.reduce((n, u) => n + pick(u), 0) : undefined
+    const calls = totals.map((u) => ({
+      inputTokens: u.input,
+      outputTokens: u.output,
+      cacheReadTokens: u.cacheRead,
+      cacheWriteTokens: u.cacheWrite,
+      stopReason: u.stopReason
+    }))
     items.push({
       kind: 'result', id: nextId(), text: complete ? '回合结束' : '回合停止 · ' + stop, isError: !complete,
       metrics: {
         history: true,
         durationMs: end > start ? end - start : undefined,
-        inputTokens: totals.length ? totals.reduce((n, u) => n + u.input, 0) : undefined,
-        outputTokens: totals.length ? totals.reduce((n, u) => n + u.output, 0) : undefined
+        inputTokens: sum((u) => u.input),
+        outputTokens: sum((u) => u.output),
+        cacheReadTokens: sum((u) => u.cacheRead),
+        cacheWriteTokens: sum((u) => u.cacheWrite),
+        numTurns: totals.length || undefined,
+        stopReason: stop || undefined,
+        calls: calls.length ? calls : undefined
       }
     })
   }
@@ -319,10 +338,17 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
         end = timestamp
         stop = typeof raw.stop_reason === 'string' ? raw.stop_reason : ''
         const u = raw.usage as Record<string, number> | undefined
+        const cacheRead = typeof u?.cache_read_input_tokens === 'number' ? u.cache_read_input_tokens : 0
+        const cacheWrite = typeof u?.cache_creation_input_tokens === 'number' ? u.cache_creation_input_tokens : 0
+        const callStop = typeof raw.stop_reason === 'string' && raw.stop_reason ? raw.stop_reason : undefined
         if (messageId && u && typeof u.input_tokens === 'number' && typeof u.output_tokens === 'number') {
           usage.set(messageId, {
-            input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
-            output: u.output_tokens
+            input: u.input_tokens + cacheRead + cacheWrite,
+            output: u.output_tokens,
+            cacheRead,
+            cacheWrite,
+            // 同一条响应分成多个 block 时，stop_reason 往往只在最后一条上 → 保留先看到的非空值
+            stopReason: callStop ?? usage.get(messageId)?.stopReason
           })
         }
       }
@@ -396,6 +422,48 @@ export async function loadSessionItems(ref: SessionRef, withPatches = true): Pro
     await attachRecordedPatches(ref.sessionId, items, ids).catch(() => undefined)
   }
   return items
+}
+
+/** 只读文件末尾最多 maxBytes 字节（转录较大时跳过开头，最前面那半行解析失败会被忽略） */
+async function readTranscriptTail(file: string, maxBytes: number): Promise<string> {
+  const fh = await open(file, 'r')
+  try {
+    const info = await fh.stat()
+    const length = Math.min(info.size, maxBytes)
+    if (length <= 0) return ''
+    const buf = Buffer.alloc(length)
+    await fh.read(buf, 0, length, info.size - length)
+    return buf.toString('utf8')
+  } finally {
+    await fh.close()
+  }
+}
+
+/**
+ * 读历史会话「上一次回合」的用量状态（状态行在重开 CC Go / 打开历史会话时恢复用）：
+ * 直接解析转录 jsonl 的末尾（只读、不改任何文件）；modelWindows 由调用方从应用设置（模型 → 窗口缓存）传入。
+ */
+export async function loadSessionUsage(
+  ref: SessionRef,
+  modelWindows: Record<string, number> = {}
+): Promise<SessionUsage> {
+  try {
+    const found = await findSessionFiles(ref.sessionId, ref.dir)
+    if (!found.jsonl) return {}
+    const text = await readTranscriptTail(found.jsonl, TRANSCRIPT_TAIL_BYTES)
+    const entries: TranscriptEntry[] = []
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue
+      try {
+        entries.push(JSON.parse(line) as TranscriptEntry)
+      } catch {
+        /* 末尾截断的第一行不完整，跳过 */
+      }
+    }
+    return lastTurnUsageFromTranscript(entries, modelWindows)
+  } catch {
+    return {}
+  }
 }
 
 /** M3：列出会话里的子代理 id */

@@ -20,6 +20,7 @@ import type {
   PermissionModeName
 } from '../shared/types'
 import { recordedPatch } from './recordedPatch'
+import { collectContextWindows, pickContextWindow, turnCost, type ModelUsageEntry } from './usageStats'
 import { cliEnvironment } from './config'
 import { attachmentBlock } from './files'
 
@@ -150,6 +151,10 @@ export class AgentHost {
   private streamedTextSinceAssistant = false
   /** 上一次通过 session_title_changed 报给渲染层的标题（CLI 会重复发同一条） */
   private lastSessionTitle = ''
+  /** 主循环当前模型（init / setModel 更新）：result.modelUsage 按模型聚合，用它挑主模型的上下文窗口 */
+  private mainModel = ''
+  /** 上一次 result 的 total_cost_usd（SDK 给的是整条 query 的累计值，要取差值才是本轮花费） */
+  private lastCumulativeCost = 0
 
   constructor(private readonly opts: AgentHostOptions) {}
 
@@ -251,6 +256,7 @@ export class AgentHost {
   /** 运行时切换模型 */
   async setModel(model: string): Promise<void> {
     if (!this.q) throw new Error('会话尚未启动')
+    this.mainModel = model
     await this.q.setModel(model)
     this.emit({ type: 'model-changed', model })
   }
@@ -312,9 +318,10 @@ export class AgentHost {
         return
       }
       case 'conversation_reset': {
-        // /clear 等触发的会话重置：CLI 会给一个新的 conversation id
+        // /clear 等触发的会话重置：CLI 会给一个新的 conversation id，累计费用也从头算
         const next = String(m.new_conversation_id ?? '')
         if (next) this.sessionId = next
+        this.lastCumulativeCost = 0
         this.emit({ type: 'conversation-reset', newSessionId: next, trigger: String(m.trigger ?? '') })
         return
       }
@@ -322,6 +329,7 @@ export class AgentHost {
         const subtype = String(m.subtype ?? '')
         if (subtype === 'init') {
           this.sessionId = String(m.session_id ?? '')
+          if (typeof m.model === 'string' && m.model) this.mainModel = m.model
           this.emit({
             type: 'init',
             sessionId: this.sessionId,
@@ -429,8 +437,12 @@ export class AgentHost {
           if (joined) this.emit({ type: 'text-delta', text: joined })
         }
         this.streamedTextSinceAssistant = false
-        // 用量：assistant 消息带本轮 prompt 侧 token 计数（上下文用量 = input + cache_read + cache_creation）
-        const u = (m.message as { usage?: Record<string, unknown> } | undefined)?.usage
+        // 用量：assistant 消息的 message.usage 是「这一次 API 请求」的用量，
+        // contextTokens = input + cache_read + cache_creation 就是当前上下文占用。
+        // 子代理（parent_tool_use_id 非空）有自己的上下文，不能覆盖主会话的上下文用量。
+        // 流式模式（includePartialMessages）下 CLI 每个 content block 发一条 assistant 消息，
+        // 其 output_tokens 是 0 / 非最终值，只有 prompt 侧计数可信。
+        const u = parentId ? undefined : (m.message as { usage?: Record<string, unknown> } | undefined)?.usage
         if (u) {
           const num = (k: string): number | undefined => (typeof u[k] === 'number' ? (u[k] as number) : undefined)
           const input = num('input_tokens')
@@ -442,6 +454,9 @@ export class AgentHost {
           if (ctx + (out ?? 0) > 0) {
             this.emit({
               type: 'usage',
+              source: 'assistant',
+              messageId: typeof (m.message as { id?: unknown } | undefined)?.id === 'string' ? ((m.message as { id: string }).id) : undefined,
+              stopReason: typeof (m.message as { stop_reason?: unknown } | undefined)?.stop_reason === 'string' ? ((m.message as { stop_reason: string }).stop_reason) : undefined,
               inputTokens: input,
               outputTokens: out,
               cacheReadTokens: cr,
@@ -481,31 +496,37 @@ export class AgentHost {
         return
       }
       case 'result': {
-        const usage = Object.values(
-          (m.modelUsage as Record<string, { contextWindow?: number }> | undefined) ?? {}
-        )
-        // 整轮聚合用量 + 耗时 → 渲染层算 tokens/s 与上下文用量
+        const modelUsage = (m.modelUsage as Record<string, ModelUsageEntry> | undefined) ?? {}
+        const modelEntries = Object.values(modelUsage)
+        // 整轮聚合用量（= 整轮所有 API 请求的累加）+ 耗时 → 渲染层只拿它算整轮 tokens/s；
+        // 上下文占用（contextTokens）只能来自 assistant 消息（单次请求的 prompt 侧），这里不给。
         const ru = m.usage as Record<string, unknown> | undefined
         const numTurns = typeof m.num_turns === 'number' ? m.num_turns : undefined
-        const localTurn = numTurns === 0 && usage.length === 0
+        const localTurn = numTurns === 0 && modelEntries.length === 0
+        const contextWindow = pickContextWindow(modelUsage, this.mainModel)
+        // 每个模型自己的窗口都发给渲染层缓存（转录里记的是响应模型名，可能和主模型别名不同）
+        const modelWindows = collectContextWindows(modelUsage)
+        const durationMs = typeof m.duration_ms === 'number' ? m.duration_ms : undefined
+        // SDK 的 total_cost_usd 是整条 query 的累计值（流式输入会话里跨轮累加），取差值才是本轮花费
+        const { cost: costUsd, next: cumulativeCost } = turnCost(
+          typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
+          this.lastCumulativeCost
+        )
+        this.lastCumulativeCost = cumulativeCost
         if (ru && !localTurn) {
           const num = (k: string): number | undefined =>
             typeof ru[k] === 'number' ? (ru[k] as number) : undefined
-          const input = num('input_tokens')
-          const out = num('output_tokens')
-          const cr = num('cache_read_input_tokens')
-          const cw = num('cache_creation_input_tokens')
-          const ctx = (input ?? 0) + (cr ?? 0) + (cw ?? 0)
           this.emit({
             type: 'usage',
-            inputTokens: input,
-            outputTokens: out,
-            cacheReadTokens: cr,
-            cacheWriteTokens: cw,
-            contextTokens: ctx > 0 ? ctx : undefined,
-            contextWindow: usage[0]?.contextWindow,
-            durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : undefined,
-            costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
+            source: 'result',
+            inputTokens: num('input_tokens'),
+            outputTokens: num('output_tokens'),
+            cacheReadTokens: num('cache_read_input_tokens'),
+            cacheWriteTokens: num('cache_creation_input_tokens'),
+            contextWindow,
+            modelContextWindows: Object.keys(modelWindows).length ? modelWindows : undefined,
+            durationMs,
+            costUsd,
             numTurns
           })
         }
@@ -516,10 +537,10 @@ export class AgentHost {
           outputTokens: typeof ru?.output_tokens === 'number' ? ru.output_tokens : undefined,
           subtype: String(m.subtype ?? ''),
           isError: Boolean(m.is_error),
-          costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : undefined,
-          durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : undefined,
+          costUsd,
+          durationMs,
           numTurns,
-          contextWindow: usage[0]?.contextWindow,
+          contextWindow,
           stopReason: m.stop_reason as string | undefined,
           text: typeof m.result === 'string' ? m.result : undefined,
           /** 本地斜杠命令（/cost、/rename…）造成的“回合”：渲染层不显示「回合结束」行 */
