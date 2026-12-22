@@ -44,7 +44,7 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.6;
   color: var(--fg-dim);
   pointer-events: none;
@@ -61,7 +61,7 @@
 
 .composer-suggestion-hint {
   flex: none;
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-muted);
   white-space: nowrap;
 }
@@ -72,7 +72,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-muted);
 }
 
@@ -87,10 +87,10 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-3xs);
   background: transparent;
   color: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1;
 }
 
@@ -116,10 +116,10 @@
   height: 28px;
   padding: 0 6px 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--fg-dim);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .composer-model-thinking-chip:hover:not(:disabled),
@@ -142,10 +142,10 @@
 .composer-model-thinking-level {
   flex: none;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--bg-elev);
   color: var(--fg-dim);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -197,14 +197,14 @@
   flex-direction: column;
   overflow: hidden auto;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-elev);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  border-radius: var(--radius-md-plus);
+  background: var(--ds-bg-elevated-opaque);
+  box-shadow: var(--ds-shadow-dialog);
   color: var(--fg);
 }
 
 :root[data-theme='light'] .cm-popover {
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  box-shadow: var(--ds-shadow-dialog);
 }
 
 .composer-model-thinking-menu {
@@ -237,7 +237,7 @@
   outline: none;
   background: transparent;
   color: var(--fg);
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
 }
 
 .composer-model-search input::placeholder {
@@ -249,7 +249,7 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-3xs);
   background: transparent;
   color: var(--fg-muted);
 }
@@ -280,7 +280,7 @@
   padding: 6px 8px 3px;
   background: var(--bg-elev);
   color: var(--fg-muted);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -292,10 +292,10 @@
   gap: 6px;
   padding: 5px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--fg);
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   text-align: left;
 }
 
@@ -315,7 +315,7 @@
   width: 12px;
   text-align: center;
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .composer-model-option-main {
@@ -337,19 +337,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--fg-muted);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
 }
 
 .composer-model-option-ctx {
   color: var(--fg-muted);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   font-variant-numeric: tabular-nums;
 }
 
 .composer-model-empty {
   padding: 14px 8px;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: center;
 }
 
@@ -366,7 +366,7 @@
 .composer-model-reasoning-label {
   flex: none;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .composer-thinking-slider {
@@ -380,7 +380,7 @@
 .composer-thinking-rail {
   position: relative;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   background: color-mix(in oklab, var(--fg) 7%, transparent);
 }
 
@@ -391,16 +391,16 @@
   bottom: var(--thinking-gutter);
   left: calc(var(--composer-thinking-progress, 0%) + var(--thinking-gutter));
   width: calc(100% / var(--stop-count, 1) - 2 * var(--thinking-gutter));
-  border-radius: 5px;
-  background: var(--bg-soft);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius-3xs);
+  background: var(--ds-raised);
+  box-shadow: var(--ds-raised-shadow);
   pointer-events: none;
   transition: left 0.18s ease;
 }
 
 :root[data-theme='light'] .composer-thinking-thumb {
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  background: var(--ds-raised);
+  box-shadow: var(--ds-raised-shadow);
 }
 
 .composer-thinking-ticks {
@@ -418,7 +418,7 @@
   place-items: center;
   overflow: hidden;
   color: var(--fg-muted);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -444,7 +444,7 @@
 .composer-thinking-range:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
 }
 
 .composer-thinking-range::-webkit-slider-runnable-track {
@@ -474,10 +474,10 @@
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--fg);
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   text-align: left;
 }
 
@@ -508,7 +508,7 @@
   min-height: 22px;
   padding: 6px 6px 0;
   color: var(--fg-muted);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   flex-wrap: wrap;
 }
 
@@ -542,7 +542,7 @@
   height: 22px;
   padding: 0 6px 0 3px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--fg-dim);
   cursor: pointer;
@@ -585,7 +585,7 @@
 
 .context-inspector-ring-value {
   color: var(--fg-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -593,7 +593,7 @@
 .context-inspector-popover {
   padding: 12px 14px;
   width: 320px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .context-inspector-heading {
@@ -606,7 +606,7 @@
 
 .context-inspector-heading-percent {
   color: var(--accent);
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -614,7 +614,7 @@
 .context-inspector-heading-value {
   margin-top: 2px;
   color: var(--fg);
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
@@ -636,13 +636,13 @@
 
 .context-inspector-kpis span {
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
 .context-inspector-kpis strong {
   color: var(--fg);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

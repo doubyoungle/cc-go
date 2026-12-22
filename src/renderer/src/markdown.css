@@ -1,7 +1,7 @@
 /* Markdown 渲染样式（助手消息）：由 Markdown.tsx 引入，主题色走 styles.css 的 CSS 变量 */
 
 .md {
-  font-size: 14.5px;
+  font-size: var(--text-base-plus);
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
@@ -96,7 +96,7 @@
 .md a {
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid rgba(217, 119, 87, 0.35);
+  border-bottom: 1px solid color-mix(in oklab, var(--ds-accent) 35%, transparent);
 }
 
 .md a:hover {
@@ -117,26 +117,26 @@
   font-size: 0.86em;
   background: var(--bg-elev);
   border: 1px solid var(--line-soft);
-  border-radius: 5px;
+  border-radius: var(--radius-3xs);
   padding: 0.08em 0.36em;
 }
 
 .md img {
   max-width: 100%;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
 }
 
 .md-table-wrap {
   margin: 0 0 12px;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
 }
 
 .md table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
 }
 
 .md thead th {
@@ -161,7 +161,7 @@
 .code-block {
   margin: 0 0 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg-soft);
   overflow: hidden;
 }
@@ -177,7 +177,7 @@
 
 .code-lang {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--fg-muted);
@@ -185,11 +185,11 @@
 
 .code-copy {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   background: transparent;
   border-color: transparent;
   color: var(--fg-dim);
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
 }
 
 .code-copy:hover:not(:disabled) {
@@ -204,7 +204,7 @@
   overflow-x: auto;
   background: var(--bg);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.62;
   tab-size: 2;
 }
@@ -213,7 +213,7 @@
   background: transparent;
   border: 0;
   padding: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: pre;
 }
 
@@ -330,7 +330,7 @@
 }
 
 :root[data-theme='light'] .hljs-deletion {
-  color: #a12b22;
+  color: var(--ds-error);
 }
 
 /* KaTeX 数学公式（行内 $...$ / 块级 $$...$$） */

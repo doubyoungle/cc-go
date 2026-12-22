@@ -7,7 +7,7 @@
   display: grid;
   place-items: center;
   padding: 28px;
-  background: rgba(0, 0, 0, 0.48);
+  background: var(--ds-scrim);
   backdrop-filter: blur(2px);
 }
 
@@ -16,15 +16,15 @@
   height: min(560px, 86vh);
   display: flex;
   overflow: hidden;
-  border-radius: 16px;
-  background: var(--bg-soft);
+  border-radius: var(--radius-lg);
+  background: var(--ds-bg-elevated-opaque);
   border: 1px solid var(--line);
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--ds-shadow-dialog);
   outline: none;
 }
 
 :root[data-theme='light'] .settings-dialog {
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  box-shadow: var(--ds-shadow-dialog);
 }
 
 .settings-nav {
@@ -39,8 +39,8 @@
 
 .settings-nav-title {
   padding: 0 10px 10px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--fg-muted);
 }
@@ -48,10 +48,10 @@
 .settings-nav-item {
   text-align: left;
   padding: 7px 10px;
-  font-size: 13px;
+  font-size: var(--text-md);
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   color: var(--fg-dim);
 }
 
@@ -68,7 +68,7 @@
 .settings-nav-foot {
   margin-top: auto;
   padding: 8px 10px 2px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-muted);
 }
 
@@ -89,7 +89,7 @@
 
 .settings-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-base-plus);
   font-weight: 600;
 }
 
@@ -100,10 +100,10 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--fg-dim);
-  font-size: 18px;
+  font-size: var(--text-lg-plus);
   line-height: 1;
 }
 
@@ -133,27 +133,27 @@
 }
 
 .set-label {
-  font-size: 13.5px;
+  font-size: var(--text-md-plus);
   color: var(--fg);
 }
 
 .set-desc {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--fg-muted);
 }
 
 .set-hint {
   margin: 14px 0 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.7;
   color: var(--fg-muted);
 }
 
 .set-readout {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-dim);
   white-space: nowrap;
 }
@@ -165,9 +165,9 @@
   width: 38px;
   height: 22px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   border: 1px solid var(--line);
-  background: var(--bg-elev);
+  background: var(--ds-switch-track-off);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -190,7 +190,7 @@
 
 .switch.on::after {
   transform: translateX(16px);
-  background: #fff;
+  background: var(--ds-switch-knob-on);
 }
 
 /* 快捷键表 */
@@ -198,7 +198,7 @@
   width: 100%;
   border-collapse: collapse;
   margin-top: 10px;
-  font-size: 13px;
+  font-size: var(--text-md);
 }
 
 .set-table td {
@@ -214,11 +214,11 @@
 kbd {
   display: inline-block;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--line);
   background: var(--bg-elev);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg);
 }
 
@@ -238,7 +238,7 @@ kbd {
 
 .set-kv span {
   flex: 0 0 84px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 
@@ -246,7 +246,7 @@ kbd {
   flex: 1;
   min-width: 0;
   word-break: break-all;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .set-actions {
@@ -260,7 +260,7 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
 }
 
 /* 当前会话能力（设置 → 模型与供应商 下半部分） */
@@ -272,7 +272,7 @@ kbd {
 
 .set-capability h3 {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0.02em;

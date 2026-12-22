@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
 }
 
 .project-row:hover {
@@ -21,7 +21,7 @@
   min-width: 0;
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
 }
 
 .project-row .project-head:hover:not(:disabled) {
@@ -52,10 +52,10 @@
 
 .project-archived-tag {
   padding: 0 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-3xs);
   background: var(--bg-soft);
   color: var(--fg-dim);
-  font-size: 10px;
+  font-size: var(--text-3xs);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -69,7 +69,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--fg-dim);
   line-height: 1;
@@ -80,11 +80,11 @@
 }
 
 .project-new {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .project-kebab {
-  font-size: 15px;
+  font-size: var(--text-base-plus);
   margin-right: 3px;
 }
 
@@ -117,7 +117,7 @@
 
 .project-menu .sub-arrow {
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: var(--text-md);
   line-height: 1;
 }
 
@@ -140,19 +140,19 @@
 
 .project-delete-dialog h2,
 .project-edit-dialog h2 {
-  font-size: 15px;
+  font-size: var(--text-base-plus);
 }
 
 .pd-project {
   margin-top: -6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-muted);
   word-break: break-all;
 }
 
 .pd-desc {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-md);
   line-height: 1.6;
 }
 
@@ -162,16 +162,16 @@
   gap: 6px;
   margin: 0;
   padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(239, 111, 108, 0.12);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--ds-error) 12%, transparent);
   color: var(--bad);
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   line-height: 1.55;
 }
 
 .pd-kept {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   color: var(--fg-dim);
 }
 
@@ -182,12 +182,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-dim);
 }
 
 .field-label {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 

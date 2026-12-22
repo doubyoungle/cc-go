@@ -4,59 +4,35 @@
    - 主题：默认深色；<html data-theme="light"> 启用浅色
    ========================================================================== */
 
-:root {
-  color-scheme: dark;
-  --bg: #0f1115;
-  --bg-soft: #14171d;
-  --bg-elev: #1a1f27;
-  --line: #262d38;
-  --line-soft: #1e2530;
-  --window-border: #3a4354;
-  --fg: #eceff3;
-  --fg-dim: #9aa5b4;
-  --fg-muted: #6e7787;
-  --accent: #d97757;
-  --accent-soft: #2c1d16;
-  --ok: #4ec9a0;
-  --bad: #ef6f6c;
-  --warn: #e0b23c;
-  --bubble: #232a35;
-  --composer-bg: #171c24;
-  --composer-shadow:
-    0 3px 8px rgba(0, 0, 0, 0.3),
-    0 0 24px rgba(0, 0, 0, 0.22);
-  --composer-shadow-focus:
-    0 6px 22px rgba(0, 0, 0, 0.42),
-    0 0 0 1px rgba(217, 119, 87, 0.25);
-  --thread-max: 820px;
-  --composer-max: 768px;
-  --mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', monospace;
-}
+@import './tokens.css';
 
-:root[data-theme='light'] {
-  color-scheme: light;
-  --bg: #ffffff;
-  --bg-soft: #f6f7f9;
-  --bg-elev: #ffffff;
-  --line: #dfe3e8;
-  --line-soft: #eaeef2;
-  --window-border: #c3cad4;
-  --fg: #1f2328;
-  --fg-dim: #5f6b7a;
-  --fg-muted: #8a94a3;
-  --accent: #c2410c;
-  --accent-soft: #fdebd9;
-  --ok: #0e7c62;
-  --bad: #c0392b;
-  --warn: #8a6100;
-  --bubble: #eff1f5;
-  --composer-bg: #ffffff;
-  --composer-shadow:
-    0 3px 8px rgba(15, 23, 42, 0.06),
-    0 0 20px rgba(15, 23, 42, 0.05);
-  --composer-shadow-focus:
-    0 8px 24px rgba(15, 23, 42, 0.12),
-    0 0 0 1px rgba(194, 65, 12, 0.2);
+/*
+  旧变量名 → PI-Desktop token 的兼容映射。
+  组件里既有的 var(--bg) / var(--fg) / var(--accent) … 继续可用，
+  取到的都是 tokens.css 里随主题切换的 --ds-* 值。
+*/
+:root {
+  --bg: var(--ds-bg-primary);
+  --bg-soft: var(--ds-tile);
+  --bg-elev: var(--ds-bg-hover);
+  --line: var(--ds-border-default);
+  --line-soft: var(--ds-border-subtle);
+  --window-border: var(--ds-border-strong);
+  --fg: var(--ds-text-primary);
+  --fg-dim: var(--ds-text-secondary);
+  --fg-muted: var(--ds-text-muted);
+  --accent: var(--ds-accent);
+  --accent-soft: var(--ds-bg-active);
+  --ok: var(--ds-success);
+  --bad: var(--ds-error);
+  --warn: var(--ds-warning);
+  --bubble: color-mix(in oklab, var(--ds-text-primary) 8%, transparent);
+  --composer-bg: var(--ds-bg-composer);
+  --composer-shadow: var(--ds-shadow-composer);
+  --composer-shadow-focus: 0 7px 24px color-mix(in oklab, var(--ds-text-primary) 9%, transparent);
+  --thread-max: var(--chat-content-max-width);
+  --composer-max: var(--chat-composer-max-width);
+  --mono: var(--font-mono);
 }
 
 /* ------------------------------ 基础 ------------------------------ */
@@ -75,41 +51,50 @@ body,
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 14px/1.6 -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 code,
 .mono,
 .pre {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
 }
 
 code {
-  font-size: 12px;
-  background: var(--bg-elev);
+  font-size: var(--text-sm);
+  background: var(--ds-tile-hover);
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-2xs);
 }
 
+/* 按钮：对齐 PI-Desktop 的 .btn 体系——无描边，圆角 10px，静置靠 --ds-tile 分层 */
 button {
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--fg);
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 12px;
+  background: var(--ds-tile-hover);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease,
-    color 0.12s ease;
+    background var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out),
+    opacity var(--motion-duration-fast) var(--motion-ease-out),
+    transform var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--ds-tile-deep);
+  color: var(--fg);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 button:disabled {
@@ -118,43 +103,41 @@ button:disabled {
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #14100d;
-  font-weight: 600;
+  background: var(--ds-accent);
+  color: var(--ds-bg-primary);
+  font-weight: var(--font-weight-semibold);
 }
 
 button.primary:hover:not(:disabled) {
-  color: #14100d;
-  filter: brightness(1.08);
-}
-
-:root[data-theme='light'] button.primary,
-:root[data-theme='light'] button.primary:hover:not(:disabled) {
-  color: #fff;
+  background: var(--ds-accent-hover);
+  color: var(--ds-bg-primary);
 }
 
 button.danger {
-  border-color: rgba(239, 111, 108, 0.45);
   color: var(--bad);
-  background: transparent;
+  background: color-mix(in oklab, var(--bad) 10%, transparent);
 }
 
 button.danger:hover:not(:disabled) {
-  border-color: var(--bad);
   color: var(--bad);
-  background: rgba(239, 111, 108, 0.12);
+  background: color-mix(in oklab, var(--bad) 18%, transparent);
 }
 
 select {
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--fg);
-  background: var(--bg-elev);
+  background-color: var(--ds-bg-elevated-opaque);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 5px 8px;
   max-width: 320px;
+}
+
+select option,
+select optgroup {
+  background-color: var(--ds-bg-elevated-opaque);
+  color: var(--fg);
 }
 
 textarea,
@@ -166,13 +149,13 @@ button:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 input:focus-visible {
-  outline: 1.5px solid var(--accent);
+  outline: 2px solid color-mix(in oklab, var(--ds-accent) 60%, transparent);
   outline-offset: 1px;
 }
 
 .hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-muted);
 }
 
@@ -184,7 +167,7 @@ input:focus-visible {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.6;
 }
 
@@ -212,12 +195,21 @@ input:focus-visible {
   align-items: center;
   gap: 6px;
   padding: 0 0 0 10px;
-  background: var(--bg-soft);
-  border-bottom: 1px solid var(--line);
+  /* PI-Desktop：侧栏通栏到底，主面板顶部是同色连续的工具条；这里用双色底让整条标题栏同时贴合两侧 */
+  background: linear-gradient(
+    to right,
+    var(--ds-bg-sidebar) 0 var(--sidebar-width, 275px),
+    var(--bg) var(--sidebar-width, 275px)
+  );
+  border-bottom: 0;
   -webkit-app-region: drag;
   user-select: none;
   position: relative;
   z-index: 20;
+}
+
+.app.sidebar-collapsed .titlebar {
+  background: var(--bg);
 }
 
 .no-drag {
@@ -236,7 +228,7 @@ input:focus-visible {
   min-width: 0;
   padding: 0 8px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   font-weight: 600;
   color: var(--fg-dim);
   overflow: hidden;
@@ -259,7 +251,7 @@ input:focus-visible {
   padding: 0;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   color: var(--fg-dim);
 }
 
@@ -325,8 +317,8 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg-soft);
-  border-right: 1px solid var(--line);
+  background: var(--ds-bg-sidebar);
+  border-right: 1px solid var(--ds-border-subtle);
 }
 
 .sidebar-head {
@@ -335,10 +327,10 @@ input:focus-visible {
   justify-content: space-between;
   gap: 8px;
   padding: 10px 10px 8px 12px;
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-wide);
 }
 
 .sidebar-head-actions {
@@ -351,11 +343,11 @@ input:focus-visible {
 
 .sidebar-head button {
   padding: 2px 7px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   background: transparent;
   border-color: transparent;
   color: var(--fg-dim);
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
 }
 
 .sidebar-head button:hover:not(:disabled) {
@@ -381,11 +373,11 @@ input:focus-visible {
   width: 178px;
   padding: 6px;
   border: 1px solid var(--line);
-  background: var(--bg-elev);
+  background: var(--ds-bg-elevated-opaque);
   color: var(--fg);
-  border-radius: 10px;
-  box-shadow: 0 6px 22px #0003;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--ds-shadow-dialog);
+  font-size: var(--text-md);
 }
 
 #project-view fieldset {
@@ -404,7 +396,7 @@ input:focus-visible {
   float: left;
   width: 100%;
   padding: 5px 9px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-dim);
 }
 
@@ -414,7 +406,7 @@ input:focus-visible {
   align-items: center;
   gap: 9px;
   padding: 7px 9px;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   cursor: pointer;
 }
 
@@ -436,7 +428,7 @@ input:focus-visible {
 
 .sidebar-msg {
   padding: 0 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-dim);
 }
 
@@ -459,7 +451,7 @@ input:focus-visible {
   background: transparent;
   border: 0;
   padding: 5px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   color: var(--fg);
 }
 
@@ -476,13 +468,13 @@ input:focus-visible {
 
 .project-head .caret {
   color: var(--fg-dim);
-  font-size: 10px;
+  font-size: var(--text-3xs);
   width: 10px;
 }
 
 .project-head .project-name {
   flex: 1;
-  font-size: 13px;
+  font-size: var(--text-md);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -490,7 +482,7 @@ input:focus-visible {
 
 .project-head .count {
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .sessions {
@@ -501,7 +493,7 @@ input:focus-visible {
 
 .session-empty {
   color: var(--fg-muted);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   padding: 3px 6px;
 }
 
@@ -510,7 +502,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 2px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   padding: 0;
 }
 
@@ -535,7 +527,7 @@ input:focus-visible {
   gap: 1px;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   padding: 5px 4px 5px 8px;
   text-align: left;
   color: inherit;
@@ -548,7 +540,7 @@ input:focus-visible {
 }
 
 .session-title {
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -556,7 +548,7 @@ input:focus-visible {
 }
 
 .session-meta {
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   color: var(--fg-muted);
   max-width: 100%;
   overflow: hidden;
@@ -573,10 +565,10 @@ input:focus-visible {
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--fg-dim);
-  font-size: 15px;
+  font-size: var(--text-base-plus);
   line-height: 1;
   opacity: 0;
   transition:
@@ -603,27 +595,27 @@ input:focus-visible {
   z-index: 80;
   min-width: 190px;
   padding: 5px;
-  background: var(--bg-elev);
+  background: var(--ds-bg-elevated-opaque);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--ds-shadow-dialog);
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
 :root[data-theme='light'] .session-menu {
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  box-shadow: var(--ds-shadow-dialog);
 }
 
 .session-menu button {
   width: 100%;
   text-align: left;
   padding: 7px 10px;
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   color: var(--fg);
 }
 
@@ -638,12 +630,12 @@ input:focus-visible {
 }
 
 .session-menu button.danger:hover:not(:disabled) {
-  background: rgba(239, 111, 108, 0.14);
+  background: color-mix(in oklab, var(--ds-error) 14%, transparent);
   color: var(--bad);
 }
 
 .session-menu button.confirm {
-  background: rgba(239, 111, 108, 0.2);
+  background: color-mix(in oklab, var(--ds-error) 20%, transparent);
   font-weight: 600;
 }
 
@@ -655,14 +647,14 @@ input:focus-visible {
 
 .session-menu-hint {
   padding: 2px 10px 5px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-muted);
   white-space: normal;
 }
 
 .load-more {
   margin: 6px 12px 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .sidebar-foot {
@@ -671,7 +663,7 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-dim);
 }
 
@@ -684,11 +676,11 @@ input:focus-visible {
 
 .sidebar-foot button {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   background: transparent;
   border-color: transparent;
   color: var(--fg-dim);
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
 }
 
 .sidebar-foot button:hover:not(:disabled) {
@@ -705,7 +697,7 @@ input:focus-visible {
 .sidebar-version {
   margin-left: auto;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
 }
 
 /* ------------------------------ 对话区 ------------------------------ */
@@ -721,7 +713,7 @@ input:focus-visible {
 .messages {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 0 4px;
+  padding: 0;
   scrollbar-gutter: stable;
 }
 
@@ -729,7 +721,7 @@ input:focus-visible {
   width: 100%;
   max-width: var(--thread-max);
   margin: 0 auto;
-  padding: 8px 32px 24px;
+  padding: 20px 32px 24px;
   display: flex;
   min-height: 100%;
   flex-direction: column;
@@ -745,7 +737,7 @@ input:focus-visible {
 .row {
   display: flex;
   min-width: 0;
-  padding: 10px 0;
+  padding: 12px 0;
 }
 
 /* 用户消息：右对齐紧凑气泡 */
@@ -754,13 +746,13 @@ input:focus-visible {
 }
 
 .row.user .bubble {
-  max-width: 78%;
-  padding: 10px 14px;
-  border-radius: 18px 18px 6px 18px;
+  max-width: min(82%, 600px);
+  padding: 10px 15px;
+  border-radius: var(--radius-lg-plus) var(--radius-lg-plus) var(--radius-xs) var(--radius-lg-plus);
   background: var(--bubble);
   color: var(--fg);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: var(--text-base);
+  line-height: var(--leading-chat);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -775,14 +767,14 @@ input:focus-visible {
 }
 
 .row.assistant .text {
-  font-size: 14.5px;
-  line-height: 1.75;
+  font-size: var(--text-base);
+  line-height: var(--leading-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .thinking {
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   color: var(--fg-dim);
 }
 
@@ -791,7 +783,7 @@ input:focus-visible {
   align-items: center;
   gap: 6px;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--bg-soft);
   color: var(--fg-muted);
   cursor: pointer;
@@ -810,11 +802,11 @@ input:focus-visible {
 .thinking .pre {
   margin-top: 8px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border-left: 2px solid var(--line);
   background: var(--bg-soft);
   color: var(--fg-dim);
-  font-size: 12px;
+  font-size: var(--text-sm);
   max-height: 280px;
   overflow: auto;
 }
@@ -825,11 +817,11 @@ input:focus-visible {
 }
 
 .row.notice .text {
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--fg-dim);
   background: var(--bg-soft);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   padding: 4px 10px;
   max-width: 100%;
   white-space: pre-wrap;
@@ -838,12 +830,12 @@ input:focus-visible {
 
 .row.notice.error .text {
   color: var(--bad);
-  background: rgba(239, 111, 108, 0.1);
+  background: color-mix(in oklab, var(--ds-error) 10%, transparent);
 }
 
 .row.notice.warn .text {
   color: var(--warn);
-  background: rgba(224, 178, 60, 0.08);
+  background: color-mix(in oklab, var(--ds-warning) 8%, transparent);
 }
 
 .row.result {
@@ -852,11 +844,11 @@ input:focus-visible {
 }
 
 .pill {
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-muted);
   background: transparent;
   border: 1px solid var(--line-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   padding: 2px 10px;
   max-width: 100%;
   overflow: hidden;
@@ -866,7 +858,7 @@ input:focus-visible {
 
 .pill.bad {
   color: var(--bad);
-  border-color: rgba(239, 111, 108, 0.35);
+  border-color: color-mix(in oklab, var(--ds-error) 35%, transparent);
 }
 
 /* ------------------------------ 工具卡片（单行摘要 + 可展开） ------------------------------ */
@@ -886,14 +878,14 @@ input:focus-visible {
 .tool-card {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  background: var(--bg-soft);
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ds-tool-row-bg);
   overflow: hidden;
 }
 
 .tool-card.failed {
-  border-color: rgba(239, 111, 108, 0.35);
+  border-color: color-mix(in oklab, var(--ds-error) 35%, transparent);
 }
 
 .tool-head {
@@ -907,7 +899,7 @@ input:focus-visible {
   border-radius: 0;
   text-align: left;
   color: var(--fg);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .tool-head:hover:not(:disabled) {
@@ -919,17 +911,17 @@ input:focus-visible {
 .tool-caret {
   flex: none;
   width: 10px;
-  font-size: 10px;
+  font-size: var(--text-3xs);
   color: var(--fg-muted);
 }
 
 .tool-name {
   flex: none;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-dim);
   background: var(--bg-elev);
-  border-radius: 6px;
+  border-radius: var(--radius-2xs);
   padding: 1px 6px;
 }
 
@@ -940,14 +932,14 @@ input:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-muted);
 }
 
 .tool-status {
   flex: none;
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-muted);
 }
 
@@ -972,27 +964,27 @@ input:focus-visible {
 .tool-body .pre {
   background: var(--bg);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   padding: 8px 10px;
   margin: 0;
   max-height: 320px;
   overflow: auto;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.6;
 }
 
 .tool-file {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-dim);
 }
 
 .diff {
   background: var(--bg);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   padding: 6px 0;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   line-height: 1.55;
   overflow-x: auto;
   max-height: 360px;
@@ -1008,13 +1000,13 @@ input:focus-visible {
 }
 
 .diff-line.add {
-  background: rgba(78, 201, 160, 0.12);
-  color: #9ce8c9;
+  background: color-mix(in oklab, var(--ds-success) 12%, transparent);
+  color: var(--ds-success);
 }
 
 .diff-line.del {
-  background: rgba(239, 111, 108, 0.12);
-  color: #f0a5a2;
+  background: color-mix(in oklab, var(--ds-error) 12%, transparent);
+  color: var(--ds-error);
 }
 
 .diff-line.same {
@@ -1022,11 +1014,11 @@ input:focus-visible {
 }
 
 :root[data-theme='light'] .diff-line.add {
-  color: #0b6b52;
+  color: var(--ds-success);
 }
 
 :root[data-theme='light'] .diff-line.del {
-  color: #a12b22;
+  color: var(--ds-error);
 }
 
 .diff-sign {
@@ -1038,17 +1030,17 @@ input:focus-visible {
 .diff-more {
   padding: 4px 10px;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .cmd {
   display: flex;
   gap: 8px;
   background: var(--bg);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   padding: 8px 10px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1065,7 +1057,7 @@ input:focus-visible {
 }
 
 .tool-result-label {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-muted);
 }
 
@@ -1085,7 +1077,7 @@ input:focus-visible {
 .sub-item {
   display: flex;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--fg-dim);
 }
 
@@ -1095,10 +1087,10 @@ input:focus-visible {
   height: 18px;
   display: grid;
   place-items: center;
-  border-radius: 5px;
+  border-radius: var(--radius-3xs);
   background: var(--bg-elev);
   color: var(--fg-muted);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
 }
 
 .sub-text {
@@ -1114,7 +1106,7 @@ input:focus-visible {
 .subagent-load {
   align-self: flex-start;
   padding: 3px 10px;
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
 }
 
 /* ------------------------------ 空状态 ------------------------------ */
@@ -1134,10 +1126,10 @@ input:focus-visible {
 .empty-mark {
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 20px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: 16px;
+  font-size: var(--text-xl);
+  color: var(--fg);
+  background: var(--ds-tile-deep);
+  border-radius: var(--radius-lg);
   padding: 8px 14px;
 }
 
@@ -1150,21 +1142,21 @@ input:focus-visible {
 
 .empty p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-md);
   line-height: 1.7;
   color: var(--fg-dim);
 }
 
 .empty-tips {
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 /* ------------------------------ 输入区（悬浮壳） ------------------------------ */
 
 .composer {
   flex: none;
-  padding: 2px 32px 10px;
+  padding: 2px 24px 16px;
 }
 
 .composer-stack {
@@ -1179,8 +1171,8 @@ input:focus-visible {
 .composer-shell {
   position: relative;
   background: var(--composer-bg);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  border: 0;
+  border-radius: var(--ds-composer-radius);
   box-shadow: var(--composer-shadow);
   transition:
     box-shadow 0.2s ease,
@@ -1189,7 +1181,7 @@ input:focus-visible {
 }
 
 .composer-shell:focus-within {
-  border-color: rgba(217, 119, 87, 0.45);
+  border-color: transparent;
   box-shadow: var(--composer-shadow-focus);
 }
 
@@ -1208,8 +1200,8 @@ input:focus-visible {
   resize: none;
   background: transparent;
   color: var(--fg);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
 }
 
 .composer-input::placeholder {
@@ -1220,8 +1212,8 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 10px 10px;
+  gap: 4px 8px;
+  padding: 4px 8px 8px;
 }
 
 .composer-left,
@@ -1243,13 +1235,13 @@ input:focus-visible {
 
 .composer-icon {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: var(--ds-control-size);
+  height: var(--ds-control-size);
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--fg-dim);
   font-size: 17px;
@@ -1267,7 +1259,7 @@ input:focus-visible {
 }
 
 .composer-icon.stop:hover:not(:disabled) {
-  background: rgba(239, 111, 108, 0.14);
+  background: color-mix(in oklab, var(--ds-error) 14%, transparent);
   color: var(--bad);
 }
 
@@ -1280,14 +1272,14 @@ input:focus-visible {
   gap: 5px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
-  background: var(--bg-elev);
+  border-radius: var(--radius-full);
+  background: transparent;
   color: var(--fg-dim);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .composer-chip:hover:not(:disabled) {
-  background: var(--line);
+  background: var(--ds-bg-hover);
   border-color: transparent;
   color: var(--fg);
 }
@@ -1307,9 +1299,9 @@ input:focus-visible {
   padding: 0 6px;
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   color: var(--fg-dim);
-  font-size: 12px;
+  font-size: var(--text-sm);
   cursor: pointer;
   text-overflow: ellipsis;
 }
@@ -1342,39 +1334,35 @@ input:focus-visible {
 
 .send-btn {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: var(--ds-control-size);
+  height: var(--ds-control-size);
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #14100d;
+  border-radius: var(--radius-full);
+  background: var(--ds-accent);
+  color: var(--ds-bg-primary);
 }
 
 .send-btn:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--ds-accent);
   border-color: transparent;
-  color: #14100d;
-  filter: brightness(1.08);
+  color: var(--ds-bg-primary);
+  filter: none;
 }
 
 .send-btn:disabled {
-  background: var(--bg-elev);
-  color: var(--fg-muted);
+  background: var(--ds-send-disabled-bg);
+  color: var(--ds-send-disabled-fg);
   opacity: 1;
 }
 
-:root[data-theme='light'] .send-btn,
-:root[data-theme='light'] .send-btn:hover:not(:disabled) {
-  color: #fff;
-}
 
 .composer-hint {
   padding: 6px 0 0;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-muted);
 }
 
@@ -1391,19 +1379,19 @@ input:focus-visible {
   flex-direction: column;
   gap: 1px;
   padding: 4px;
-  background: var(--bg-elev);
+  background: var(--ds-bg-elevated-opaque);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius-md);
+  box-shadow: var(--ds-shadow-dialog);
 }
 
 .palette button {
   text-align: left;
   padding: 6px 10px;
-  font-size: 12.5px;
+  font-size: var(--text-sm-plus);
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   color: var(--fg);
 }
 
@@ -1426,10 +1414,10 @@ input:focus-visible {
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: var(--bg-elev);
   border: 1px solid var(--line-soft);
-  font-size: 11.5px;
+  font-size: var(--text-xs-plus);
   color: var(--fg-dim);
 }
 
@@ -1442,7 +1430,7 @@ input:focus-visible {
 
 .chip-size {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   color: var(--fg-muted);
 }
 
@@ -1451,7 +1439,7 @@ input:focus-visible {
   background: transparent;
   border: 0;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: var(--text-md);
   line-height: 1;
 }
 
@@ -1469,7 +1457,7 @@ input:focus-visible {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--ds-scrim);
 }
 
 .modal {
@@ -1480,15 +1468,15 @@ input:focus-visible {
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px;
-  background: var(--bg-soft);
+  background: var(--ds-bg-elevated-opaque);
   border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--ds-shadow-dialog);
 }
 
 .modal h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-base-plus);
   font-weight: 600;
 }
 
@@ -1512,7 +1500,7 @@ input:focus-visible {
 .perm-preview {
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   padding: 10px 12px;
   max-height: 46vh;
   overflow: auto;
@@ -1528,7 +1516,7 @@ input:focus-visible {
 .text-input {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--fg);
@@ -1539,7 +1527,7 @@ input:focus-visible {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .kv dt {
@@ -1593,7 +1581,7 @@ input:focus-visible {
 
 .diag-tabs button {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   background: transparent;
   border-color: transparent;
   color: var(--fg-dim);
@@ -1616,7 +1604,7 @@ input:focus-visible {
   min-height: 160px;
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: var(--bg);
   padding: 6px 8px;
   display: flex;
@@ -1634,8 +1622,8 @@ input:focus-visible {
   grid-template-columns: 70px 82px minmax(0, 1fr);
   gap: 8px;
   padding: 3px 4px;
-  border-radius: 5px;
-  font-size: 11.5px;
+  border-radius: var(--radius-3xs);
+  font-size: var(--text-xs-plus);
   line-height: 1.5;
   align-items: start;
 }
@@ -1646,13 +1634,13 @@ input:focus-visible {
 
 .diag-time {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   color: var(--fg-muted);
 }
 
 .diag-kind {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--text-3xs);
   color: var(--accent);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1661,7 +1649,38 @@ input:focus-visible {
 
 .diag-text {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* ------------------------------ 滚动条（PI-Desktop base.css） ------------------------------ */
+/* 静置 6px 无轨道、滑块透明；指针悬停在滚动区域、区域内有焦点或正在滚动时才显形 */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+:hover::-webkit-scrollbar-thumb,
+:focus-within::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--ds-text-primary) 16%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: color-mix(in oklab, var(--ds-text-primary) 28%, transparent);
+  background-clip: content-box;
 }

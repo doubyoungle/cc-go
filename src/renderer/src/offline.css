@@ -1,5 +1,5 @@
-:root{--fg:#202831;--fg-dim:#53606f;--fg-muted:#697789;--bg:#fff;--bg-soft:#f5f7f9;--bg-elev:#edf1f5;--line:#dce1e7;--line-soft:#e5e9ed;--accent:#ac482a;--mono:Consolas,monospace}
-:root[data-theme=dark]{color-scheme:dark;--fg:#ecedf1;--fg-dim:#b1bac6;--fg-muted:#a1a8b4;--bg:#16191e;--bg-soft:#20242b;--bg-elev:#262c34;--line:#39414c;--line-soft:#343941;--accent:#ff9976}
+:root{--fg:#1a1c1f;--fg-dim:color-mix(in oklab,#1a1c1f 74%,transparent);--fg-muted:#5d5d5d;--bg:#ffffff;--bg-soft:#f3f3f3;--bg-elev:#ffffff;--line:color-mix(in oklab,#1a1c1f 8%,transparent);--line-soft:color-mix(in oklab,#1a1c1f 5%,transparent);--accent:#1a1c1f;--mono:ui-monospace,Consolas,monospace}
+:root[data-theme=dark]{color-scheme:dark;--fg:#ffffff;--fg-dim:color-mix(in oklab,#ffffff 70%,transparent);--fg-muted:color-mix(in oklab,#ffffff 52%,transparent);--bg:#181818;--bg-soft:#212121;--bg-elev:#282828;--line:color-mix(in oklab,#ffffff 8%,transparent);--line-soft:color-mix(in oklab,#ffffff 5%,transparent);--accent:#ffffff}
 body{margin:0 auto;max-width:850px;font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg);padding:24px clamp(16px,4vw,48px) 80px;overflow-wrap:anywhere}
 header{display:flex;gap:8px;align-items:center;padding-bottom:16px;border-bottom:1px solid var(--line)}
 header span{flex:1;font-weight:600}button{cursor:pointer;color:inherit;background:var(--bg-soft);border:1px solid var(--line);border-radius:7px;padding:5px 10px}

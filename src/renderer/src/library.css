@@ -3,30 +3,30 @@
 .library-buttons button:first-child { flex:1; background:var(--bg); border-color:var(--line) }
 .library-buttons kbd { margin-left:auto; font:11px var(--mono); color:var(--fg-muted) }
 .library, .export-dialog {
-  width:min(610px,90vw); padding:0; border-radius:16px; color:var(--fg); background:var(--bg);
-  border:1px solid var(--line); box-shadow:0 18px 70px #0003;
+  width:min(610px,90vw); padding:0; border-radius:var(--radius-lg); color:var(--fg); background:var(--bg);
+  border:1px solid var(--line); box-shadow:var(--ds-shadow-dialog);
 }
 .library { margin:12vh auto auto }
-.library::backdrop, .export-dialog::backdrop { background:#0d162b50 }
+.library::backdrop, .export-dialog::backdrop { background:var(--ds-scrim) }
 .library-input, .library-caption, .library-help, .thread-find { display:flex; align-items:center; gap:10px }
 .library-input { padding:16px; border-bottom:1px solid var(--line-soft) }
 .library-input input, .thread-find input { flex:1; min-width:0; padding:5px; outline:none; border:0; font:inherit; background:transparent; color:inherit }
 .library-input button, .thread-find button { padding:3px 7px; background:transparent; color:var(--fg-dim); border-color:transparent }
-.library-caption, .library-help { color:var(--fg-muted); font-size:12px; padding:11px 20px; justify-content:space-between }
+.library-caption, .library-help { color:var(--fg-muted); font-size:var(--text-sm); padding:11px 20px; justify-content:space-between }
 .library-help { border-top:1px solid var(--line-soft) }
 .library-list { padding:0 8px 8px; overflow:auto; max-height:52vh; min-height:86px }
-.library-list p { text-align:center; font-size:13px; color:var(--fg-dim) }
+.library-list p { text-align:center; font-size:var(--text-md); color:var(--fg-dim) }
 .library-list button { border:none; width:100%; display:grid; text-align:left; background:none; padding:11px 12px; grid-template-columns:minmax(0,1fr) auto; gap:5px 12px }
 .library-list button[aria-selected=true] { background:var(--accent-soft) }
 .library-list button:hover { background:var(--bg-soft) }
 .library-list button span, .library-list small, .library-list button div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .library-list small { color:var(--fg-muted); max-width:190px }
 .library-list button div { grid-column:1/-1; color:var(--fg-dim); font-size:12px }
-.library mark, ::highlight(cc-match) { background-color:#ffdd7880; color:inherit }
-::highlight(cc-current) { background-color:#ffb25c; color:#281302 }
+.library mark, ::highlight(cc-match) { background-color:color-mix(in oklab, var(--ds-accent) 24%, transparent); color:inherit }
+::highlight(cc-current) { background-color:var(--ds-accent); color:var(--ds-bg-primary) }
 .chat { position:relative }
-.thread-find { position:absolute; z-index:10; right:24px; top:10px; font-size:13px; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:6px 8px; box-shadow:0 4px 18px #0002; gap:4px; max-width:92% }
-.thread-find span { font-size:12px; color:var(--fg-dim); font-variant-numeric:tabular-nums }
+.thread-find { position:absolute; z-index:10; right:24px; top:10px; font-size:var(--text-md); background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-sm); padding:6px 8px; box-shadow:var(--ds-raised-shadow); gap:4px; max-width:92% }
+.thread-find span { font-size:var(--text-sm); color:var(--fg-dim); font-variant-numeric:tabular-nums }
 .question-rail { position:absolute; right:13px; top:40%; transform:translateY(-50%); max-height:46%; width:24px; overflow:auto; scrollbar-width:none; z-index:2 }
 .question-rail button { display:grid; justify-items:end; align-items:center; border:0; padding:0 4px; width:100%; height:16px; background:none }
 .question-rail span { height:2px; border-radius:2px; background:var(--fg-muted); width:9px; opacity:.6 }
@@ -34,7 +34,7 @@
 .thread .row.user { scroll-margin-top:56px }
 .export-dialog { width:min(440px,90vw); padding:24px; overflow-wrap:anywhere }
 .export-dialog h2 { margin:0; font-size:18px }
-.export-dialog p { font-size:13px; line-height:1.65; color:var(--fg-dim) }
+.export-dialog p { font-size:var(--text-md); line-height:1.65; color:var(--fg-dim) }
 .export-dialog label { display:block; padding:6px 0; font-size:14px }
 .export-dialog input { accent-color:var(--accent); vertical-align:middle }
 .export-dialog footer { display:flex; gap:8px; justify-content:flex-end; margin-top:18px }
