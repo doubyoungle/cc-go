@@ -70,6 +70,29 @@ check('秒数：12.4 秒；整秒不带 .0', sec.kind === 'seconds' && sec.value
 const min = u.formatSeconds(125000)
 check('秒数：≥ 60s 拆成分 + 秒', min.kind === 'minutes' && min.m === 2 && min.s === 5, JSON.stringify(min))
 
+// ---- 浮层定位（对齐 PI-Desktop placeTurnUsage）：夹在对话面板内 + 上方优先 + 可用高度限高 ----
+const VP = { width: 1184, height: 824 }
+const CHAT = { left: 268, right: 1184, top: 46, bottom: 824 }
+const mid = u.placeTurnUsagePopover({ left: 400, top: 500, bottom: 522 }, CHAT, VP)
+check('定位：优先放上方（bottom 锚定），maxHeight = 上方可用高度', !!mid && mid.bottom === 824 - 500 + 8 && mid.top === undefined && mid.maxHeight === 500 - 8 - 16 && mid.left === 400, JSON.stringify(mid))
+const nearTop = u.placeTurnUsagePopover({ left: 375, top: 241, bottom: 263 }, CHAT, VP)
+check('定位：靠顶部仍放上方，高度夹进可用空间（不再顶出窗口）', !!nearTop && nearTop.bottom === 824 - 241 + 8 && nearTop.maxHeight === 241 - 8 - 16 && nearTop.maxHeight > 0, JSON.stringify(nearTop))
+const low = u.placeTurnUsagePopover({ left: 300, top: 100, bottom: 122 }, CHAT, VP)
+check('定位：上方不足 152 且下方更宽裕 → 放下方', !!low && low.top === 130 && low.bottom === undefined && low.maxHeight === 824 - 16 - 130, JSON.stringify(low))
+const bottomReply = u.placeTurnUsagePopover({ left: 300, top: 700, bottom: 722 }, CHAT, VP)
+check('定位：靠底部的回复放上方', !!bottomReply && bottomReply.bottom === 824 - 700 + 8 && bottomReply.maxHeight === 700 - 8 - 16, JSON.stringify(bottomReply))
+const rightEdge = u.placeTurnUsagePopover({ left: 1100, top: 500, bottom: 522 }, CHAT, VP)
+check('定位：贴近面板右边时右缘贴住面板（不越到面板外）', !!rightEdge && rightEdge.left === 1184 - 16 - 328 && rightEdge.maxWidth === 1184 - 16 - (268 + 16), JSON.stringify(rightEdge))
+const leftEdge = u.placeTurnUsagePopover({ left: 200, top: 500, bottom: 522 }, CHAT, VP)
+check('定位：胶囊在面板左侧时夹到面板左界 + 留白（不压到侧栏）', !!leftEdge && leftEdge.left === 268 + 16, JSON.stringify(leftEdge))
+const narrowP = u.placeTurnUsagePopover({ left: 420, top: 500, bottom: 522 }, { left: 268, right: 500, top: 46, bottom: 824 }, VP)
+check('定位：窄面板时 maxWidth 收到面板宽度并夹住左边', !!narrowP && narrowP.maxWidth === 200 && narrowP.left === 284, JSON.stringify(narrowP))
+check('定位：胶囊滚出视口 → null', u.placeTurnUsagePopover({ left: 400, top: -30, bottom: -8 }, CHAT, VP) === null && u.placeTurnUsagePopover({ left: 400, top: 850, bottom: 872 }, CHAT, VP) === null)
+check('定位：面板没有可用宽度 → null', u.placeTurnUsagePopover({ left: 400, top: 500, bottom: 522 }, { left: 280, right: 300, top: 46, bottom: 824 }, VP) === null)
+check('定位：上下都没有空间 → null', u.placeTurnUsagePopover({ left: 400, top: 20, bottom: 30 }, CHAT, { width: 1184, height: 40 }) === null)
+const noPane = u.placeTurnUsagePopover({ left: 400, top: 500, bottom: 522 }, null, VP)
+check('定位：没有面板时以视口为界', !!noPane && noPane.left === 400 && noPane.maxWidth === 1184 - 32 && noPane.bottom === 824 - 500 + 8, JSON.stringify(noPane))
+
 fs.rmSync(outFile, { force: true })
 console.log('--- 结果 ---')
 console.log(failed === 0 ? 'TEST TURN USAGE OK' : `TEST TURN USAGE FAILED (${failed})`)

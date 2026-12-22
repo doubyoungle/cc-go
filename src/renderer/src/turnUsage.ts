@@ -155,3 +155,63 @@ export function formatSeconds(ms: number): { kind: 'seconds'; value: string } | 
   const rounded = Math.round(seconds * 10) / 10
   return { kind: 'seconds', value: Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1) }
 }
+
+
+/* ------------------------------ 浮层定位（对齐 PI-Desktop） ------------------------------ */
+
+export interface UsagePopoverPlacement {
+  left: number
+  /** 放在胶囊上方时用 bottom 锚定（浮层向上生长） */
+  top?: number
+  bottom?: number
+  maxWidth: number
+  maxHeight: number
+}
+
+/** 浮层与面板边缘的留白、与胶囊的间距、优先放上方的门槛、浮层宽度（同 PI-Desktop） */
+export const POPOVER_MARGIN = 16
+export const POPOVER_GAP = 8
+export const POPOVER_PREFERRED_ABOVE = 152
+export const POPOVER_WIDTH = 328
+
+export interface PopoverBounds {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+/**
+ * 「Token 消耗明细」浮层的定位（移植 PI-Desktop 的 placeTurnUsage / placeContextInspector）：
+ * - 横向夹在对话面板（cc-go 里是 .chat）内，不跨到侧栏（pane 只用于横向，纵向按视口）；
+ * - 纵向优先放在胶囊上方（上方空间 ≥ 152px 或比下方宽裕），否则放下方；
+ * - maxHeight 取所选方向的实际可用高度：内容再长（例如展开「模型调用明细」）也在浮层内部滚动，
+ *   不会顶出窗口被裁掉；触发按钮滚出视口或没空间时返回 null（调用方收起浮层）。
+ */
+export function placeTurnUsagePopover(
+  trigger: { left: number; top: number; bottom: number },
+  pane: PopoverBounds | null,
+  viewport: { width: number; height: number }
+): UsagePopoverPlacement | null {
+  const bounds = pane ?? { left: 0, right: viewport.width, top: 0, bottom: viewport.height }
+  const left = Math.max(0, bounds.left) + POPOVER_MARGIN
+  const right = Math.min(viewport.width, bounds.right) - POPOVER_MARGIN
+  const maxWidth = Math.floor(right - left)
+  if (maxWidth <= 0) return null
+  // 触发按钮已经被滚出视口
+  if (trigger.bottom <= 0 || trigger.top >= viewport.height) return null
+
+  const width = Math.min(POPOVER_WIDTH, maxWidth)
+  const maximumLeft = Math.max(left, right - width)
+  const clampedLeft = Math.min(Math.max(left, trigger.left), maximumLeft)
+
+  // 纵向按整个视口算（同 PI-Desktop：浮层可以盖住顶栏，但不能出窗口上下边）
+  const spaceAbove = Math.floor(trigger.top - POPOVER_GAP - POPOVER_MARGIN)
+  const spaceBelow = Math.floor(viewport.height - POPOVER_MARGIN - (trigger.bottom + POPOVER_GAP))
+  if (Math.max(spaceAbove, spaceBelow) <= 0) return null
+
+  if (spaceAbove >= POPOVER_PREFERRED_ABOVE || spaceAbove >= spaceBelow) {
+    return { left: clampedLeft, bottom: viewport.height - trigger.top + POPOVER_GAP, maxWidth, maxHeight: spaceAbove }
+  }
+  return { left: clampedLeft, top: trigger.bottom + POPOVER_GAP, maxWidth, maxHeight: spaceBelow }
+}

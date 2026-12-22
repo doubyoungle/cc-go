@@ -7,8 +7,10 @@ import {
   calculateTokenRate,
   formatCompactTokenCount,
   formatSeconds,
+  placeTurnUsagePopover,
   summarizeModelCalls,
-  turnUsageBreakdown
+  turnUsageBreakdown,
+  type UsagePopoverPlacement
 } from './turnUsage'
 import './usage-details.css'
 
@@ -215,13 +217,9 @@ function UsageDetails({ metrics }: { metrics: TurnMetrics }): React.JSX.Element 
   )
 }
 
-const POPOVER_WIDTH = 328
-
-type PopoverPosition = { top?: number; bottom: number | undefined; left: number }
-
 export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<PopoverPosition | null>(null)
+  const [placement, setPlacement] = useState<UsagePopoverPlacement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const panelId = useId()
@@ -238,17 +236,18 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
   const place = useCallback(() => {
     const trigger = triggerRef.current
     if (!trigger) return
-    const rect = trigger.getBoundingClientRect()
-    // 触发按钮被滚出视口：收起来，别把浮层钉在屏幕外
-    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+    // 横向夹在对话面板（.chat）里，纵向优先放上方并按可用高度限高（同 PI-Desktop）
+    const pane = trigger.closest('.chat')?.getBoundingClientRect() ?? null
+    const next = placeTurnUsagePopover(trigger.getBoundingClientRect(), pane, {
+      width: window.innerWidth,
+      height: window.innerHeight
+    })
+    if (!next) {
+      setPlacement(null)
       setOpen(false)
       return
     }
-    const width = Math.min(POPOVER_WIDTH, window.innerWidth - 16)
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8))
-    const spaceBelow = window.innerHeight - rect.bottom
-    const below = spaceBelow < 280 && rect.top > spaceBelow
-    setPosition(below ? { top: rect.bottom + 8, bottom: undefined, left } : { bottom: window.innerHeight - rect.top + 8, left })
+    setPlacement(next)
   }, [])
 
   useLayoutEffect(() => {
@@ -290,7 +289,7 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
   const compactTotal = formatCompactTokenCount(total)
   const speedText = speed === undefined ? '—' : T('{count} tokens/s', { count: formatCompactTokenCount(speed) })
   const popover =
-    open && position
+    open && placement
       ? createPortal(
           <div
             ref={popoverRef}
@@ -298,8 +297,14 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
             className="turn-usage-popover"
             role="dialog"
             aria-label={T('本轮合计')}
-            data-below={position.top !== undefined}
-            style={{ top: position.top, bottom: position.bottom, left: position.left }}
+            data-below={placement.top !== undefined}
+            style={{
+              left: placement.left,
+              top: placement.top,
+              bottom: placement.bottom,
+              maxWidth: placement.maxWidth,
+              maxHeight: placement.maxHeight
+            }}
           >
             <UsageDetails metrics={metrics} />
           </div>,

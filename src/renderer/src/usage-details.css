@@ -121,8 +121,8 @@
 .turn-usage-popover {
   position: fixed;
   z-index: 60;
-  width: min(328px, calc(100vw - 16px));
-  max-height: min(70vh, 520px);
+  /* 宽度 / 最大高度由 placeTurnUsagePopover 算好写进内联样式（夹在对话面板内、按可用高度限高） */
+  width: 328px;
   overflow: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
