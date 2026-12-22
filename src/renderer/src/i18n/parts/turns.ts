@@ -115,5 +115,32 @@ export const EN: Record<string, string> = {
   '折叠': 'Collapse',
   '退出全屏': 'Exit fullscreen',
   '全屏': 'Fullscreen',
-  '展开全部 {n} 行': 'Expand all {n} lines'
+  '展开全部 {n} 行': 'Expand all {n} lines',
+
+  // ---- 回复下方的本轮用量胶囊 / Token 消耗明细（TurnUsage.tsx）----
+  'Token 消耗明细': 'Token usage',
+  '合计': 'Total',
+  '缓存命中': 'Cache read',
+  '缓存未命中': 'Cache miss',
+  '缓存命中率': 'Cache hit rate',
+  '命中': 'Hit',
+  '写入': 'Write',
+  '未命中': 'Miss',
+  '费用': 'Cost',
+  'SDK 报告的本轮费用。': 'Billed amount reported by the SDK for this turn.',
+  '模型调用明细': 'Model calls',
+  '已计时的模型调用': 'Measured model calls',
+  '总耗时': 'Total time',
+  '平均输出速率（含等待）': 'Avg. output incl. wait',
+  '最快': 'Fastest',
+  '最慢': 'Slowest',
+  '首字延迟（平均）': 'Avg. time to first token',
+  '延迟范围': 'Latency range',
+  '结束原因': 'Stop reasons',
+  '正常结束': 'Completed',
+  '调用工具': 'Tool call',
+  '达到长度限制': 'Length limit',
+  '本轮合计': 'This turn',
+  '本轮：平均 {speed}，共 {count} tokens，查看明细': 'This turn: {speed}, {count} tokens. Show breakdown.',
+  '{count} tokens/s': '{count} tokens/s'
 }
