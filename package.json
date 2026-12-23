@@ -37,7 +37,8 @@
     "test:turnusage": "node scripts/test-turn-usage.mjs",
     "test:project-data": "node scripts/test-project-data.mjs",
     "test:sync": "node scripts/test-session-grouping.mjs",
-    "test": "npm run test:sync && npm run test:delproj && npm run test:delsess && npm run test:search && npm run test:capabilities && npm run test:updater && npm run test:i18n && npm run test:metrics && npm run test:turnusage && npm run test:project-data && npm run check:md",
+    "test:preview": "node scripts/test-question-preview.mjs",
+    "test": "npm run test:sync && npm run test:delproj && npm run test:delsess && npm run test:search && npm run test:capabilities && npm run test:updater && npm run test:i18n && npm run test:metrics && npm run test:turnusage && npm run test:preview && npm run test:project-data && npm run check:md",
     "dist:win": "node scripts/make-icon.mjs && npm run build && electron-builder --win --config electron-builder.yml"
   },
   "dependencies": {

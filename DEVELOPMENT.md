@@ -32,7 +32,7 @@
 ## 搜索与阅读
 
 - Ctrl+K 在本机搜索项目、标题和已保存的用户及助手正文（含归档记录），不索引思考与工具输出。正文结果按会话汇总，显示匹配消息数。
-- Ctrl+F 查找当前渲染出的正文，Enter / Shift+Enter 前后定位，Esc 关闭。右侧短线跳转到对应用户提问。
+- Ctrl+F 查找当前渲染出的正文，Enter / Shift+Enter 前后定位，Esc 关闭。右侧短线跳转到对应用户提问；悬停或键盘聚焦短线会显示该轮用户消息预览，移出、滚动或按 Esc 收起。
 - Ctrl+P 打开最近会话。文本草稿和最近访问的会话 ID 保存在本机应用的 localStorage 中，开发服务器和安装版各自独立。附件只保留在当前窗口内。
 - 在会话的「⋯」中选「导出 HTML」。默认导出已保存的提问及回复，包含提问目录、代码、公式与打印样式。工具结果为预览，思考和工具默认不导出。自动隐藏常见凭据不能保证完全脱敏，分享前请复核。
 
@@ -521,3 +521,4 @@ pm test。
 pm test 11 套全过（含 TEST TURN USAGE OK / TEST I18N OK）、
 pm run build 通过、check:ui 全过；CDP 探针在打包渲染里打开历史会话，胶囊位于 .row.assistant > .message-meta（高 22px），点开浮层 Token 消耗明细 / 合计 4,010,379，行：输入 3,938,629、缓存命中 3,868,928、缓存未命中 69,701、缓存写入 0、输出 71,750，命中率 98.2%，模型调用明细 53 次可展开（调用工具 52 / 正常结束 1），Esc 与点外部均可关闭。
 - 🩹 **修复「Token 消耗明细」浮层被窗口裁掉（发布 v0.1.7）**（2026-12-22）：反馈「点开胶囊后明细被 ccgo 主界面挡住、显示不全」。CDP 复现：回复靠上时浮层 `top: -6`（展开「模型调用明细」后更高），`clippedByViewport: true`——旧定位逻辑是「下方 ≥280px 就放下方，否则放上方」，既不检查上方空间也不限高。**改**：`turnUsage.ts` 新增 `placeTurnUsagePopover()`（移植 PI-Desktop `placeTurnUsage` / `placeContextInspector`）——横向夹在对话面板 `.chat` 内（margin 16、gap 8、宽 328，窄面板收 `maxWidth`），纵向按视口上方优先（上方 ≥152px 或比下方宽裕就放上方，用 `bottom` 锚定向上生长；否则放下方用 `top`），并把所选方向可用高度写进 `maxHeight`（浮层 `overflow:auto` 内部滚动），胶囊滚出视口/没空间返回 `null` 自动收起；`TurnUsageCapsule.tsx` 改吃该结果（内联 `left/top|bottom/maxWidth/maxHeight`），`usage-details.css` 去掉写死的 `max-height: min(70vh,520px)`、宽交内联 clamp。验证：`test:turnusage` 36 项（新增 12 项定位断言：优先上方 / 靠顶部限高 / 上方不足转下方 / 左右夹进面板 / 窄面板 / 滚出视口 / 无空间 / 无视口兜底）、`npm test` 11 套全过、`typecheck` 0 error、`check:ui` 全过；CDP 探针实测：浮层 `top 62→48`、`maxHeight 271px`、展开后 `h 239` 且 `clippedByViewport:false`、`insidePane:true`
+- 💬 **提问导航悬停预览**（2026-12-23）：右侧短线的原生 title 改为自绘预览卡片：悬停或键盘聚焦短线时显示「第 N 条提问」与该轮用户消息（最多 8 行），卡片挂在 body 上、贴短线左侧 10px、横向夹在对话面板内、纵向按视口夹紧（不会被 .question-rail 的 overflow 裁掉）；鼠标移出、滚动消息/导航、窗口失焦、按 Esc 或点击跳转时收起。新增纯函数 questionPreview.ts（questionPreviewWidth / placeQuestionPreview）与样式 .question-preview，英文词条写入 i18n/parts/misc.ts。新增 npm run test:preview（16 项：定位 + 静态渲染断言）并接入 npm test。验证：test:preview 16/16、npm test 全部通过、typecheck 0 error、npm run build 通过、check:ui 49/49、CDP 真实鼠标悬停探针通过。

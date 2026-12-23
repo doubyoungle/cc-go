@@ -39,6 +39,7 @@ export const EN: Record<string, string> = {
   '下一处 (Enter)': 'Next match (Enter)',
   '关闭查找 (Esc)': 'Close find (Esc)',
   '按提问跳转': 'Jump to a question',
+  '第 {n} 条提问': 'Question {n}',
   '第 {n} 条提问 {text}': 'Question {n}: {text}',
 
   // ---- main.tsx：启动失败 ----
