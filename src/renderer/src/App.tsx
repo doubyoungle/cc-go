@@ -34,6 +34,7 @@ import { useDraft, discardDraft } from './useDraft'
 import './library.css'
 import { ToolCard, ToolPreview } from './ToolCard'
 import { TitleBar, THEME_LABEL } from './TitleBar'
+import { SessionToolbar } from './SessionToolbar'
 import { SessionRow } from './SessionRow'
 import { ProjectViewMenu } from './ProjectViewMenu'
 import { ProjectRow } from './ProjectRow'
@@ -129,6 +130,7 @@ export function App(): React.JSX.Element {
     notifications: true,
     minimizeToTray: false,
     pinnedProjects: [],
+    pinnedSessions: [],
     archivedProjects: [],
     projectAliases: {},
     showArchived: false,
@@ -1002,6 +1004,14 @@ export function App(): React.JSX.Element {
       pushNotice('error', res.error ?? T('删除失败'))
       return
     }
+    pushNotice(
+      'info',
+      res.backupPath
+        ? T('已删除「{title}」，记录已备份。需要找回时到「设置 → 路径与数据 → 已删除的会话」里点恢复。', {
+            title: target.title
+          })
+        : T('已删除「{title}」。', { title: target.title })
+    )
     discardDraft(target.sessionId)
     if (target.sessionId === (sessionId || activeSessionId)) {
       setActiveSessionId('')
@@ -1040,6 +1050,13 @@ export function App(): React.JSX.Element {
     const has = cur.some((x) => x.toLowerCase() === p.cwd.toLowerCase())
     const next = has ? cur.filter((x) => x.toLowerCase() !== p.cwd.toLowerCase()) : [...cur, p.cwd]
     setSettings(await window.cc.setSettings({ pinnedProjects: next }))
+  }
+
+  const togglePinnedSession = async (s: SessionSummary): Promise<void> => {
+    const cur = settingsRef.current.pinnedSessions ?? []
+    const has = cur.includes(s.sessionId)
+    const next = has ? cur.filter((id) => id !== s.sessionId) : [...cur, s.sessionId]
+    setSettings(await window.cc.setSettings({ pinnedSessions: next }))
   }
 
   const toggleArchivedProject = async (p: ProjectGroup): Promise<void> => {
@@ -1185,6 +1202,10 @@ export function App(): React.JSX.Element {
     () => new Set((settings.pinnedProjects ?? []).map((x) => x.toLowerCase())),
     [settings.pinnedProjects]
   )
+  const pinnedSessionSet = useMemo(
+    () => new Set(settings.pinnedSessions ?? []),
+    [settings.pinnedSessions]
+  )
   const archivedSet = useMemo(
     () => new Set((settings.archivedProjects ?? []).map((x) => x.toLowerCase())),
     [settings.archivedProjects]
@@ -1206,7 +1227,9 @@ export function App(): React.JSX.Element {
     return projects
       .map((p) => {
         const key = p.cwd.toLowerCase()
-        const visible = p.sessions.filter((s) => showArchived || !s.archived)
+        const visible = p.sessions
+          .filter((s) => showArchived || !s.archived)
+          .sort((a, b) => Number(pinnedSessionSet.has(b.sessionId)) - Number(pinnedSessionSet.has(a.sessionId)))
         return { p, key, name: aliasMap.get(key) ?? p.name, visible, total: p.sessions.length, shown: visible.length }
       })
       .filter(({ key, total, shown }) => {
@@ -1222,7 +1245,7 @@ export function App(): React.JSX.Element {
         if (projectSort === 'recent') return b.p.lastModified - a.p.lastModified || names
         return projectSort === 'asc' ? names : -names
       })
-  }, [list, cwd, aliasMap, archivedSet, pinnedSet, showArchived, showEmptyProjects, projectSort])
+  }, [list, cwd, aliasMap, archivedSet, pinnedSet, pinnedSessionSet, showArchived, showEmptyProjects, projectSort])
 
   useEffect(() => {
     if (!list) return
@@ -1415,6 +1438,8 @@ export function App(): React.JSX.Element {
                           s={s}
                           active={s.sessionId === (sessionId || activeSessionId)}
                           running={s.sessionId === (sessionId || activeSessionId) && occupied}
+                          pinned={pinnedSessionSet.has(s.sessionId)}
+                          onTogglePin={() => void togglePinnedSession(s)}
                           onOpen={() => void openSession(s)}
                           onRename={() => {
                             setDialogValue(s.customTitle || s.title)
@@ -1471,6 +1496,27 @@ export function App(): React.JSX.Element {
         </aside>
 
         <section className="chat">
+          {activeSummary && (
+            <SessionToolbar
+              session={activeSummary}
+              permissionMode={permissionMode}
+              permissionDisabled={!preflight}
+              onPermissionMode={(m) => void changeMode(m)}
+              running={occupied}
+              pinned={pinnedSessionSet.has(activeSummary.sessionId)}
+              onPin={() => void togglePinnedSession(activeSummary)}
+              onRename={() => {
+                setDialogValue(activeSummary.customTitle || activeSummary.title)
+                setDialog({ kind: 'rename', session: activeSummary })
+              }}
+              onExport={() => setExportSession(activeSummary)}
+              onRecord={() => void openRecord(activeSummary.cwd, activeSummary.sessionId)}
+              onFork={() => void doFork(activeSummary)}
+              onArchive={() => void toggleArchive(activeSummary)}
+              onSettings={() => setSettingsOpen(true)}
+              onDelete={() => setDialog({ kind: 'delete', session: activeSummary })}
+            />
+          )}
           {branchEdit && <BranchEditor {...branchEdit} close={()=>setBranchEdit(null)} submit={branchSend}/>}
           {!!links.length && <nav className="branch-nav">{links.map(l=>{
             const back=l.child.sessionId===currentId
@@ -1848,9 +1894,9 @@ export function App(): React.JSX.Element {
             <h2>{T('删除会话？')}</h2>
             <p>
               {T('将从')} <code>~/.claude/projects</code>{' '}
-              {T('删除「{title}」（删除前会先把该会话的记录备份到', { title: dialog.session.title })}{' '}
+              {T('删除「{title}」。删除前会先把该会话的记录备份到', { title: dialog.session.title })}{' '}
               <code>backups\deleted-sessions</code>
-              {T('，保留最近 20 份 / 30 天）。')}
+              {T('（保留最近 20 份 / 30 天），之后可在「设置 → 路径与数据 → 已删除的会话」里一键恢复。')}
             </p>
             <div className="modal-actions">
               <button onClick={() => setDialog(null)}>{T('取消')}</button>

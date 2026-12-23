@@ -319,3 +319,55 @@ kbd {
   color: var(--muted);
   letter-spacing: 0.02em;
 }
+
+/* 设置 → 路径与数据：已删除会话的恢复列表 */
+.deleted-sessions {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.deleted-list {
+  max-height: 225px;
+  overflow: auto;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.deleted-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.deleted-row:last-child {
+  border-bottom: 0;
+}
+
+.deleted-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.deleted-title {
+  font-size: var(--text-md);
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deleted-meta {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deleted-row > button {
+  flex: 0 0 auto;
+}

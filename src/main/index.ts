@@ -11,6 +11,7 @@ import type {
   AppSettings,
   AttachmentPayload,
   ChatItem,
+  DeletedSessionBackup,
   EffortLevelName,
   FileSearchInput,
   ForkResult,
@@ -23,6 +24,7 @@ import type {
   SessionListResult,
   SessionDeleteResult,
   SessionRef,
+  SessionRestoreResult,
   SessionUsage,
   StartAgentInput,
   WindowControlAction,
@@ -45,15 +47,18 @@ import {
 } from './updater'
 import {
   DELETED_PROJECTS_BACKUP_SUBDIR,
+  DELETED_SESSIONS_BACKUP_SUBDIR,
   deleteProjectByCwd,
   deleteSessionById,
   forkSessionById,
+  listDeletedSessionBackups,
   listProjectSessions,
   loadSessionItems,
   loadSessionUsage,
   listSubagentIds,
   loadSubagentItems,
   renameSessionTitle,
+  restoreDeletedSessionBackup,
   setSessionArchived,
   watchProjects
 } from './sessions'
@@ -362,6 +367,19 @@ function registerIpc(): void {
     return res
   })
 
+  // 已删除会话的备份列表 + 一键恢复（设置 → 路径与数据 → 已删除的会话）
+  ipcMain.handle('sessions:deleted', async (): Promise<DeletedSessionBackup[]> =>
+    listDeletedSessionBackups(path.join(app.getPath('userData'), 'backups'))
+  )
+  ipcMain.handle(
+    'sessions:restoreDeleted',
+    async (_event, name: string): Promise<SessionRestoreResult> => {
+      const res = await restoreDeletedSessionBackup(path.join(app.getPath('userData'), 'backups'), name)
+      if (res.ok) notifySessionsChanged()
+      return res
+    }
+  )
+
   ipcMain.handle('sessions:deleteProject', async (_event, ref: { cwd: string }) => {
     const res = await deleteProjectByCwd(ref?.cwd ?? '', {
       backupDir: path.join(app.getPath('userData'), 'backups')
@@ -399,9 +417,12 @@ function registerIpc(): void {
 
   ipcMain.handle('app:openPath', async (_event, target: string): Promise<MutationResult> => {
     try {
-      // 首次备份之前目录可能不存在。仅为应用自己的备份目录创建路径。
-      const backups = path.join(app.getPath('userData'), 'backups', DELETED_PROJECTS_BACKUP_SUBDIR)
-      if (target === backups) await mkdir(backups, { recursive: true })
+      // 首次备份之前目录可能不存在。仅为应用自己的备份目录创建路径（deleted-projects / deleted-sessions）。
+      const backupRoot = path.join(app.getPath('userData'), 'backups')
+      const backupDirs = [DELETED_PROJECTS_BACKUP_SUBDIR, DELETED_SESSIONS_BACKUP_SUBDIR].map((s) =>
+        path.join(backupRoot, s)
+      )
+      if (backupDirs.includes(target)) await mkdir(target, { recursive: true })
       const err = await shell.openPath(target)
       return err ? { ok: false, error: err } : { ok: true }
     } catch (err) {

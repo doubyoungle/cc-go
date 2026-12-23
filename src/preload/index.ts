@@ -5,6 +5,7 @@ import type {
   AttachmentPayload,
   CcApi,
   ChatItem,
+  DeletedSessionBackup,
   EffortLevelName,
   FileSearchInput,
   ForkResult,
@@ -17,6 +18,7 @@ import type {
   SessionListResult,
   SessionDeleteResult,
   SessionRef,
+  SessionRestoreResult,
   SessionUsage,
   StartAgentInput,
   WindowControlAction,
@@ -46,6 +48,9 @@ const api: CcApi = {
   deleteSession: (ref: SessionRef): Promise<SessionDeleteResult> => ipcRenderer.invoke('sessions:delete', ref),
   deleteProject: (ref: { cwd: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:deleteProject', ref),
+  deletedSessions: (): Promise<DeletedSessionBackup[]> => ipcRenderer.invoke('sessions:deleted'),
+  restoreDeletedSession: (name: string): Promise<SessionRestoreResult> =>
+    ipcRenderer.invoke('sessions:restoreDeleted', name),
   registryBackups: () => ipcRenderer.invoke('registry:list'),
   previewRegistry: (name:string) => ipcRenderer.invoke('registry:preview',name),
   restoreRegistry: (keys:string[],version:string,name:string) => ipcRenderer.invoke('registry:restore',keys,version,name),

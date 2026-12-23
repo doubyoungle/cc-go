@@ -147,8 +147,10 @@ export const EN: Record<string, string> = {
   '保存': 'Save',
   '删除会话？': 'Delete session?',
   '将从': 'Will delete from',
-  '删除「{title}」（删除前会先把该会话的记录备份到': '"{title}" (before deleting, the session record is backed up to',
-  '，保留最近 20 份 / 30 天）。': ', keeping the latest 20 copies / 30 days).',
+  '删除「{title}」。删除前会先把该会话的记录备份到': 'Delete "{title}". Before deleting, the session record is backed up to',
+  '（保留最近 20 份 / 30 天），之后可在「设置 → 路径与数据 → 已删除的会话」里一键恢复。': '(20 most recent kept / 30 days); restore it later with one click in Settings → Paths & data → Deleted sessions.',
+  '已删除「{title}」，记录已备份。需要找回时到「设置 → 路径与数据 → 已删除的会话」里点恢复。': 'Deleted "{title}" — the record was backed up. To get it back, restore it in Settings → Paths & data → Deleted sessions.',
+  '已删除「{title}」。': 'Deleted "{title}".',
   '删除': 'Delete',
 
   // ---- 分叉 / 编辑历史消息 ----

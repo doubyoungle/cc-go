@@ -18,6 +18,9 @@ export interface SessionRowProps {
   onExport: () => void
   onArchive: () => void
   onDelete: () => void
+  /** 会话已置顶（显示在侧栏该项目最前） */
+  pinned: boolean
+  onTogglePin: () => void
 }
 
 interface MenuPos {
@@ -28,7 +31,7 @@ interface MenuPos {
 export function SessionRow(props: SessionRowProps): React.JSX.Element {
   const { s, active, running } = props
   const branch = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : ''
-  const meta = [branch, s.tag && '#' + s.tag, s.archived && T('已归档')].filter(Boolean)
+  const meta = [branch, s.tag && '#' + s.tag, props.pinned && T('已置顶'), s.archived && T('已归档')].filter(Boolean)
   const [menu, setMenu] = useState<MenuPos | null>(null)
   const [confirming, setConfirming] = useState(false)
   const kebabRef = useRef<HTMLButtonElement | null>(null)
@@ -89,7 +92,10 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
         onClick={props.onOpen}
         title={[s.title, new Date(s.lastModified).toLocaleString(), ...meta, s.sessionId].join('\n')}
       >
-        <span className="session-title">{s.title}</span>
+        <span className="session-title">
+          {props.pinned && <span className="session-pin-star" aria-hidden="true">★ </span>}
+          {s.title}
+        </span>
         <span className="session-meta">
           {[relTime(s.lastModified), ...meta].join(' · ')}
         </span>
@@ -120,6 +126,9 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
         >
           <button role="menuitem" onClick={() => runAndClose(props.onRename)}>
             {T('重命名')}
+          </button>
+          <button role="menuitem" onClick={() => runAndClose(props.onTogglePin)}>
+            {props.pinned ? T('取消置顶会话') : T('置顶会话')}
           </button>
           <button role="menuitem" onClick={() => runAndClose(props.onRecord)}>{T('打开会话记录文件')}</button>
           <button role="menuitem" onClick={() => runAndClose(props.onFork)}>

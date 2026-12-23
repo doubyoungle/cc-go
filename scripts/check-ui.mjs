@@ -306,6 +306,14 @@ const EXPR = `(async () => {
     const aboutTab = sd ? [...sd.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === '关于') : null;
     if (aboutTab) { aboutTab.click(); await sleep(150); }
     out.settingsAbout = (sd?.querySelector('.settings-content')?.textContent || '').replace(/\\s+/g, ' ').slice(0, 160);
+    const dataTab = sd ? [...sd.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === '路径与数据') : null;
+    if (dataTab) { dataTab.click(); await sleep(600); }
+    const dsRoot = sd?.querySelector('.deleted-sessions');
+    out.deletedSessionsOpen = !!dsRoot;
+    out.deletedSessionsLabel = dsRoot?.querySelector('.set-label')?.textContent?.trim() ?? null;
+    out.deletedSessionsButtons = dsRoot ? [...dsRoot.querySelectorAll('.set-actions button')].map((b) => b.textContent.trim()) : [];
+    out.deletedSessionRows = dsRoot ? dsRoot.querySelectorAll('.deleted-row').length : 0;
+    out.deletedSessionsText = dsRoot ? (dsRoot.textContent || '').slice(0, 300) : '';
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await sleep(150);
     out.settingsClosedByEsc = !document.querySelector('.settings-dialog');
@@ -464,6 +472,17 @@ const EXPR = `(async () => {
   out.contentVisibility = threadChild ? getComputedStyle(threadChild).contentVisibility : null;
 
   // --- M5.7 输入框（PI 风格）：模型+推理等级芯片 / 权限芯片 / 状态行 / 输入建议 ---
+  const stb = document.querySelector('.session-toolbar');
+  const stbRect = stb ? stb.getBoundingClientRect() : null;
+  const msgBox = document.querySelector('.messages');
+  out.sessionToolbar = stb ? {
+    role: stb.getAttribute('role'),
+    ariaLabel: stb.getAttribute('aria-label'),
+    buttons: [...stb.querySelectorAll('.session-toolbar-btn')].map((b) => b.getAttribute('title')),
+    mode: (stb.querySelector('.composer-permission-label') || {}).textContent || '',
+    inChat: stb.closest('.chat') === document.querySelector('.chat'),
+    aboveMessages: !!stbRect && !!msgBox && stbRect.bottom <= msgBox.getBoundingClientRect().top + 1
+  } : null;
   const ta = document.querySelector('.composer textarea');
   const m57 = {
     hasStage: !!document.querySelector('.composer-input-stage'),
@@ -477,7 +496,7 @@ const EXPR = `(async () => {
         expanded: modelChip.getAttribute('aria-expanded')
       }
     : null;
-  const permChip = document.querySelector('.composer-permission-chip');
+  const permChip = document.querySelector('.composer-toolbar .composer-permission-chip');
   m57.permChip = permChip
     ? {
         label: (permChip.querySelector('.composer-permission-label') || {}).textContent || '',
@@ -531,7 +550,7 @@ const EXPR = `(async () => {
   await sleep(250);
   m57.modelMenuClosed = !document.querySelector('.composer-model-thinking-menu');
 
-  const permChip2 = document.querySelector('.composer-permission-chip');
+  const permChip2 = document.querySelector('.composer-toolbar .composer-permission-chip');
   if (permChip2) {
     permChip2.click();
     await sleep(300);
@@ -621,6 +640,7 @@ if (parsed && !parsed.error) {
   check('设置浮窗：左导航 7 个分类 + role=dialog + Esc 关闭', parsed.hasSettingsBtn === true && parsed.settingsOpen === true && parsed.settingsRole === 'dialog' && JSON.stringify(parsed.settingsTabs) === JSON.stringify(['通用', '对话', '侧栏与项目', '快捷键', '模型与供应商', '路径与数据', '关于']) && parsed.settingsClosedByEsc === true, JSON.stringify(parsed.settingsTabs))
   check('设置开关即时生效并持久化（通用 tab 的关闭到托盘）', parsed.settingsToggle && parsed.settingsToggle.before !== parsed.settingsToggle.after && parsed.settingsToggle.restored === parsed.settingsToggle.before, JSON.stringify(parsed.settingsToggle))
   check('设置内容：快捷键表 + 关于页版本信息', (parsed.settingsShortcuts || 0) >= 6 && /CC Go/.test(parsed.settingsAbout || '') && /Electron/.test(parsed.settingsAbout || ''), JSON.stringify({ shortcuts: parsed.settingsShortcuts, about: (parsed.settingsAbout || '').slice(0, 80) }))
+  check('设置 → 路径与数据：「已删除的会话」恢复入口（刷新 / 打开备份目录 + 列表或空态）', parsed.deletedSessionsOpen === true && parsed.deletedSessionsLabel === '已删除的会话' && JSON.stringify(parsed.deletedSessionsButtons || []) === JSON.stringify(['刷新', '打开备份目录']) && ((parsed.deletedSessionRows || 0) > 0 ? /删除于|已在会话列表里/.test(parsed.deletedSessionsText || '') : /暂无可恢复的备份。|正在读取备份…/.test(parsed.deletedSessionsText || '')), JSON.stringify({ label: parsed.deletedSessionsLabel, buttons: parsed.deletedSessionsButtons, rows: parsed.deletedSessionRows, text: (parsed.deletedSessionsText || '').slice(0, 80) }))
   check('Ctrl+, 打开设置浮窗（Esc 关闭）', parsed.settingsOpenByShortcut === true && parsed.settingsToggledOff === true)
   check('通知开关可切换并持久化', parsed.notifToggle && parsed.notifToggle.before !== parsed.notifToggle.after && parsed.notifToggle.persisted === (parsed.notifToggle.after === 'true') && parsed.notifRestored === (parsed.notifToggle.before === 'true'), JSON.stringify(parsed.notifToggle))
   check('关闭到托盘开关可切换并持久化', parsed.trayToggle && parsed.trayToggle.before !== parsed.trayToggle.after && parsed.trayToggle.persisted === (parsed.trayToggle.after === 'true') && parsed.trayRestored === (parsed.trayToggle.before === 'true'), JSON.stringify(parsed.trayToggle))
@@ -635,6 +655,17 @@ if (parsed && !parsed.error) {
   check('Markdown 结构：列表 + 代码块 + hljs 高亮 + 代码头', md.lists > 0 && md.codeBlocks > 0 && md.hljs > 0 && typeof md.codeHead === 'string' && md.codeHead.length > 0, JSON.stringify({ lists: md.lists, codeBlocks: md.codeBlocks, hljs: md.hljs, codeHead: md.codeHead }))
   check('用户气泡保持纯文本（不渲染 Markdown）', md.userBubbleHasMd === false)
   check('Ctrl+N 新建会话清空消息', /开始新的对话|还没有消息/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
+  const stbInfo = parsed.sessionToolbar || {}
+  check(
+    '会话顶栏快捷操作：权限模式 + 8 个图标按钮、位于消息区上方',
+    stbInfo.role === 'toolbar' &&
+      stbInfo.ariaLabel === '会话快捷操作' &&
+      JSON.stringify(stbInfo.buttons) === JSON.stringify(['导出 HTML', '置顶会话', '打开会话记录文件', '重命名会话', '从此处分叉', '归档会话', '设置 (Ctrl+,)', '删除会话']) &&
+      String(stbInfo.mode || '').length > 0 &&
+      stbInfo.inChat === true &&
+      stbInfo.aboveMessages === true,
+    JSON.stringify(stbInfo)
+  )
   const math = parsed.math || {}
   check('KaTeX 样式已生效（.katex 用 KaTeX_Main、.katex-display 为块级）', /KaTeX_Main/.test(math.katexFontFamily || '') && math.katexDisplay === 'block', JSON.stringify({ family: math.katexFontFamily, display: math.katexDisplay }))
   check('KaTeX 字体可在页面内加载（CSP / 打包路径可达）', math.katexFaces > 0 && math.katexFontsLoaded > 0, JSON.stringify({ faces: math.katexFaces, loaded: math.katexFontsLoaded }))

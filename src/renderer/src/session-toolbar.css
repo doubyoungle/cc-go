@@ -1,0 +1,76 @@
+/* 会话顶栏快捷操作（参考 DeepSeek Harness 的会话头部）：左侧权限模式，右侧图标按钮 */
+.session-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 14px 4px 16px;
+}
+
+.session-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.session-toolbar-left .composer-permission {
+  flex: none;
+}
+
+.session-toolbar-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--fg-muted);
+  font-size: var(--text-3xs);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.session-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.session-toolbar-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+
+.session-toolbar-btn:hover:not(:disabled) {
+  background: var(--ds-bg-hover);
+  border-color: transparent;
+  color: var(--fg);
+}
+
+.session-toolbar-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.session-toolbar-btn.is-active {
+  color: var(--accent);
+}
+
+.session-toolbar-btn.danger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ds-error) 14%, transparent);
+  color: var(--bad);
+}
+
+.session-toolbar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}

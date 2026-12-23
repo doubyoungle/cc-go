@@ -192,6 +192,33 @@ export interface SessionDeleteResult extends MutationResult {
   /** 删除前会话记录（.jsonl + 同名子目录）的备份目录 */
   backupPath?: string
 }
+/**
+ * 一份「已删除会话」的备份：
+ * <userData>/backups/deleted-sessions/<项目目录名>-<sessionId 前 8 位>-<时间戳>/
+ */
+export interface DeletedSessionBackup {
+  /** 备份目录名，恢复时用它定位 */
+  name: string
+  sessionId: string
+  /** 原 ~/.claude/projects 下的项目目录名（空串 = 认不出，不能恢复） */
+  projectDir: string
+  /** 删除（备份）时间，ms 时间戳 */
+  deletedAt: number
+  /** 会话标题（custom-title / ai-title；没有则为空串） */
+  title: string
+  /** 备份里 jsonl 的大小（字节） */
+  bytes: number
+  /** 该会话是否已回到 ~/.claude/projects（恢复过，或同名记录仍在） */
+  restored: boolean
+}
+
+/** 从备份恢复一个已删除会话的结果 */
+export interface SessionRestoreResult extends MutationResult {
+  sessionId?: string
+  projectDir?: string
+  /** 恢复出的 jsonl 路径 */
+  path?: string
+}
 
 export interface ForkResult extends MutationResult {
   sessionId?: string
@@ -376,6 +403,10 @@ export interface CcApi {
   forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
   deleteSession: (ref: SessionRef) => Promise<SessionDeleteResult>
+  /** 已删除会话的备份列表（设置 → 路径与数据 → 已删除的会话） */
+  deletedSessions: () => Promise<DeletedSessionBackup[]>
+  /** 把某份备份恢复回 ~/.claude/projects */
+  restoreDeletedSession: (name: string) => Promise<SessionRestoreResult>
   deleteProject: (ref: { cwd: string }) => Promise<ProjectDeleteResult>
   registryBackups: () => Promise<string[]>
   previewRegistry: (name:string) => Promise<RegistryPreview>
@@ -468,6 +499,8 @@ export interface AppSettings {
   minimizeToTray: boolean
   /** 置顶的项目目录（cwd），侧栏排在最前 */
   pinnedProjects: string[]
+  /** 置顶的会话 ID：会话顶栏星标高亮，侧栏同一项目内置顶的会话排在最前 */
+  pinnedSessions: string[]
   /** 归档的项目目录（cwd）：侧栏默认隐藏，打开「显示已归档」才可见 */
   archivedProjects: string[]
   /** 项目显示别名：cwd → 名称（只影响本应用显示，不改 ~/.claude） */

@@ -1,4 +1,5 @@
 import { ProjectData } from './ProjectData'
+import { DeletedSessions } from './DeletedSessions'
 /**
  * M5.6：设置浮窗（仿 PI-Desktop 的设置窗口：左侧分类导航 + 右侧内容）。
  * 原则：只放「本应用自己的偏好」；~/.claude 里的模型 / 供应商 / 认证一律只读展示并指向来源文件。
@@ -431,6 +432,8 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                     </button>
                   </div>
                 </div>
+
+                <DeletedSessions userData={preflight?.userData} onOpenPath={props.onOpenPath} />
               </>
             )}
 

@@ -22,6 +22,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import type {
   ChatItem,
+  DeletedSessionBackup,
   ForkResult,
   MutationResult,
   ProjectDeleteResult,
@@ -29,6 +30,7 @@ import type {
   SessionListResult,
   SessionDeleteResult,
   SessionRef,
+  SessionRestoreResult,
   SessionSummary,
   SessionUsage
 } from '../shared/types'
@@ -761,6 +763,180 @@ async function backupSessionFiles(
   return { dir: dest, files: (found.jsonl ? 1 : 0) + (found.subdir ? 1 : 0) }
 }
 
+/* ----------------- 已删除会话的备份：列表 + 恢复（GUI 恢复入口） ----------------- */
+
+/** 备份目录名：<项目目录名>-<sessionId 前 8 位>-<YYYYMMDD-HHMMSS> */
+const SESSION_BACKUP_NAME_RE = /^(.*)-([0-9a-fA-F]{8})-(\d{8}-\d{6})$/
+
+/** 从备份目录名解析出项目目录名与备份时间；名字不合规则返回 null */
+export function parseSessionBackupName(
+  name: string
+): { projectDir: string; sessionPrefix: string; deletedAt: number } | null {
+  const m = SESSION_BACKUP_NAME_RE.exec(name)
+  if (!m) return null
+  const stamp = m[3]
+  const d = new Date(
+    Number(stamp.slice(0, 4)),
+    Number(stamp.slice(4, 6)) - 1,
+    Number(stamp.slice(6, 8)),
+    Number(stamp.slice(9, 11)),
+    Number(stamp.slice(11, 13)),
+    Number(stamp.slice(13, 15))
+  )
+  const ms = d.getTime()
+  return { projectDir: m[1], sessionPrefix: m[2], deletedAt: Number.isFinite(ms) ? ms : 0 }
+}
+
+/** 解析 JSON 字符串字面量内容（标题里的引号/反斜杠是转义过的） */
+function decodeJsonStringBody(raw: string): string {
+  try {
+    return JSON.parse(`"${raw}"`) as string
+  } catch {
+    return raw
+  }
+}
+
+/**
+ * 从会话转录里取标题：custom-title（重命名过）优先，其次 ai-title。
+ * 只读头尾各 256KB，避免大文件整读拖慢设置页。
+ */
+async function readTranscriptTitle(file: string): Promise<string> {
+  if (!file) return ''
+  let fh: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    fh = await open(file, 'r')
+    const size = (await fh.stat()).size
+    const WIN = 256 * 1024
+    const chunks: Buffer[] = []
+    if (size <= WIN * 2) {
+      const buf = Buffer.alloc(size)
+      await fh.read(buf, 0, size, 0)
+      chunks.push(buf)
+    } else {
+      const head = Buffer.alloc(WIN)
+      const tail = Buffer.alloc(WIN)
+      await fh.read(head, 0, WIN, 0)
+      await fh.read(tail, 0, WIN, size - WIN)
+      chunks.push(head, tail)
+    }
+    const text = Buffer.concat(chunks).toString('utf8')
+    const pick = (re: RegExp): string => {
+      const all = [...text.matchAll(re)]
+      return all.length ? decodeJsonStringBody(all[all.length - 1][1]) : ''
+    }
+    const custom = pick(/"customTitle"\s*:\s*"((?:[^"\\]|\\.)*)"/g)
+    if (custom) return custom.trim()
+    const ai = pick(/"aiTitle"\s*:\s*"((?:[^"\\]|\\.)*)"/g)
+    if (ai) return ai.trim()
+    const summary = pick(/"summary"\s*:\s*"((?:[^"\\]|\\.)*)"/g)
+    return summary.trim()
+  } catch {
+    return ''
+  } finally {
+    await fh?.close().catch(() => undefined)
+  }
+}
+
+/** 备份里 jsonl 的会话 ID（文件名去掉 .jsonl）；没有 jsonl 时退回同名子目录名 */
+function backupSessionId(ents: Dirent[]): { sessionId: string; jsonl?: string; subdir?: string } {
+  const jsonl = ents.find((e) => e.isFile() && e.name.endsWith('.jsonl'))?.name
+  const id = jsonl ? jsonl.slice(0, -'.jsonl'.length) : ''
+  const subdir = ents.find((e) => e.isDirectory() && (id ? e.name === id : true))?.name
+  return { sessionId: id || (subdir ?? ''), jsonl, subdir }
+}
+
+/**
+ * 列出 <backupDir>/deleted-sessions 下可恢复的备份（新的在前）。
+ * 目录不存在 / 备份里认不出会话时返回空数组，不抛错。
+ */
+export async function listDeletedSessionBackups(backupDir: string): Promise<DeletedSessionBackup[]> {
+  const root = path.join(backupDir, DELETED_SESSIONS_BACKUP_SUBDIR)
+  const projectsRoot = path.resolve(os.homedir(), '.claude', 'projects')
+  const ents = await readdir(root, { withFileTypes: true }).catch(() => [] as Dirent[])
+  const out: DeletedSessionBackup[] = []
+  for (const e of ents) {
+    if (!e.isDirectory()) continue
+    const dir = path.join(root, e.name)
+    const files = await readdir(dir, { withFileTypes: true }).catch(() => [] as Dirent[])
+    const { sessionId, jsonl } = backupSessionId(files)
+    if (!sessionId) continue
+    const jsonlPath = jsonl ? path.join(dir, jsonl) : ''
+    const parsed = parseSessionBackupName(e.name)
+    let projectDir = parsed?.projectDir ?? ''
+    if (!projectDir && jsonlPath) {
+      const cwd = await firstLineCwd(jsonlPath)
+      if (cwd) projectDir = encodeProjectDirName(cwd)
+    }
+    const st = jsonlPath ? await stat(jsonlPath).catch(() => null) : null
+    const title = jsonlPath ? (await readTranscriptTitle(jsonlPath)).slice(0, 200) : ''
+    const dirStat = await stat(dir).catch(() => null)
+    const restored =
+      !!projectDir &&
+      (await stat(path.join(projectsRoot, projectDir, `${sessionId}.jsonl`))
+        .then((s) => s.isFile())
+        .catch(() => false))
+    out.push({
+      name: e.name,
+      sessionId,
+      projectDir,
+      deletedAt: parsed?.deletedAt || dirStat?.mtimeMs || 0,
+      title,
+      bytes: st?.size ?? 0,
+      restored
+    })
+  }
+  out.sort((a, b) => b.deletedAt - a.deletedAt || (a.name < b.name ? 1 : a.name > b.name ? -1 : 0))
+  return out
+}
+
+/**
+ * 把一份「已删除会话」的备份恢复回 ~/.claude/projects/<项目>/：
+ * 复制 <sessionId>.jsonl 与同名子目录（工具产物 / 子代理）。
+ * 只允许写 ~/.claude/projects 之内的路径；目标已有同名 jsonl 时报错、不覆盖。
+ */
+export async function restoreDeletedSessionBackup(
+  backupDir: string,
+  name: string
+): Promise<SessionRestoreResult> {
+  try {
+    if (!name || name !== path.basename(name)) throw new Error('备份名称不合法')
+    const root = path.resolve(backupDir, DELETED_SESSIONS_BACKUP_SUBDIR)
+    const src = path.resolve(root, name)
+    if (!src.startsWith(root + path.sep)) throw new Error('拒绝访问 deleted-sessions 之外的路径')
+    const st = await stat(src).catch(() => null)
+    if (!st?.isDirectory()) throw new Error('备份已不存在（可能已被清理策略删除）')
+    const files = await readdir(src, { withFileTypes: true })
+    const { sessionId, jsonl, subdir } = backupSessionId(files)
+    if (!sessionId || (!jsonl && !subdir)) throw new Error('备份里没有可恢复的会话记录')
+    const parsed = parseSessionBackupName(name)
+    let projectDir = parsed?.projectDir ?? ''
+    if (!projectDir && jsonl) {
+      const cwd = await firstLineCwd(path.join(src, jsonl))
+      if (cwd) projectDir = encodeProjectDirName(cwd)
+    }
+    if (!projectDir) throw new Error('无法确定该会话原本的项目目录，未做恢复')
+    const projectsRoot = path.resolve(os.homedir(), '.claude', 'projects')
+    const targetDir = path.resolve(projectsRoot, projectDir)
+    if (!targetDir.startsWith(projectsRoot + path.sep)) {
+      throw new Error('目标目录不在 ~/.claude/projects 之内，未做恢复')
+    }
+    const targetJsonl = path.join(targetDir, `${sessionId}.jsonl`)
+    if (jsonl) {
+      const exists = await stat(targetJsonl)
+        .then((s) => s.isFile())
+        .catch(() => false)
+      if (exists) throw new Error('该会话已经在会话列表里，无需重复恢复')
+    }
+    await mkdir(targetDir, { recursive: true })
+    if (jsonl) await cp(path.join(src, jsonl), targetJsonl, { force: false })
+    if (subdir) {
+      await cp(path.join(src, subdir), path.join(targetDir, sessionId), { recursive: true, force: true })
+    }
+    return { ok: true, sessionId, projectDir, path: targetJsonl }
+  } catch (err) {
+    return { ok: false, error: errMsg(err) }
+  }
+}
 /**
  * 删除整个项目：
  *  1. 删除 ~/.claude/projects/<项目> 下的会话记录目录（含子目录、项目记忆）；
