@@ -1,0 +1,162 @@
+/**
+ * 会话级三档用量统计的测试（对齐 PI-Desktop PR #2949 的「最近请求 / 本轮 / 全会话」）：
+ *  - sessionUsage.sessionUsageScopes：从转录行算出三档（同 message.id 去重、子代理排除、synthetic 跳过）；
+ *  - turnUsage.scopeFromUsage：实时用量快照折成一档（没观测到的字段不补 0）；
+ *  - sessions.loadSessionUsageScopes：真读转录文件（顺序读完整条，不是只看末尾）。
+ *
+ * 用法：npm run test:scopes
+ */
+import { build } from 'esbuild'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const outDir = path.join(ROOT, 'out', 'test')
+fs.mkdirSync(outDir, { recursive: true })
+
+async function bundle(entry, outName, external = []) {
+  const outFile = path.join(outDir, outName)
+  await build({
+    entryPoints: [path.join(ROOT, entry)],
+    outfile: outFile,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    ...(external.length ? { external } : {})
+  })
+  return outFile
+}
+
+const usageFile = await bundle('src/main/sessionUsage.ts', 'usageScopes.mjs')
+const { sessionUsageScopes } = await import(pathToFileURL(usageFile).href)
+const turnUsageFile = await bundle('src/renderer/src/turnUsage.ts', 'usageScopesTurn.mjs')
+const { scopeFromUsage } = await import(pathToFileURL(turnUsageFile).href)
+const sessionsFile = await bundle('src/main/sessions.ts', 'usageScopesSessions.mjs', ['@anthropic-ai/claude-agent-sdk'])
+const sessionsMod = await import(pathToFileURL(sessionsFile).href)
+
+let failed = 0
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? '  ✓' : '  ✗'} ${name}${ok || !extra ? '' : `  — ${extra}`}`)
+  if (!ok) failed++
+}
+
+// ---------------- 转录样本 ----------------
+// 第 1 轮：两条 assistant 响应（m1 拆成两条 content block、m2 一条），中间夹子代理与工具结果
+// 第 2 轮：一条 assistant 响应（m3）；最后还有一条 usage 全 0 的本地命令消息
+const transcript = [
+  { type: 'user', timestamp: '2026-12-21T10:00:00.000Z', message: { role: 'user', content: 'q1' } },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:00:05.000Z',
+    isSidechain: false,
+    message: { id: 'm1', model: 'deepseek-flash', usage: { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 0, output_tokens: 50 } }
+  },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:00:07.000Z',
+    isSidechain: false,
+    message: { id: 'm1', model: 'deepseek-flash', usage: { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 0, output_tokens: 50 } }
+  },
+  {
+    type: 'user',
+    timestamp: '2026-12-21T10:00:08.000Z',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] }
+  },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:00:11.000Z',
+    isSidechain: true,
+    message: { id: 'side', model: 'haiku', usage: { input_tokens: 5, cache_read_input_tokens: 5000, cache_creation_input_tokens: 0, output_tokens: 999 } }
+  },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:00:12.000Z',
+    isSidechain: false,
+    message: { id: 'm2', model: 'deepseek-flash', usage: { input_tokens: 20, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0, output_tokens: 30 } }
+  },
+  { type: 'user', timestamp: '2026-12-21T10:01:00.000Z', message: { role: 'user', content: 'q2' } },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:01:04.000Z',
+    isSidechain: false,
+    message: { id: 'm3', model: 'deepseek-flash', usage: { input_tokens: 30, cache_read_input_tokens: 1500, cache_creation_input_tokens: 0, output_tokens: 70 } }
+  },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:01:05.000Z',
+    isSidechain: false,
+    message: { id: 'synthetic', model: 'deepseek-flash', usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 0 } }
+  }
+]
+
+const scopes = sessionUsageScopes(transcript, { 'deepseek-flash': 1000000 })
+const req = scopes.lastRequest
+const turn = scopes.lastTurn
+const all = scopes.session
+
+check('最近请求：只有最后一条响应的用量', !!req && req.inputTokens === 30 && req.cacheReadTokens === 1500 && req.outputTokens === 70 && req.requests === 1, JSON.stringify(req))
+check('最近请求：prompt 侧 = 输入 + 缓存读 + 缓存写', !!req && req.promptTokens === 1530 && req.totalTokens === 1600, JSON.stringify(req))
+check('最近请求：contextTokens = 该次请求的 prompt 侧', !!req && req.contextTokens === 1530)
+check('最近请求：历史没有耗时观测值 → 缺省而不是 0', !!req && req.durationMs === undefined && req.throughput === undefined)
+
+check('本轮：只算最后一轮（m3）', !!turn && turn.inputTokens === 30 && turn.cacheReadTokens === 1500 && turn.outputTokens === 70 && turn.requests === 1, JSON.stringify(turn))
+check('本轮：耗时按时间戳跨度算 4s，吞吐 70/4 ≈ 18 tokens/s', !!turn && turn.durationMs === 4000 && turn.throughput === 18, JSON.stringify(turn))
+
+check('全会话：三条响应（m1/m2/m3）累加，m1 的两条 content block 去重', !!all && all.requests === 3 && all.inputTokens === 150 && all.cacheReadTokens === 3400 && all.outputTokens === 150, JSON.stringify(all))
+check('全会话：子代理与全 0 的本地命令不计入', !!all && all.cacheReadTokens === 3400 && all.outputTokens === 150)
+check('全会话：prompt = 3550，合计 = 3700', !!all && all.promptTokens === 3550 && all.totalTokens === 3700, JSON.stringify(all))
+check('全会话：没有耗时观测值', !!all && all.durationMs === undefined && all.throughput === undefined)
+
+const emptyScopes = sessionUsageScopes([], {})
+check('空转录：三档都缺省', !emptyScopes.lastRequest && !emptyScopes.lastTurn && !emptyScopes.session, JSON.stringify(emptyScopes))
+
+// ---------------- 实时快照折成一档 ----------------
+check('快照为空 → undefined', scopeFromUsage({}) === undefined)
+const live = scopeFromUsage({
+  inputTokens: 100,
+  cacheReadTokens: 900,
+  cacheWriteTokens: 0,
+  outputTokens: 50,
+  contextTokens: 1000,
+  durationMs: 4000,
+  throughput: 18,
+  numTurns: 2
+})
+check('快照：prompt 含缓存、合计 = prompt + 输出', !!live && live.promptTokens === 1000 && live.totalTokens === 1050, JSON.stringify(live))
+check('快照：请求次数 / 上下文 / 耗时 / 吞吐都带上', !!live && live.requests === 2 && live.contextTokens === 1000 && live.durationMs === 4000 && live.throughput === 18, JSON.stringify(live))
+const partial = scopeFromUsage({ contextTokens: 1234 })
+check('快照只有上下文占用时：耗时 / 吞吐缺省，不补 0', !!partial && partial.inputTokens === 0 && partial.requests === 0 && partial.durationMs === undefined && partial.throughput === undefined && partial.contextTokens === 1234, JSON.stringify(partial))
+
+// ---------------- 真读转录文件 ----------------
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-scopes-'))
+const projCwd = path.join(fakeHome, 'proj')
+const projDir = path.join(fakeHome, '.claude', 'projects', sessionsMod.encodeProjectDirName(projCwd))
+fs.mkdirSync(projDir, { recursive: true })
+const sessionId = '66666666-6666-4666-8666-666666666666'
+const lines = transcript.map((e) => JSON.stringify(e))
+// 末尾追加一行被截断的半行：必须被忽略而不是让整次读取失败
+fs.writeFileSync(path.join(projDir, `${sessionId}.jsonl`), `${lines.join('\n')}\n{"type":"assistant","message":{"id":"half`, 'utf8')
+const prevHome = process.env.HOME
+const prevProfile = process.env.USERPROFILE
+process.env.HOME = fakeHome
+process.env.USERPROFILE = fakeHome
+const fileScopes = await sessionsMod.loadSessionUsageScopes({ sessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
+const missingScopes = await sessionsMod.loadSessionUsageScopes({ sessionId: '77777777-7777-4777-8777-777777777777' }, {})
+process.env.HOME = prevHome
+process.env.USERPROFILE = prevProfile
+fs.rmSync(fakeHome, { recursive: true, force: true })
+
+check('读文件：三档与纯函数结果一致', !!fileScopes.session && fileScopes.session.totalTokens === 3700 && fileScopes.session.requests === 3, JSON.stringify(fileScopes.session))
+check('读文件：最近请求 / 本轮也在', !!fileScopes.lastRequest && fileScopes.lastRequest.totalTokens === 1600 && !!fileScopes.lastTurn && fileScopes.lastTurn.durationMs === 4000, JSON.stringify(fileScopes.lastTurn))
+check('读文件：末尾半行被忽略，不影响结果', fileScopes.session.requests === 3)
+check('读文件：找不到会话 → 空对象', Object.keys(missingScopes).length === 0, JSON.stringify(missingScopes))
+
+fs.rmSync(usageFile, { force: true })
+fs.rmSync(turnUsageFile, { force: true })
+fs.rmSync(sessionsFile, { force: true })
+console.log('--- 结果 ---')
+console.log(failed === 0 ? 'TEST USAGE SCOPES OK' : `TEST USAGE SCOPES FAILED (${failed})`)
+process.exit(failed === 0 ? 0 : 1)

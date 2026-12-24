@@ -26,6 +26,7 @@ import type {
   SessionRef,
   SessionRestoreResult,
   SessionUsage,
+  SessionUsageScopes,
   StartAgentInput,
   WindowControlAction,
   DiagnosticsSnapshot,
@@ -55,6 +56,7 @@ import {
   listProjectSessions,
   loadSessionItems,
   loadSessionUsage,
+  loadSessionUsageScopes,
   listSubagentIds,
   loadSubagentItems,
   renameSessionTitle,
@@ -327,6 +329,15 @@ function registerIpc(): void {
   ipcMain.handle('sessions:usage', async (_event, ref: SessionRef): Promise<SessionUsage> => {
     try {
       return await loadSessionUsage(ref, getSettings().modelContextWindows ?? {})
+    } catch {
+      return {}
+    }
+  })
+
+  // 会话级三档用量统计（最近请求 / 本轮 / 全会话）：顺序读完整条转录，按需（展开用量面板时）调用
+  ipcMain.handle('sessions:usage-scopes', async (_event, ref: SessionRef): Promise<SessionUsageScopes> => {
+    try {
+      return await loadSessionUsageScopes(ref, getSettings().modelContextWindows ?? {})
     } catch {
       return {}
     }

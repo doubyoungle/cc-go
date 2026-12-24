@@ -20,6 +20,7 @@ import type {
   SessionRef,
   SessionRestoreResult,
   SessionUsage,
+  SessionUsageScopes,
   StartAgentInput,
   WindowControlAction,
   DiagnosticsSnapshot,
@@ -39,6 +40,8 @@ const api: CcApi = {
   saveConversation: (title, html) => ipcRenderer.invoke('sessions:saveHtml', title, html),
   loadMessages: (ref: SessionRef): Promise<ChatItem[]> => ipcRenderer.invoke('sessions:messages', ref),
   loadUsage: (ref: SessionRef): Promise<SessionUsage> => ipcRenderer.invoke('sessions:usage', ref),
+  loadUsageScopes: (ref: SessionRef): Promise<SessionUsageScopes> =>
+    ipcRenderer.invoke('sessions:usage-scopes', ref),
   renameSession: (ref: SessionRef & { title: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:rename', ref),
   forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }): Promise<ForkResult> =>

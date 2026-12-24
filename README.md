@@ -65,7 +65,7 @@ npm run dev
 | --- | --- |
 | `npm run typecheck` | 检查主进程与界面代码的类型 |
 | `npm run build` | 构建应用到 `out/` |
-| `npm test` | 依次跑 12 个无 GUI 回归套件（会话分组 / 删除项目备份 / 删除会话备份 / 已删除会话恢复 / 搜索索引 / 能力清单 / 更新状态机 / i18n / 实时指标 / 用量明细 / 登记表清理恢复 / Markdown 渲染） |
+| `npm test` | 依次跑 17 个无 GUI 回归套件（会话分组 / 删除项目备份 / 删除会话备份 / 已删除会话恢复 / 搜索索引 / 能力清单 / 更新状态机 / i18n / 实时指标 / 用量明细 / 思考摘录 / 悬停展开 / 三档用量统计 / 提问预览 / 会话顶栏 / 登记表清理恢复 / Markdown 渲染） |
 | `npm run test:project-data` | 在临时目录验证登记清理、备份和恢复 |
 | `npm run dist:win` | 生成 Windows x64 安装包到 `release/` |
 

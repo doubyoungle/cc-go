@@ -21,6 +21,7 @@ const DEFAULTS: AppSettings = {
   showEmptyProjects: false,
   sidebarWidth: 268,
   compactSessions: true,
+  showThinking: true,
   sendKey: 'enter',
   language: 'zh-CN',
   autoCheckUpdates: true,
@@ -70,6 +71,7 @@ function coerce(raw: unknown): AppSettings {
     sidebarWidth: typeof o.sidebarWidth === 'number' && Number.isFinite(o.sidebarWidth)
       ? Math.min(460, Math.max(220, Math.round(o.sidebarWidth))) : DEFAULTS.sidebarWidth,
     compactSessions: o.compactSessions !== false,
+    showThinking: o.showThinking !== false,
     showEmptyProjects: o.showEmptyProjects === true,
     showArchived: typeof o.showArchived === 'boolean' ? o.showArchived : DEFAULTS.showArchived,
     sendKey: o.sendKey === 'ctrl-enter' ? 'ctrl-enter' : DEFAULTS.sendKey,

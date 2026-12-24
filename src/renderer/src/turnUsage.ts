@@ -8,7 +8,7 @@
  * - 合计 = 输入（含缓存）+ 输出；命中率 = 缓存读 ÷ 输入（含缓存）；
  * - 速度 = 输出 ÷ 耗时（整轮墙钟，含等工具 / 等授权 —— PI 的「含等待」口径）。
  */
-import type { ModelCallUsage, TurnMetrics } from '../../shared/types'
+import type { ModelCallUsage, TurnMetrics, UsageScope } from '../../shared/types'
 
 const positive = (value: number | undefined): number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0
@@ -214,4 +214,51 @@ export function placeTurnUsagePopover(
     return { left: clampedLeft, bottom: viewport.height - trigger.top + POPOVER_GAP, maxWidth, maxHeight: spaceAbove }
   }
   return { left: clampedLeft, top: trigger.bottom + POPOVER_GAP, maxWidth, maxHeight: spaceBelow }
+}
+
+/* ------------------------- 状态行浮层的三档统计（对齐 PI-Desktop PR #2949） ------------------------- */
+
+/**
+ * 把状态行的用量快照（实时事件或历史转录恢复出来的那一份）折成一档统计。
+ *
+ * 快照里没有观测到的字段不补 0：耗时 / 吞吐缺省，上下文占用只在有 prompt 侧计数时给出。
+ */
+export function scopeFromUsage(snapshot: {
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  contextTokens?: number
+  durationMs?: number
+  throughput?: number
+  numTurns?: number
+}): UsageScope | undefined {
+  const hasCounts =
+    snapshot.inputTokens !== undefined ||
+    snapshot.outputTokens !== undefined ||
+    snapshot.cacheReadTokens !== undefined ||
+    snapshot.cacheWriteTokens !== undefined
+  if (!hasCounts && snapshot.contextTokens === undefined) return undefined
+  const input = positive(snapshot.inputTokens)
+  const cacheRead = positive(snapshot.cacheReadTokens)
+  const cacheWrite = positive(snapshot.cacheWriteTokens)
+  const output = positive(snapshot.outputTokens)
+  const prompt = input + cacheRead + cacheWrite
+  const scope: UsageScope = {
+    inputTokens: input,
+    outputTokens: output,
+    cacheReadTokens: cacheRead,
+    cacheWriteTokens: cacheWrite,
+    promptTokens: prompt,
+    totalTokens: prompt + output,
+    requests: positive(snapshot.numTurns)
+  }
+  if (snapshot.contextTokens !== undefined) scope.contextTokens = positive(snapshot.contextTokens)
+  if (snapshot.durationMs !== undefined && snapshot.durationMs > 0) {
+    scope.durationMs = Math.round(snapshot.durationMs)
+  }
+  if (snapshot.throughput !== undefined && snapshot.throughput > 0) {
+    scope.throughput = Math.round(snapshot.throughput)
+  }
+  return scope
 }

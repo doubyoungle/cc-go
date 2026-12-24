@@ -13,7 +13,7 @@
  * - 子代理消息 `isSidechain:true`（或 `parent_tool_use_id` 非空）→ 不属于主会话，跳过；
  * - 转录里没有 `result` 记录，所以拿不到费用；轮次 = 本轮去重后的 assistant 条数（= 模型往返次数）。
  */
-import type { SessionUsage } from '../shared/types'
+import type { SessionUsage, SessionUsageScopes, UsageScope } from '../shared/types'
 
 /** 转录行里用得到的字段（其余类型——ai-title / api-request / mode 等——忽略） */
 export interface TranscriptEntry {
@@ -147,6 +147,88 @@ export function lastTurnUsageFromTranscript(
       out.durationMs = used.durationMs
       if (used.totals.output > 0) out.throughput = Math.max(1, Math.round(used.totals.output / (used.durationMs / 1000)))
     }
+  }
+  return out
+}
+
+/* ------------------------- 会话级统计三档（对齐 PI-Desktop PR #2949） ------------------------- */
+
+/** 三档统计的类型定义在 shared/types（渲染层也要用），这里只做转发 */
+export type { SessionUsageScopes, UsageScope }
+function scopeOf(agg: Agg, requests: number): UsageScope {
+  const prompt = agg.input + agg.cacheRead + agg.cacheWrite
+  return {
+    inputTokens: agg.input,
+    outputTokens: agg.output,
+    cacheReadTokens: agg.cacheRead,
+    cacheWriteTokens: agg.cacheWrite,
+    promptTokens: prompt,
+    totalTokens: prompt + agg.output,
+    requests
+  }
+}
+
+/**
+ * 一次扫描算出三档统计：
+ *  - `lastRequest`：最后一条 assistant 响应的用量（同一 message.id 的多条 content block 共用一份 usage，去重）；
+ *  - `lastTurn`：最近一轮（直接复用 lastTurnUsageFromTranscript，语义与状态行恢复完全一致）；
+ *  - `session`：全会话累计（按 message.id 全局去重，子代理不计入主会话）。
+ */
+export function sessionUsageScopes(
+  entries: TranscriptEntry[],
+  modelWindows: Record<string, number> = {}
+): SessionUsageScopes {
+  const out: SessionUsageScopes = {}
+  const seen = new Map<string, Agg>()
+  const allTotals: Agg = { ...EMPTY }
+  let lastRequest: Agg | undefined
+  let anon = 0
+
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue
+    if (entry.type !== 'assistant') continue
+    if (entry.isSidechain === true) continue
+    const raw = entry.message
+    if (!raw || typeof raw !== 'object') continue
+    const message = raw as Record<string, unknown>
+    if (message.parent_tool_use_id) continue
+    const usage = message.usage
+    if (!usage || typeof usage !== 'object') continue
+    const agg = numbersOf(usage as Record<string, unknown>)
+    const prompt = agg.input + agg.cacheRead + agg.cacheWrite
+    // 本地斜杠命令等 synthetic 消息全为 0，跳过
+    if (prompt + agg.output <= 0) continue
+    const id = typeof message.id === 'string' && message.id ? message.id : `anon:${++anon}`
+    const old = seen.get(id)
+    if (old) addTo(allTotals, old, -1)
+    seen.set(id, agg)
+    addTo(allTotals, agg, 1)
+    lastRequest = agg
+  }
+
+  if (lastRequest) {
+    out.lastRequest = {
+      ...scopeOf(lastRequest, 1),
+      contextTokens: lastRequest.input + lastRequest.cacheRead + lastRequest.cacheWrite
+    }
+  }
+  if (seen.size) out.session = scopeOf(allTotals, seen.size)
+
+  const turn = lastTurnUsageFromTranscript(entries, modelWindows)
+  if (turn.inputTokens !== undefined || turn.outputTokens !== undefined) {
+    const scope = scopeOf(
+      {
+        input: turn.inputTokens ?? 0,
+        output: turn.outputTokens ?? 0,
+        cacheRead: turn.cacheReadTokens ?? 0,
+        cacheWrite: turn.cacheWriteTokens ?? 0
+      },
+      turn.numTurns ?? 0
+    )
+    if (turn.contextTokens !== undefined) scope.contextTokens = turn.contextTokens
+    if (turn.durationMs !== undefined) scope.durationMs = turn.durationMs
+    if (turn.throughput !== undefined) scope.throughput = turn.throughput
+    out.lastTurn = scope
   }
   return out
 }

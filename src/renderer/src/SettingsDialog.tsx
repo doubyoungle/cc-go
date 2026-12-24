@@ -248,6 +248,21 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
                     <option value="ctrl-enter">{T('Ctrl + Enter 发送')}</option>
                   </select>
                 </div>
+                <div className="set-row">
+                  <div>
+                    <div className="set-label">{T('显示思考过程')}</div>
+                    <div className="set-desc">
+                      {T('关闭后已完成的思考记录会隐藏，只在生成时保留一条实时摘录。')}
+                    </div>
+                  </div>
+                  <button
+                    className={`switch ${settings.showThinking ? 'on' : ''}`}
+                    role="switch"
+                    aria-checked={settings.showThinking}
+                    aria-label={T('显示思考过程')}
+                    onClick={() => set({ showThinking: !settings.showThinking })}
+                  />
+                </div>
                 <p className="set-hint">
                   {T('输入框里输入 / 唤起斜杠命令，@ 联想工作目录里的文件；模型、思考强度与权限在输入壳下方切换。')}
                 </p>

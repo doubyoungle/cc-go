@@ -7,3 +7,6 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 .vite/
+
+# 本地项目记忆（AI 助手维护的上下文备忘，不进版本控制）
+.memory/

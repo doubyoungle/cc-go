@@ -112,6 +112,7 @@ export const EN: Record<string, string> = {
   '编辑历史消息': 'Edit message',
   '重新生成': 'Regenerate',
   '思考 · {count} 字': 'Thinking · {count} chars',
+  '思考中…': 'Thinking…',
 
   // ---- 输入区工具栏 ----
   '附加图片或 PDF': 'Attach images or PDFs',

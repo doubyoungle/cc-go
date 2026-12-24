@@ -72,5 +72,16 @@ export const EN: Record<string, string> = {
   '生成速度': 'Generation speed',
   '本轮耗时': 'Turn duration',
   '轮次 / 费用': 'Turns / cost',
-  '{turns} 轮 · {cost}': '{turns} turns · {cost}'
+  '{turns} 轮 · {cost}': '{turns} turns · {cost}',
+
+  // ---- 状态行浮层：统计范围三档（最近请求 / 本轮 / 全会话） ----
+  '统计范围': 'Scope',
+  '最近请求': 'Latest request',
+  '本轮': 'This turn',
+  '全会话': 'Whole session',
+  '输入（含缓存）': 'Input (incl. cache)',
+  '请求次数': 'Requests',
+  '上下文占用': 'Context occupancy',
+  '耗时': 'Duration',
+  '该范围还没有用量数据': 'No usage data for this scope yet'
 }

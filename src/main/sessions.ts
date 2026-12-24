@@ -3,11 +3,12 @@
  * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
  */
 import { attachRecordedPatches } from './recordedPatch'
-import { lastTurnUsageFromTranscript, type TranscriptEntry } from './sessionUsage'
-import { watch, type Dirent, type FSWatcher } from 'node:fs'
+import { lastTurnUsageFromTranscript, sessionUsageScopes, type SessionUsageScopes, type TranscriptEntry } from './sessionUsage'
+import { createReadStream, watch, type Dirent, type FSWatcher } from 'node:fs'
 import { cp, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 import {
   archiveSession,
   deleteSession,
@@ -463,6 +464,51 @@ export async function loadSessionUsage(
       }
     }
     return lastTurnUsageFromTranscript(entries, modelWindows)
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * 会话级三档用量统计（「最近请求 / 本轮 / 全会话」，对齐 PI-Desktop PR #2949）。
+ *
+ * 与 loadSessionUsage（只读转录末尾、只要「上一次回合」）不同，这里**顺序读完整条转录**：
+ * 全会话累计必须看到所有回合。只解析带 "assistant" 的行，跳过其余（占绝大多数工具结果行），
+ * 末尾截断的半行解析失败直接忽略。只读，不改任何文件。
+ */
+export async function loadSessionUsageScopes(
+  ref: SessionRef,
+  modelWindows: Record<string, number> = {}
+): Promise<SessionUsageScopes> {
+  try {
+    const found = await findSessionFiles(ref.sessionId, ref.dir)
+    if (!found.jsonl) return {}
+    const entries: TranscriptEntry[] = []
+    const rl = createInterface({ input: createReadStream(found.jsonl), crlfDelay: Infinity })
+    try {
+      for await (const line of rl) {
+        const trimmed = line.trim()
+        if (!trimmed) continue
+        // 只跳过「纯工具结果」行（转录里体积最大的那批）：它们既不计入用量，也不构成回合边界。
+        // 带正文 / 图片 / 文档块的 user 行必须保留 —— 那是回合边界，缺了「本轮」会把两轮并成一轮。
+        if (
+          trimmed.includes('"tool_result"') &&
+          !trimmed.includes('"type":"text"') &&
+          !trimmed.includes('"type":"image"') &&
+          !trimmed.includes('"type":"document"')
+        ) {
+          continue
+        }
+        try {
+          entries.push(JSON.parse(trimmed) as TranscriptEntry)
+        } catch {
+          /* 末尾截断的不完整行，跳过 */
+        }
+      }
+    } finally {
+      rl.close()
+    }
+    return sessionUsageScopes(entries, modelWindows)
   } catch {
     return {}
   }

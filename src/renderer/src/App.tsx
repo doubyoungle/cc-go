@@ -14,6 +14,7 @@ import type {
   ProjectGroup,
   SessionListResult,
   SessionSummary,
+  SessionUsageScopes,
   SessionCapabilities,
   ThemeMode,
   TurnMetrics,
@@ -23,6 +24,7 @@ import { CopyMessage, ExecutionRun, readingRows, SidebarGrip } from './Reading'
 import { MessageQueue, useMessageQueue } from './MessageQueue'
 import { TurnSummary, turnTools } from './TurnSummary'
 import { TurnUsageCapsule } from './TurnUsageCapsule'
+import { ThinkingRow } from './ThinkingRow'
 import './tasks.css'
 import './reading.css'
 import './developer.css'
@@ -138,6 +140,7 @@ export function App(): React.JSX.Element {
     showEmptyProjects: false,
     sidebarWidth: 268,
     compactSessions: true,
+    showThinking: true,
     sendKey: 'enter',
     language: 'zh-CN',
     autoCheckUpdates: true,
@@ -149,6 +152,17 @@ export function App(): React.JSX.Element {
   const [diagOpen, setDiagOpen] = useState(false)
   const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
   const [usage, setUsage] = useState<UsageSnapshot>({})
+  /** 会话级三档统计（最近请求 / 本轮 / 全会话）：展开状态行浮层时按需读取 */
+  const [usageScopes, setUsageScopes] = useState<SessionUsageScopes>({})
+  /** 读一次当前会话的三档统计（要顺序读完整条转录，只在展开用量浮层时调用） */
+  const requestUsageScopes = useCallback((): void => {
+    const id = sessionId || activeSessionId
+    if (!id) return
+    window.cc
+      .loadUsageScopes({ sessionId: id, dir: cwd })
+      .then((next) => setUsageScopes(next))
+      .catch(() => undefined)
+  }, [sessionId, activeSessionId, cwd])
   /** 当前（或刚结束的）模型响应的流式片段：状态行的实时生成速度按片段算 */
   const [streamSegment, setStreamSegment] = useState<StreamSegment | null>(null)
   const [streamedChars, setStreamedChars] = useState(0)
@@ -758,6 +772,7 @@ export function App(): React.JSX.Element {
     reading.prepare('')
     setItems([])
     setUsage({})
+    setUsageScopes({})
     setStreamSegment(null)
     resetTurnCalls(null)
     setPhase(null)
@@ -803,6 +818,7 @@ export function App(): React.JSX.Element {
     startedRef.current = false
     reading.prepare('')
     setUsage({})
+    setUsageScopes({})
     setStreamSegment(null)
     resetTurnCalls(null)
     setPhase(null)
@@ -1559,11 +1575,11 @@ export function App(): React.JSX.Element {
               ) : it.kind === 'run' ? (
                 <ExecutionRun key={it.callId} run={it} live={busy}>
                   {it.parts.map((part) => (
-                    <MessageRow key={part.id} item={part} onLoadSubagents={loadSubagentsFor} />
+                    <MessageRow key={part.id} item={part} showThinking={settings.showThinking} onLoadSubagents={loadSubagentsFor} />
                   ))}
                 </ExecutionRun>
               ) : (
-                <MessageRow key={it.id} item={it} usage={usageByReply.get(it.id)} branch={currentId&&!occupied&&!switching&&(it.kind==='user'||targets.has(it.id))?
+                <MessageRow key={it.id} item={it} usage={usageByReply.get(it.id)} showThinking={settings.showThinking} branch={currentId&&!occupied&&!switching&&(it.kind==='user'||targets.has(it.id))?
                   ()=>setBranchEdit({prompt:it.kind==='user'?it:targets.get(it.id)!,retry:it.kind!=='user'}):undefined} onLoadSubagents={loadSubagentsFor} />
               ))}
             </div>
@@ -1802,6 +1818,8 @@ export function App(): React.JSX.Element {
                 streamSegment={streamSegment}
                 phase={phase}
                 thinkingTokens={thinkingTokens}
+                scopes={usageScopes}
+                onRequestScopes={requestUsageScopes}
               />
             </div>
           </footer>
@@ -2041,12 +2059,15 @@ const MessageRow = memo(function MessageRow({
   branch,
   item,
   usage,
+  showThinking,
   onLoadSubagents
 }: {
   branch?:()=>void
   item: Item
   /** 本轮整轮用量（挂在这条回复下面的胶囊）：只有回合末尾的助手回复才有 */
   usage?: TurnMetrics
+  /** 设置里的「显示思考过程」：关闭后已完成的思考隐藏，只在生成时保留一条实时摘录 */
+  showThinking: boolean
   onLoadSubagents?: (callId: string) => void
 }): React.JSX.Element | null {
   switch (item.kind) {
@@ -2060,16 +2081,16 @@ const MessageRow = memo(function MessageRow({
       )
     case 'assistant': {
       const hasText = Boolean(item.text.trim())
+      const streaming = Boolean(item.open)
       const hasThinking = Boolean(item.thinking.trim())
-      if (!hasText && !hasThinking && !item.open) return null
+      // 关闭「显示思考过程」时，已完成的思考行整块不渲染（流式期间仍保留一条紧凑摘录）
+      const thinkingVisible = hasThinking && (showThinking || streaming)
+      if (!hasText && !thinkingVisible && !streaming) return null
       return (
         <div className={hasText ? 'row assistant' : 'row assistant thinking-only'}>
           <div className="content">
-            {hasThinking && (
-              <details className="thinking">
-                <summary>{T('思考 · {count} 字', { count: item.thinking.length })}</summary>
-                <div className="pre">{item.thinking}</div>
-              </details>
+            {thinkingVisible && (
+              <ThinkingRow text={item.thinking} streaming={streaming} showThinking={showThinking} />
             )}
             {hasText ? <Markdown text={item.text} /> : item.open && <div className="text">…</div>}
             {branch && <button className="branch-action" onClick={branch}>{T('重新生成')}</button>}

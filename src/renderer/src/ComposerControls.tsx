@@ -5,10 +5,11 @@
  *  - ContextStatusLine：输入框下方状态行（上下文窗口环 + 百分比 + tokens、生成速度 tokens/s），点击展开用量详情
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { EffortLevelName, ModelOption, PermissionModeName } from '../../shared/types'
+import type { EffortLevelName, ModelOption, PermissionModeName, SessionUsageScopes } from '../../shared/types'
 import { T } from './i18n'
 import { streamingTps, type StreamSegment } from './composerMetrics'
 import type { UsageSnapshot } from './usageState'
+import { scopeFromUsage } from './turnUsage'
 import './composer.css'
 
 export const EFFORT_LABEL: Record<EffortLevelName, string> = {
@@ -397,6 +398,14 @@ export function PermissionChip(props: {
 export type { UsageSnapshot }
 
 
+/** 状态行浮层的统计范围（对齐 PI-Desktop PR #2949 的三档） */
+type UsageScopeKey = 'lastRequest' | 'lastTurn' | 'session'
+const SCOPE_TABS: Array<{ key: UsageScopeKey; label: string }> = [
+  { key: 'lastRequest', label: '最近请求' },
+  { key: 'lastTurn', label: '本轮' },
+  { key: 'session', label: '全会话' }
+]
+
 export interface ContextStatusLineProps {
   usage: UsageSnapshot
   busy: boolean
@@ -406,10 +415,15 @@ export interface ContextStatusLineProps {
   phase?: string | null
   /** system:thinking_tokens 估算的思考 token 数（0 表示未在思考） */
   thinkingTokens?: number
+  /** 会话级三档统计（最近请求 / 本轮 / 全会话，从转录推导）：展开浮层时按需读取 */
+  scopes?: SessionUsageScopes
+  /** 展开浮层时的回调：让上层去读一次最新的三档统计 */
+  onRequestScopes?: () => void
 }
 
 export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Element | null {
-  const { usage, busy, streamSegment, phase, thinkingTokens } = props
+  const { usage, busy, streamSegment, phase, thinkingTokens, scopes, onRequestScopes } = props
+  const [scope, setScope] = useState<UsageScopeKey>('lastTurn')
   const [open, setOpen] = useState(false)
   const [, setTick] = useState(0)
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -417,6 +431,14 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
   const [style, setStyle] = useState<React.CSSProperties>({})
   const close = useMemo(() => () => setOpen(false), [])
   useDismiss(open, close, wrapRef)
+
+  // 展开浮层时读一次最新的三档统计（要读整条转录，只在这里按需调用）
+  useEffect(() => {
+    if (open) onRequestScopes?.()
+  }, [open, onRequestScopes])
+  // 「本轮」优先用转录推导那一档（历史会话也有）；没有就退回实时用量快照
+  const liveScope = useMemo(() => scopeFromUsage(usage), [usage])
+  const activeScope = scope === 'lastTurn' ? (scopes?.lastTurn ?? liveScope) : scopes?.[scope]
 
   // 流式期间每 500ms 重算一次估算速度
   useEffect(() => {
@@ -528,52 +550,82 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
                 ? `${fmtTokens(ctxTokens)} tokens`
                 : T('还没有用量数据')}
           </div>
-          <div className="context-inspector-kpis">
-            <div>
-              <span>{T('上下文用量')}</span>
-              <strong>
-                {ctxWindow
-                  ? T('{percent}% · 剩余 {remaining}', {
-                      percent,
-                      remaining: fmtTokens(Math.max(0, ctxWindow - (ctxTokens ?? 0)))
-                    })
-                  : '—'}
-              </strong>
-            </div>
-            <div>
-              <span>{T('输入')}</span>
-              <strong>{usage.inputTokens !== undefined ? fmtTokens(usage.inputTokens) : '—'}</strong>
-            </div>
-            <div>
-              <span>{T('输出')}</span>
-              <strong>{usage.outputTokens !== undefined ? fmtTokens(usage.outputTokens) : '—'}</strong>
-            </div>
-            <div>
-              <span>{T('缓存读取')}</span>
-              <strong>{usage.cacheReadTokens !== undefined ? fmtTokens(usage.cacheReadTokens) : '—'}</strong>
-            </div>
-            <div>
-              <span>{T('缓存写入')}</span>
-              <strong>{usage.cacheWriteTokens !== undefined ? fmtTokens(usage.cacheWriteTokens) : '—'}</strong>
-            </div>
-            <div>
-              <span>{T('生成速度')}</span>
-              <strong>{rate > 0 ? `${rateEstimated ? '≈ ' : ''}${rate} tokens/s` : '—'}</strong>
-            </div>
-            <div>
-              <span>{T('本轮耗时')}</span>
-              <strong>{usage.durationMs ? `${(usage.durationMs / 1000).toFixed(1)} s` : '—'}</strong>
-            </div>
-            <div>
-              <span>{T('轮次 / 费用')}</span>
-              <strong>
-                {T('{turns} 轮 · {cost}', {
-                  turns: usage.numTurns ?? '—',
-                  cost: usage.costUsd !== undefined ? `$${usage.costUsd.toFixed(4)}` : '—'
-                })}
-              </strong>
-            </div>
+          <div className="usage-scope-tabs" role="tablist" aria-label={T('统计范围')}>
+            {SCOPE_TABS.map((tab) => {
+              const selected = scope === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  className="usage-scope-tab"
+                  data-active={selected}
+                  onClick={() => setScope(tab.key)}
+                >
+                  {T(tab.label)}
+                </button>
+              )
+            })}
           </div>
+          {activeScope ? (
+            <div className="context-inspector-kpis">
+              <div>
+                <span>{T('输入（含缓存）')}</span>
+                <strong>{fmtTokens(activeScope.promptTokens)}</strong>
+              </div>
+              <div>
+                <span>{T('未命中')}</span>
+                <strong>{fmtTokens(activeScope.inputTokens)}</strong>
+              </div>
+              <div>
+                <span>{T('缓存读取')}</span>
+                <strong>{fmtTokens(activeScope.cacheReadTokens)}</strong>
+              </div>
+              <div>
+                <span>{T('缓存写入')}</span>
+                <strong>{fmtTokens(activeScope.cacheWriteTokens)}</strong>
+              </div>
+              <div>
+                <span>{T('输出')}</span>
+                <strong>{fmtTokens(activeScope.outputTokens)}</strong>
+              </div>
+              <div>
+                <span>{T('合计')}</span>
+                <strong>{fmtTokens(activeScope.totalTokens)}</strong>
+              </div>
+              <div>
+                <span>{T('请求次数')}</span>
+                <strong>{activeScope.requests > 0 ? activeScope.requests : '—'}</strong>
+              </div>
+              {activeScope.contextTokens !== undefined && (
+                <div>
+                  <span>{T('上下文占用')}</span>
+                  <strong>{fmtTokens(activeScope.contextTokens)}</strong>
+                </div>
+              )}
+              {activeScope.durationMs !== undefined && (
+                <div>
+                  <span>{T('耗时')}</span>
+                  <strong>{`${(activeScope.durationMs / 1000).toFixed(1)} s`}</strong>
+                </div>
+              )}
+              {activeScope.throughput !== undefined && (
+                <div>
+                  <span>{T('生成速度')}</span>
+                  <strong>{`${activeScope.throughput} tokens/s`}</strong>
+                </div>
+              )}
+              {scope === 'lastTurn' && usage.costUsd !== undefined && (
+                <div>
+                  <span>{T('费用')}</span>
+                  <strong>{`$${usage.costUsd.toFixed(4)}`}</strong>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="usage-scope-empty">{T('该范围还没有用量数据')}</p>
+          )}
         </div>
       )}
     </div>

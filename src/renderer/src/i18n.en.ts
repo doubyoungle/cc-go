@@ -76,6 +76,8 @@ const BASE: Record<string, string> = {
   '选择 Enter 发送（Shift+Enter 换行），或 Ctrl+Enter 发送（Enter 换行）。': 'Choose Enter to send (Shift+Enter for a new line), or Ctrl+Enter to send (Enter for a new line).',
   'Enter 发送': 'Enter to send',
   'Ctrl + Enter 发送': 'Ctrl + Enter to send',
+  '显示思考过程': 'Show thinking',
+  '关闭后已完成的思考记录会隐藏，只在生成时保留一条实时摘录。': 'When off, finished reasoning is hidden and only a live excerpt stays while generating.',
   '输入框里输入 / 唤起斜杠命令，@ 联想工作目录里的文件；模型、思考强度与权限在输入壳下方切换。': 'Type / to open slash commands and @ to reference files in the working directory; switch model, thinking effort and permissions below the composer.',
 
   // ---- 设置浮窗：侧栏与项目 ----

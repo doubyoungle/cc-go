@@ -167,6 +167,40 @@ export interface SessionUsage {
   durationMs?: number
   numTurns?: number
 }
+/**
+ * 一档用量统计（「最近请求 / 本轮 / 全会话」共用同一形状，对齐 PI-Desktop PR #2949）。
+ *
+ * 口径与状态行一致：`inputTokens` 是**未命中缓存**的输入，`promptTokens` = 输入 + 缓存读 + 缓存写，
+ * `totalTokens` = prompt + 输出。历史转录没有观测到的字段（耗时 / 吞吐）不回填为 0，直接缺省。
+ */
+export interface UsageScope {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  /** prompt 侧合计 = input + cacheRead + cacheWrite */
+  promptTokens: number
+  /** 合计 = promptTokens + outputTokens */
+  totalTokens: number
+  /** 请求次数（按 message.id 去重后的响应条数） */
+  requests: number
+  /** 该范围的上下文占用（最近一次请求的 prompt 侧） */
+  contextTokens?: number
+  /** 计时跨度（ms）：历史转录只有「本轮」有观测值 */
+  durationMs?: number
+  /** 输出吞吐（tokens/s，含等待）：没有耗时就没有 */
+  throughput?: number
+}
+
+/** 会话级三档统计：最近请求 / 本轮 / 全会话（从会话转录推导，没有数据时字段缺省） */
+export interface SessionUsageScopes {
+  /** 最近一次模型请求（一条 assistant 响应） */
+  lastRequest?: UsageScope
+  /** 最近一轮（与状态行恢复用的 SessionUsage 同口径） */
+  lastTurn?: UsageScope
+  /** 全会话累计（按 message.id 全局去重，子代理不计入） */
+  session?: UsageScope
+}
 
 export interface MutationResult {
   ok: boolean
@@ -399,6 +433,8 @@ export interface CcApi {
   loadMessages: (ref: SessionRef) => Promise<ChatItem[]>
   /** 历史会话上一次用量状态（从会话转录推导；没有数据时返回空对象） */
   loadUsage: (ref: SessionRef) => Promise<SessionUsage>
+  /** 历史会话的三档用量统计（最近请求 / 本轮 / 全会话，从会话转录推导；读整条转录，按需调用） */
+  loadUsageScopes: (ref: SessionRef) => Promise<SessionUsageScopes>
   renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
   forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
@@ -511,6 +547,8 @@ export interface AppSettings {
   showEmptyProjects: boolean
   sidebarWidth: number
   compactSessions: boolean
+  /** 在消息流里显示思考过程：关闭后已完成的思考隐藏，只在生成时保留一条实时摘录 */
+  showThinking: boolean
   /** 发送键：enter = Enter 发送（Shift+Enter 换行）；ctrl-enter = Ctrl+Enter 发送（Enter 换行） */
   sendKey: 'enter' | 'ctrl-enter'
   /** 界面语言 */

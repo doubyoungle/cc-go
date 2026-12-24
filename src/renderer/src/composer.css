@@ -647,3 +647,55 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ---------------------- 用量浮层：统计范围三档（最近请求 / 本轮 / 全会话） ---------------------- */
+
+.usage-scope-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--ds-tile);
+}
+
+.usage-scope-tab {
+  flex: 1;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.usage-scope-tab:hover {
+  color: var(--fg-dim);
+}
+
+.usage-scope-tab[data-active='true'] {
+  background: var(--ds-tile-deep);
+  color: var(--fg);
+}
+
+.usage-scope-tab:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 1px;
+}
+
+.usage-scope-empty {
+  margin: 10px 0 0;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-scope-tab {
+    transition: none;
+  }
+}

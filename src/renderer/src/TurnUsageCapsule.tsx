@@ -13,6 +13,7 @@ import {
   type UsagePopoverPlacement
 } from './turnUsage'
 import './usage-details.css'
+import { useHover } from './useHover'
 
 /**
  * 回复下方的一行「本轮用量」胶囊 + 点开后的「Token 消耗明细」浮层。
@@ -68,7 +69,9 @@ function stopReasonLabel(reason: string): string {
 
 function ModelCallDetails({ metrics }: { metrics: TurnMetrics }): React.JSX.Element | null {
   const calls = useMemo(() => summarizeModelCalls(metrics.calls), [metrics.calls])
-  const [expanded, setExpanded] = useState(false)
+  // 二级明细：悬停 130ms 展开、离开 140ms 宽限收起；点击 / Enter 钉住（对齐 PI-Desktop PR #2949）
+  const [hover, dispatch] = useHover(2)
+  const expanded = hover.open
   const id = useId()
   if (!calls) return null
   const { latency, reasons, fastest, slowest, average, durationMs, count } = calls
@@ -81,7 +84,11 @@ function ModelCallDetails({ metrics }: { metrics: TurnMetrics }): React.JSX.Elem
         className="usage-call-toggle"
         aria-expanded={expanded}
         aria-controls={id}
-        onClick={() => setExpanded((v) => !v)}
+        onPointerEnter={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-enter') }}
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-leave') }}
+        onFocus={() => dispatch('focus')}
+        onBlur={() => dispatch('blur')}
+        onClick={() => dispatch('activate')}
       >
         <span>{T(partialTiming ? '已计时的模型调用' : '模型调用明细')}</span>
         <span>
@@ -92,7 +99,13 @@ function ModelCallDetails({ metrics }: { metrics: TurnMetrics }): React.JSX.Elem
           </svg>
         </span>
       </button>
-      <div id={id} className="usage-call-body" aria-hidden={!expanded}>
+      <div
+        id={id}
+        className="usage-call-body"
+        aria-hidden={!expanded}
+        onPointerEnter={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-enter') }}
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-leave') }}
+      >
         <div>
           {durationMs !== undefined && <Metric label={T('总耗时')}>{seconds(durationMs)}</Metric>}
           {average !== undefined && (
@@ -218,10 +231,14 @@ function UsageDetails({ metrics }: { metrics: TurnMetrics }): React.JSX.Element 
 }
 
 export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.JSX.Element | null {
-  const [open, setOpen] = useState(false)
+  // 悬停展开：进入 100ms、离开 140ms 宽限；点击 / Enter / 空格钉住（对齐 PI-Desktop PR #2949）
+  const [hover, dispatch] = useHover(1)
+  const open = hover.open
   const [placement, setPlacement] = useState<UsagePopoverPlacement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  /** Escape 关闭后要把焦点还给胶囊，但别让这次 focus 又把面板打开 */
+  const focusGuard = useRef(false)
   const panelId = useId()
   const breakdown = useMemo(() => turnUsageBreakdown(metrics), [metrics])
   const total = breakdown.totalTokens
@@ -244,11 +261,11 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
     })
     if (!next) {
       setPlacement(null)
-      setOpen(false)
+      dispatch('escape')
       return
     }
     setPlacement(next)
-  }, [])
+  }, [dispatch])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -267,13 +284,15 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node | null
       if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return
-      setOpen(false)
+      dispatch('escape')
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
-      setOpen(false)
+      focusGuard.current = true
+      dispatch('escape')
       triggerRef.current?.focus()
+      focusGuard.current = false
     }
     window.addEventListener('pointerdown', onPointerDown, true)
     window.addEventListener('keydown', onKeyDown)
@@ -281,7 +300,7 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
       window.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [open])
+  }, [open, dispatch])
 
   // 本轮没有任何 token 计数：不占位置（历史消息或本地命令回合）
   if (!metrics || total <= 0) return null
@@ -298,6 +317,14 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
             role="dialog"
             aria-label={T('本轮合计')}
             data-below={placement.top !== undefined}
+            data-pinned={hover.pinned}
+            onPointerEnter={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-enter') }}
+            onPointerLeave={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-leave') }}
+            onBlur={(e) => {
+              const next = e.relatedTarget as Node | null
+              if (popoverRef.current?.contains(next) || triggerRef.current?.contains(next)) return
+              dispatch('blur')
+            }}
             style={{
               left: placement.left,
               top: placement.top,
@@ -324,7 +351,15 @@ export function TurnUsageCapsule({ metrics }: { metrics?: TurnMetrics }): React.
         aria-controls={open ? panelId : undefined}
         aria-label={T('本轮：平均 {speed}，共 {count} tokens，查看明细', { speed: speedText, count: compactTotal })}
         title={T('Token 消耗明细')}
-        onClick={() => setOpen((v) => !v)}
+        onPointerEnter={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-enter') }}
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') dispatch('pointer-leave') }}
+        onFocus={() => { if (focusGuard.current) return; dispatch('focus') }}
+        onBlur={(e) => {
+          const next = e.relatedTarget as Node | null
+          if (popoverRef.current?.contains(next)) return
+          dispatch('blur')
+        }}
+        onClick={() => dispatch('activate')}
       >
         <span className="turn-usage-bar" aria-hidden="true">
           {segments.map((segment) => (

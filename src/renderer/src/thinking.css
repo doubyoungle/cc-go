@@ -1,0 +1,75 @@
+/**
+ * 思考行：标题胶囊里的尾部实时摘录 + 关闭「显示思考」时的紧凑状态。
+ * （对齐 PI-Desktop PR #2773 的 Thinking 摘录动效，时长与既有 tokens 保持一致）
+ */
+
+.thinking summary {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.thinking .thinking-label {
+  flex: none;
+}
+
+/* 尾部摘录：单行省略；每次提交换一次 key → 上浮动画只播一次 */
+.thinking-excerpt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+  animation: thinking-rise 220ms ease-out both;
+}
+
+.thinking-excerpt[data-active='true'] {
+  color: var(--fg-dim);
+}
+
+@keyframes thinking-rise {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 关闭「显示思考过程」时，流式期间的紧凑状态 */
+.thinking-compact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-sm-plus);
+  color: var(--fg-muted);
+}
+
+.thinking-compact-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--ds-text-muted);
+  animation: thinking-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes thinking-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 减少动态效果：摘录直接定格，脉冲点不再闪 */
+@media (prefers-reduced-motion: reduce) {
+  .thinking-excerpt,
+  .thinking-compact-dot {
+    animation: none;
+  }
+}
