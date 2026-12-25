@@ -13,6 +13,7 @@ import { EN as EN_TURNS } from './i18n/parts/turns'
 import { EN as EN_DIALOGS } from './i18n/parts/dialogs'
 import { EN as EN_MISC } from './i18n/parts/misc'
 import { EN as EN_BULK } from './i18n/parts/bulk'
+import { EN as EN_COMPACT } from './i18n/parts/compact'
 
 /** 标题栏 + 设置窗口的英文（其他区域的英文在 ./i18n/parts/*.ts，按文件分组） */
 const BASE: Record<string, string> = {
@@ -169,5 +170,6 @@ export const EN: Record<string, string> = Object.assign(
   EN_TURNS,
   EN_DIALOGS,
   EN_MISC,
-  EN_BULK
+  EN_BULK,
+  EN_COMPACT
 )

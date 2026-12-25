@@ -32,6 +32,9 @@
     "test:delsess": "node scripts/test-delete-session.mjs",
     "test:bulkops": "node scripts/test-bulk-ops.mjs",
     "test:bulkselect": "node scripts/test-bulk-selection.mjs",
+    "test:compactcore": "node scripts/test-compact-core.mjs",
+    "test:compactmap": "node scripts/test-compact-map.mjs",
+    "test:compactrows": "node scripts/test-compact-rows.mjs",
     "test:restoresess": "node scripts/test-restore-session.mjs",
     "test:search": "node scripts/test-search-index.mjs",
     "test:loadfallback": "node scripts/test-session-load-fallback.mjs",
@@ -49,7 +52,7 @@
     "test:hover": "node scripts/test-usage-hover.mjs",
     "test:wheel": "node scripts/test-upward-wheel-intent.mjs",
     "test:scopes": "node scripts/test-usage-scopes.mjs",
-    "test": "npm run test:sync && npm run test:delproj && npm run test:delsess && npm run test:bulkops && npm run test:bulkselect && npm run test:restoresess && npm run test:search && npm run test:loadfallback && npm run test:capabilities && npm run test:updater && npm run test:i18n && npm run test:metrics && npm run test:turnusage && npm run test:thinking && npm run test:hover && npm run test:wheel && npm run test:scopes && npm run test:preview && npm run test:toolbar && npm run test:project-data && npm run test:preview-user && npm run check:md",
+    "test": "npm run test:sync && npm run test:delproj && npm run test:delsess && npm run test:bulkops && npm run test:bulkselect && npm run test:compactcore && npm run test:compactmap && npm run test:compactrows && npm run test:restoresess && npm run test:search && npm run test:loadfallback && npm run test:capabilities && npm run test:updater && npm run test:i18n && npm run test:metrics && npm run test:turnusage && npm run test:thinking && npm run test:hover && npm run test:wheel && npm run test:scopes && npm run test:preview && npm run test:toolbar && npm run test:project-data && npm run test:preview-user && npm run check:md",
     "dist:win": "node scripts/make-icon.mjs && npm run build && electron-builder --win --config electron-builder.yml"
   },
   "dependencies": {

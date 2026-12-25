@@ -52,6 +52,7 @@ const baseProps = {
   onRecord: noop,
   onFork: noop,
   onArchive: noop,
+  onCompact: noop,
   onSettings: noop,
   onDelete: noop
 }
@@ -59,7 +60,7 @@ const renderToolbar = (over = {}) => renderToStaticMarkup(React.createElement(Se
 
 const html = renderToolbar()
 check('渲染 role=toolbar 的会话顶栏', html.includes('class="session-toolbar"') && html.includes('role="toolbar"') && html.includes('aria-label="会话快捷操作"'), html.slice(0, 120))
-check('包含权限模式芯片 + 8 个快捷按钮', (html.match(/<button/g) || []).length === 9, String((html.match(/<button/g) || []).length))
+check('包含权限模式芯片 + 9 个快捷按钮', (html.match(/<button/g) || []).length === 10, String((html.match(/<button/g) || []).length))
 const titles = [
   '导出 HTML',
   '置顶会话',
@@ -67,10 +68,12 @@ const titles = [
   '重命名会话',
   '从此处分叉',
   '归档会话',
+  '压缩上下文',
   '设置 (Ctrl+,)',
   '删除会话'
 ]
 for (const title of titles) check(`按钮：${title}`, html.includes(`title="${title}"`))
+check('默认压缩按钮未禁用且提示压缩上下文', html.includes('title="压缩上下文"') && !html.includes('先停止正在运行的会话再压缩上下文'))
 check('未置顶时星标 aria-pressed=false 且不高亮', html.includes('title="置顶会话"') && html.includes('aria-pressed="false"') && !html.includes('is-active'))
 check('未归档时不显示已归档徽标', !html.includes('session-toolbar-badge'))
 check('默认权限模式芯片显示「默认」', /class="composer-chip composer-permission-chip perm-default[\s\S]*?composer-permission-label">默认</)
@@ -84,6 +87,9 @@ check('已归档会话显示徽标 + 恢复会话按钮', archivedHtml.includes(
 const runningHtml = renderToolbar({ running: true })
 check('运行中禁用删除并提示先停止', /title="先停止正在运行的会话再删除"[^>]*disabled=""/.test(runningHtml) || /disabled=""[^>]*title="先停止正在运行的会话再删除"/.test(runningHtml))
 check('运行中删除按钮仍带 danger 样式', runningHtml.includes('session-toolbar-btn danger'))
+
+const compactDisabledHtml = renderToolbar({ compactDisabled: true })
+check('压缩禁用时带 disabled 并提示先停止', /title="先停止正在运行的会话再压缩上下文"[^>]*disabled=""/.test(compactDisabledHtml) || /disabled=""[^>]*title="先停止正在运行的会话再压缩上下文"/.test(compactDisabledHtml))
 
 const rowProps = {
   s: { sessionId: 's1', title: '演示会话', lastModified: Date.now() },

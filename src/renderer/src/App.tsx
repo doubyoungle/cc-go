@@ -25,6 +25,7 @@ import { MessageQueue, useMessageQueue } from './MessageQueue'
 import { TurnSummary, turnTools } from './TurnSummary'
 import { TurnUsageCapsule } from './TurnUsageCapsule'
 import { ThinkingRow } from './ThinkingRow'
+import { CompactBoundary, CompactSummaryRow } from './CompactRows'
 import { userTextPreview } from './userTextPreview'
 import './tasks.css'
 import './reading.css'
@@ -618,6 +619,22 @@ export function App(): React.JSX.Element {
           setUsage((prev) => mergeUsage(prev, ev))
           return
         }
+        case 'compact': {
+          // CLI 完成了上下文压缩（/compact 或自动）：插一条边界行，并把状态行上下文占用改成压缩后的值
+          setItems((prev) => [
+            ...closeAssistant(prev),
+            {
+              kind: 'compact',
+              id: nextId(),
+              trigger: ev.trigger,
+              preTokens: ev.preTokens,
+              postTokens: ev.postTokens,
+              durationMs: ev.durationMs
+            }
+          ])
+          if (ev.postTokens !== undefined) setUsage((prev) => ({ ...prev, contextTokens: ev.postTokens }))
+          return
+        }
         case 'status': {
           setPhase(
             ev.status === 'compacting' ? T('压缩上下文…') : ev.status === 'requesting' ? T('请求中…') : null
@@ -860,7 +877,7 @@ export function App(): React.JSX.Element {
     setSwitching(false)
   }
 
-  const send = async (override?: string): Promise<void> => {
+  const send = async (override?: string, opts?: { keepDraft?: boolean }): Promise<void> => {
     if (switching) return
     const text = (override ?? input).trim()
     const files = attachments
@@ -870,11 +887,17 @@ export function App(): React.JSX.Element {
       return
     }
     delivery.enqueue({ text, attachments:files, cwd })
-    clearSent()
+    if (!opts?.keepDraft) clearSent()
     setPalette(null)
     setPromptSuggestion('')
     setSugIndex(0)
     setSugDismissed(false)
+  }
+
+  /** 显式入口：往 CLI 发 /compact（保留输入框草稿；运行中或切换会话中不发） */
+  const runCompact = async (): Promise<void> => {
+    if (occupied || switching) return
+    await send('/compact', { keepDraft: true })
   }
 
   useEffect(() => {
@@ -1734,6 +1757,8 @@ export function App(): React.JSX.Element {
               onRecord={() => void openRecord(activeSummary.cwd, activeSummary.sessionId)}
               onFork={() => void doFork(activeSummary)}
               onArchive={() => void toggleArchive(activeSummary)}
+              onCompact={() => void runCompact()}
+              compactDisabled={occupied || switching}
               onSettings={() => setSettingsOpen(true)}
               onDelete={() => setDialog({ kind: 'delete', session: activeSummary })}
             />
@@ -2350,6 +2375,10 @@ const MessageRow = memo(function MessageRow({
           <div className="text">{item.text}</div>
         </div>
       )
+    case 'compact':
+      return <CompactBoundary item={item} />
+    case 'compactSummary':
+      return <CompactSummaryRow item={item} />
     case 'result': return null
   }
 })

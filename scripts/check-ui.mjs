@@ -880,6 +880,73 @@ const EXPR = `(async () => {
   }
   out.m59 = m59;
 
+  // --- 上下文压缩展示（m60，只读 + 只点摘要折叠按钮） ---
+  const m60 = { skipped: false };
+  try {
+    const els60 = () => [...document.querySelectorAll('.session-main')];
+    const open60 = async (el) => {
+      if (!el) return false;
+      if (el.closest('.session')?.classList.contains('active') && document.querySelector('.thread')) return true;
+      el.click();
+      const t0 = Date.now();
+      for (let k = 0; k < 60 && Date.now() - t0 < 8000; k++) {
+        if (document.querySelector('.session.active .session-main') === el && document.querySelector('.thread')) break;
+        await sleep(120);
+      }
+      for (let k = 0; k < 50 && !document.querySelector('.row'); k++) await sleep(150);
+      await sleep(450);
+      return true;
+    };
+    // 当前已打开的会话先看
+    let found = !!document.querySelector('.compact-summary-toggle, .row.compact');
+    let scanned = 0;
+    const list = els60();
+    if (!found) {
+      const total = Math.min(list.length, 30);
+      for (let i = 0; i < total; i++) {
+        scanned = i + 1;
+        if (!(await open60(els60()[i]))) continue;
+        if (document.querySelector('.compact-summary-toggle, .row.compact')) { found = true; break; }
+      }
+    }
+    m60.found = found;
+    m60.scanned = scanned;
+    if (!found) {
+      m60.skipped = true;
+      m60.reason = '前 ' + scanned + ' 个会话里没有找到压缩记录（.row.compact / .compact-summary-toggle）';
+    } else {
+      const boundaryEl = document.querySelector('.row.compact');
+      m60.boundaryText = (boundaryEl?.textContent || '').replace(/\\s+/g, ' ').trim();
+      const toggle = () => document.querySelector('.compact-summary-toggle');
+      const t = toggle();
+      m60.hasToggle = !!t;
+      if (t) {
+        m60.title = (t.querySelector('.compact-summary-title')?.textContent || '').trim();
+        m60.meta = (t.querySelector('.compact-summary-meta')?.textContent || '').trim();
+        m60.actionBefore = (t.querySelector('.compact-summary-action')?.textContent || '').trim();
+        m60.expandedBefore = t.getAttribute('aria-expanded');
+        m60.bodyBefore = !!document.querySelector('.compact-summary-body');
+        t.click();
+        await sleep(450);
+        const t2 = toggle();
+        m60.expandedAfter = t2?.getAttribute('aria-expanded') ?? null;
+        m60.actionAfter = (t2?.querySelector('.compact-summary-action')?.textContent || '').trim();
+        const body = document.querySelector('.compact-summary-body');
+        m60.bodyAfter = !!body;
+        m60.bodyLen = body ? body.textContent.trim().length : 0;
+        m60.bodyHasMd = !!body?.querySelector('p, li, h1, h2, h3, h4, strong, code');
+        t2?.click();
+        await sleep(350);
+        const t3 = toggle();
+        m60.expandedAgain = t3?.getAttribute('aria-expanded') ?? null;
+        m60.bodyAgain = !!document.querySelector('.compact-summary-body');
+      }
+    }
+  } catch (e) {
+    m60.error = (e && e.message) || String(e);
+  }
+  out.m60 = m60;
+
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
   key('n', { ctrlKey: true });
   await sleep(200);
@@ -958,10 +1025,10 @@ if (parsed && !parsed.error) {
   check('Ctrl+N 新建会话清空消息', /开始新的对话|还没有消息/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
   const stbInfo = parsed.sessionToolbar || {}
   check(
-    '会话顶栏快捷操作：权限模式 + 8 个图标按钮、位于消息区上方',
+    '会话顶栏快捷操作：权限模式 + 9 个图标按钮、位于消息区上方',
     stbInfo.role === 'toolbar' &&
       stbInfo.ariaLabel === '会话快捷操作' &&
-      JSON.stringify(stbInfo.buttons) === JSON.stringify(['导出 HTML', '置顶会话', '打开会话记录文件', '重命名会话', '从此处分叉', '归档会话', '设置 (Ctrl+,)', '删除会话']) &&
+      JSON.stringify(stbInfo.buttons) === JSON.stringify(['导出 HTML', '置顶会话', '打开会话记录文件', '重命名会话', '从此处分叉', '归档会话', '压缩上下文', '设置 (Ctrl+,)', '删除会话']) &&
       String(stbInfo.mode || '').length > 0 &&
       stbInfo.inChat === true &&
       stbInfo.aboveMessages === true,
@@ -1030,6 +1097,23 @@ if (parsed && !parsed.error) {
     check(m59Names[2], m59.countAfterClear === '已选 0 项', JSON.stringify({ countAfterClear: m59.countAfterClear }))
     check(m59Names[3], m59.hasFirstProject === true && m59.firstProjectCheckBefore === '☐' && m59.firstProjectSelected === true && m59.firstProjectPressed === 'true' && m59.firstProjectCheck === '☑' && m59.firstProjectDeselected === true && m59.firstProjectPressedAfter === 'false' && m59.firstProjectCheckAfter === '☐', JSON.stringify({ before: m59.firstProjectCheckBefore, selected: m59.firstProjectSelected, pressed: m59.firstProjectPressed, check: m59.firstProjectCheck, deselected: m59.firstProjectDeselected, pressedAfter: m59.firstProjectPressedAfter, checkAfter: m59.firstProjectCheckAfter }))
     check(m59Names[4], m59.bulkModeExited === true && m59.kebabBack === true, JSON.stringify({ bulkModeExited: m59.bulkModeExited, kebabBack: m59.kebabBack, exitBtnFound: m59.exitBtnFound }))
+  }
+  const m60 = parsed.m60 || {}
+  const m60Names = [
+    '压缩边界行：上下文已压缩 + 手动/自动 + N → M tokens + 释放 + 耗时',
+    '压缩摘要默认折叠：aria-expanded=false、显示「展开摘要」、正文未挂载',
+    '压缩摘要点开：aria-expanded=true、显示「收起摘要」、正文非空且渲染 Markdown',
+    '压缩摘要再点收起：正文卸载、aria-expanded 回到 false'
+  ]
+  if (!parsed.m60 || m60.skipped) {
+    const reason60 = m60.reason || m60.error || '报告缺少 m60（未找到压缩记录）'
+    for (const n of m60Names) skip(n, reason60)
+  } else {
+    // 名称/文案与数值都按通用正则断言（别写死 387,736 这一组数字：换台机器/换条会话数据就会变）
+    check(m60Names[0], !m60.error && /上下文已压缩/.test(m60.boundaryText || '') && /(手动|自动)/.test(m60.boundaryText || '') && /[\d,]+ → [\d,]+ tokens/.test(m60.boundaryText || '') && /释放 [\d,]+ tokens/.test(m60.boundaryText || '') && /\d+(\.\d+)? 秒/.test(m60.boundaryText || ''), JSON.stringify({ boundary: m60.boundaryText, error: m60.error }))
+    check(m60Names[1], !m60.error && m60.hasToggle === true && m60.title === '压缩摘要' && /^\d+ 字$/.test(m60.meta || '') && m60.expandedBefore === 'false' && m60.actionBefore === '展开摘要' && m60.bodyBefore === false, JSON.stringify({ title: m60.title, meta: m60.meta, expanded: m60.expandedBefore, action: m60.actionBefore, body: m60.bodyBefore, error: m60.error }))
+    check(m60Names[2], !m60.error && m60.expandedAfter === 'true' && m60.actionAfter === '收起摘要' && m60.bodyAfter === true && m60.bodyLen > 0 && m60.bodyHasMd === true, JSON.stringify({ expanded: m60.expandedAfter, action: m60.actionAfter, body: m60.bodyAfter, len: m60.bodyLen, md: m60.bodyHasMd, error: m60.error }))
+    check(m60Names[3], !m60.error && m60.expandedAgain === 'false' && m60.bodyAgain === false, JSON.stringify({ expanded: m60.expandedAgain, body: m60.bodyAgain, error: m60.error }))
   }
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))

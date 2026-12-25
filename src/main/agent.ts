@@ -20,6 +20,7 @@ import type {
   PermissionModeName
 } from '../shared/types'
 import { recordedPatch } from './recordedPatch'
+import { compactMetaFrom } from '../shared/compact'
 import { collectContextWindows, pickContextWindow, turnCost, type ModelUsageEntry } from './usageStats'
 import { cliEnvironment } from './config'
 import { attachmentBlock } from './files'
@@ -50,7 +51,6 @@ const KNOWN_SYSTEM_SUBTYPES = new Set([
   'api_retry',
   'background_tasks_changed',
   'commands_changed',
-  'compact_boundary',
   'control_request_progress',
   'elicitation_complete',
   'files_persisted',
@@ -363,6 +363,16 @@ export class AgentHost {
           if (compactResult === 'failed' && compactError) {
             this.emit({ type: 'notice', level: 'warn', text: `上下文压缩失败：${compactError}` })
           }
+        } else if (subtype === 'compact_boundary') {
+          // 上下文压缩完成：CLI 自己压缩，这里只把元信息透传给渲染层（/compact 显式入口与自动压缩都会走）
+          const meta = compactMetaFrom(m) ?? {}
+          this.emit({
+            type: 'compact',
+            trigger: meta.trigger,
+            preTokens: meta.preTokens,
+            postTokens: meta.postTokens,
+            durationMs: meta.durationMs
+          })
         } else if (subtype === 'thinking_tokens') {
           const estimated = Number(m.estimated_tokens ?? 0)
           if (Number.isFinite(estimated)) {

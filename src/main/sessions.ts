@@ -3,6 +3,14 @@
  * 目录监听基于 `~/.claude/projects`，用于侧栏增量刷新。
  */
 import { attachRecordedPatches } from './recordedPatch'
+import {
+  compactMetaFrom,
+  isCompactBoundary,
+  isCompactSummaryRecord,
+  isLocalMetaText,
+  parseLocalCommand,
+  parseLocalCommandStdout
+} from '../shared/compact'
 import { lastTurnUsageFromTranscript, sessionUsageScopes, type SessionUsageScopes, type TranscriptEntry } from './sessionUsage'
 import { createReadStream, watch, type Dirent, type FSWatcher } from 'node:fs'
 import { cp, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -300,7 +308,51 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
       ? (raw as { id: string }).id
       : ''
 
+    if (m.type === 'system' && isCompactBoundary(m)) {
+      const meta = compactMetaFrom(m) ?? {}
+      items.push({
+        kind: 'compact',
+        id: nextId(),
+        trigger: meta.trigger,
+        preTokens: meta.preTokens,
+        postTokens: meta.postTokens,
+        durationMs: meta.durationMs
+      })
+      continue
+    }
+
     if (m.type === 'user') {
+      if (isCompactSummaryRecord(m)) {
+        let text = ''
+        if (typeof content === 'string') text = content
+        else if (Array.isArray(content)) {
+          text = (content as Array<Record<string, unknown>>)
+            .filter((b) => b && typeof b === 'object' && b.type === 'text' && typeof b.text === 'string')
+            .map((b) => b.text as string)
+            .join('\n\n')
+        }
+        text = text.trim()
+        if (text) items.push({ kind: 'compactSummary', id: nextId(), text })
+        continue
+      }
+      if (typeof content === 'string') {
+        if ((m as { isMeta?: unknown }).isMeta === true || isLocalMetaText(content)) continue
+        const cmd = parseLocalCommand(content)
+        if (cmd) {
+          items.push({
+            kind: 'notice',
+            id: nextId(),
+            level: 'info',
+            text: `已运行本地命令 ${cmd.name}${cmd.args ? ' ' + cmd.args : ''}`
+          })
+          continue
+        }
+        const out = parseLocalCommandStdout(content)
+        if (out) {
+          items.push({ kind: 'notice', id: nextId(), level: 'info', text: out })
+          continue
+        }
+      }
       const blocks = Array.isArray(content) ? (content as Array<Record<string, unknown>>) : null
       if (blocks) {
         const texts: string[] = []
@@ -414,7 +466,9 @@ export async function loadSessionItems(ref: SessionRef, withPatches = true): Pro
     for (;;) {
       const page = await getSessionMessages(ref.sessionId, {
         ...(dir ? { dir } : {}),
-        offset: messages.length, limit: HISTORY_LIMIT
+        offset: messages.length, limit: HISTORY_LIMIT,
+        // 不传时 SDK 默认过滤 system 消息（compact_boundary 等），见 sdk.d.ts
+        includeSystemMessages: true
       })
       messages.push(...page)
       if (page.length < HISTORY_LIMIT) break
@@ -425,6 +479,47 @@ export async function loadSessionItems(ref: SessionRef, withPatches = true): Pro
   // summary.cwd 可能指向不存在的项目目录（jsonl 首行损坏时 sessionCwdIndex 会取到记录里的 cwd
   // 而不是目录对应的 cwd），SDK 找不到目录会返回空且不报错 → 兜底再不带 dir 取一次（SDK 会扫全部项目目录）。
   if (messages.length === 0 && ref.dir) messages = await fetchPages(undefined)
+  // SDK 的 getSessionMessages 即使传了 includeSystemMessages，返回的 system 消息也会被归一化掉
+  // subtype / compactMetadata（sdk.mjs 的 lE 映射只保留 type/uuid/session_id/message/timestamp），
+  // 这里只读回原始 jsonl 的 compact_boundary 行补回字段（其余 system 子类型照旧被忽略）。
+  if (messages.some((m) => m.type === 'system')) {
+    try {
+      const found = await findSessionFiles(ref.sessionId, ref.dir)
+      if (found.jsonl) {
+        const boundaries = new Map<string, Record<string, unknown>>()
+        const rl = createInterface({ input: createReadStream(found.jsonl), crlfDelay: Infinity })
+        try {
+          for await (const line of rl) {
+            if (!line.includes('compact_boundary')) continue
+            try {
+              const rec = JSON.parse(line) as Record<string, unknown>
+              if (rec.type === 'system' && rec.subtype === 'compact_boundary' && typeof rec.uuid === 'string') {
+                boundaries.set(rec.uuid, rec)
+              }
+            } catch {
+              /* 截断/损坏行跳过 */
+            }
+          }
+        } finally {
+          rl.close()
+        }
+        if (boundaries.size) {
+          messages = messages.map((m) => {
+            const rec = m.type === 'system' ? boundaries.get(m.uuid) : undefined
+            if (!rec) return m
+            return {
+              ...m,
+              subtype: rec.subtype,
+              ...(rec.compactMetadata !== undefined ? { compactMetadata: rec.compactMetadata } : {}),
+              ...(rec.compact_metadata !== undefined ? { compact_metadata: rec.compact_metadata } : {})
+            } as SessionMessage
+          })
+        }
+      }
+    } catch {
+      /* 读取失败时退回 SDK 给出的原始消息（不阻塞打开会话） */
+    }
+  }
   const items = mapSessionMessages(messages, withPatches)
   if (withPatches) {
     const ids = new Set(messages.filter(m => m.type === 'user').map(m => m.uuid))

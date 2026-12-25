@@ -140,6 +140,10 @@ export type ChatItem =
   | { kind: 'tool'; patch?: FilePatch; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean; children?: ChatItem[]; subagentLoaded?: boolean; subagentIds?: string[] }
   | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
   | { kind: 'result'; metrics?: TurnMetrics; id: number; text: string; isError: boolean }
+  /** 上下文压缩边界（来自 CLI 的 system/compact_boundary，实时事件与历史 jsonl 共用） */
+  | { kind: 'compact'; id: number; trigger?: string; preTokens?: number; postTokens?: number; durationMs?: number }
+  /** 压缩摘要（历史转录里 isCompactSummary 的 user 行） */
+  | { kind: 'compactSummary'; id: number; text: string }
 
 export interface SessionRef {
   sessionId: string
@@ -392,6 +396,14 @@ export type AgentEvent =
       status: string | null
       compactResult?: string
       compactError?: string
+    }
+  | {
+      /** system:compact_boundary —— 上下文压缩完成（CLI 自己决定压缩，这里只做只读透传） */
+      type: 'compact'
+      trigger?: string
+      preTokens?: number
+      postTokens?: number
+      durationMs?: number
     }
   | {
       /** system:thinking_tokens —— 思考阶段（redacted thinking）的估算 token 进度 */

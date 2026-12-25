@@ -1,6 +1,6 @@
 /**
  * 会话顶栏快捷操作（参考 DeepSeek Harness 的会话头部）：
- * 左侧是当前权限模式芯片，右侧一排图标按钮：导出 HTML / 置顶 / 记录文件 / 重命名 / 分叉 / 归档(恢复) / 设置 / 删除。
+ * 左侧是当前权限模式芯片，右侧一排图标按钮：导出 HTML / 置顶 / 记录文件 / 重命名 / 分叉 / 归档(恢复) / 压缩上下文 / 设置 / 删除。
  * 所有动作都复用会话菜单 / 设置里已有的处理逻辑。
  */
 import type { PermissionModeName, SessionSummary } from '../../shared/types'
@@ -59,6 +59,14 @@ function IconArchive(): React.JSX.Element {
   )
 }
 
+function IconCompact(): React.JSX.Element {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6.4h3.4V3M13 6.4h-3.4V3M3 9.6h3.4V13M13 9.6h-3.4V13" />
+    </svg>
+  )
+}
+
 function IconSliders(): React.JSX.Element {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -92,6 +100,10 @@ export interface SessionToolbarProps {
   onRecord: () => void
   onFork: () => void
   onArchive: () => void
+  /** 压缩上下文：发送 /compact（保留输入框草稿） */
+  onCompact: () => void
+  /** 运行中 / 切换会话中禁用压缩 */
+  compactDisabled?: boolean
   onSettings: () => void
   onDelete: () => void
 }
@@ -140,6 +152,16 @@ export function SessionToolbar(props: SessionToolbarProps): React.JSX.Element {
           onClick={props.onArchive}
         >
           <IconArchive />
+        </button>
+        <button
+          type="button"
+          className="session-toolbar-btn"
+          title={props.compactDisabled ? T('先停止正在运行的会话再压缩上下文') : T('压缩上下文')}
+          aria-label={T('压缩上下文')}
+          disabled={props.compactDisabled}
+          onClick={props.onCompact}
+        >
+          <IconCompact />
         </button>
         <button type="button" className="session-toolbar-btn" title={T('设置 (Ctrl+,)')} aria-label={T('设置')} onClick={props.onSettings}>
           <IconSliders />

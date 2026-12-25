@@ -63,6 +63,8 @@ export async function exportHtml(title: string, items: ChatItem[], opts: ExportO
             <pre>{clean(JSON.stringify(i.input ?? {}, null, 2))}</pre>
             {i.result && <pre>{clean(i.result)}</pre>}
           </details>
+          if (i.kind === 'compact') return <article key={i.id} className="compact">{T('上下文已压缩')}</article>
+          if (i.kind === 'compactSummary') return <details key={i.id} className="compact-summary"><summary>{T('压缩摘要')}</summary><pre>{clean(i.text)}</pre></details>
           return null
         })}
       </main>
