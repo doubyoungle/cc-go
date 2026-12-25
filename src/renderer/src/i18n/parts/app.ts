@@ -157,6 +157,9 @@ export const EN: Record<string, string> = {
   // ---- 分叉 / 编辑历史消息 ----
   '从这条提问之前创建新分支，保留原会话。发送后模型可能再次执行工具，工作目录中的文件不会回滚。': 'Creates a new branch before this prompt and keeps the original session. The model may run tools again after sending; files in the working folder are not rolled back.',
   '原附件无法自动带入，本次仅发送文字。': 'Original attachments cannot be carried over — only the text will be sent.',
+  '提问内容': 'Prompt',
+  '输入要发送的提问内容…': 'Enter the prompt to send…',
+  'Ctrl + Enter 发送 · Esc 取消': 'Ctrl + Enter to send · Esc to cancel',
   '创建中…': 'Creating…',
   '在新分支发送': 'Send in new branch'
 }

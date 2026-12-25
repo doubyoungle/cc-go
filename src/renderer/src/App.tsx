@@ -2358,19 +2358,79 @@ function BranchEditor({prompt, retry, submit, close}:{
   const [error,setError]=useState('')
   const ref=useRef<HTMLDialogElement>(null)
   useEffect(()=>{ref.current?.showModal()},[])
-  return <dialog ref={ref} className="branch-editor" onCancel={e=>pending?e.preventDefault():close()}>
-    <strong>{retry ? T('重新生成') : T('编辑历史消息')}</strong>
-    <p>{T('从这条提问之前创建新分支，保留原会话。发送后模型可能再次执行工具，工作目录中的文件不会回滚。')}</p>
-    {prompt.hasFiles && <p>{T('原附件无法自动带入，本次仅发送文字。')}</p>}
-    <textarea autoFocus rows={7} value={value} onChange={e=>setValue(e.target.value)} disabled={pending}/>
-    {error && <p role="alert">{error}</p>}
-    <footer><button disabled={pending} onClick={close}>{T('取消')}</button>
-    <button disabled={pending||!value.trim()} onClick={async()=>{
-      setPending(true)
-      try { await submit(value.trim()); close() }
-      catch(err){setError(String(err));setPending(false)}
-    }}>{pending ? T('创建中…') : T('在新分支发送')}</button></footer>
-  </dialog>
+  const trimmed=value.trim()
+  const submitEdit=async():Promise<void>=>{
+    if(pending||!trimmed)return
+    setPending(true)
+    setError('')
+    try { await submit(trimmed); close() }
+    catch(err){ setError(String(err)); setPending(false) }
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="branch-editor"
+      aria-labelledby="branch-editor-title"
+      aria-busy={pending}
+      onCancel={e=>pending?e.preventDefault():close()}
+      onClick={e=>{ if(e.target===e.currentTarget&&!pending) close() }}
+    >
+      <header className="branch-editor-head">
+        <span className="branch-editor-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="5.5" cy="4.5" r="2" />
+            <circle cx="5.5" cy="15.5" r="2" />
+            <circle cx="14.5" cy="8.5" r="2" />
+            <path d="M5.5 6.5v7M5.5 12.5c4 0 9-1 9-4" />
+          </svg>
+        </span>
+        <div className="branch-editor-heading">
+          <h2 id="branch-editor-title">{retry ? T('重新生成') : T('编辑历史消息')}</h2>
+          <p className="branch-editor-desc">{T('从这条提问之前创建新分支，保留原会话。发送后模型可能再次执行工具，工作目录中的文件不会回滚。')}</p>
+        </div>
+        <button type="button" className="branch-editor-close" aria-label={T('关闭')} title={T('关闭')} disabled={pending} onClick={close}>×</button>
+      </header>
+      <div className="branch-editor-body">
+        <div className="branch-editor-field-head">
+          <label className="branch-editor-label" htmlFor="branch-editor-input">{T('提问内容')}</label>
+          <span className="branch-editor-count">{T('{n} 字', { n: Array.from(value).length })}</span>
+        </div>
+        <textarea
+          id="branch-editor-input"
+          autoFocus
+          rows={8}
+          value={value}
+          placeholder={T('输入要发送的提问内容…')}
+          disabled={pending}
+          onChange={e=>{ setValue(e.target.value); if(error) setError('') }}
+          onKeyDown={e=>{
+            if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){
+              e.preventDefault()
+              void submitEdit()
+            }
+          }}
+        />
+        {prompt.hasFiles && (
+          <p className="branch-editor-note">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.8 4.4 5.6 9.6a2 2 0 0 0 2.8 2.8l5.2-5.2a3.2 3.2 0 0 0-4.5-4.5L3.9 8a4.4 4.4 0 0 0 6.2 6.2l4.3-4.3" />
+            </svg>
+            <span>{T('原附件无法自动带入，本次仅发送文字。')}</span>
+          </p>
+        )}
+        {error && <p className="branch-editor-error" role="alert">{error}</p>}
+      </div>
+      <footer className="branch-editor-foot">
+        <span className="branch-editor-keys">{T('Ctrl + Enter 发送 · Esc 取消')}</span>
+        <div className="branch-editor-actions">
+          <button type="button" disabled={pending} onClick={close}>{T('取消')}</button>
+          <button type="button" className="primary branch-editor-send" disabled={pending||!trimmed} onClick={()=>void submitEdit()}>
+            {pending ? T('创建中…') : T('在新分支发送')}
+          </button>
+        </div>
+      </footer>
+    </dialog>
+  )
 }
 
 /** 用户消息行：超长正文默认只挂载前 N 个字符 + 「展开全文 / 收起」（对齐 PI-Desktop #3162） */
