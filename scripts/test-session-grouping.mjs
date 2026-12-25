@@ -60,6 +60,22 @@ const body = Buffer.from(
 )
 fs.writeFileSync(path.join(projDir, `${S2}.jsonl`), Buffer.concat([zeroPad, body]))
 
+// S4：fork 自 S1 的会话（文件头记录带 forkedFrom.sessionId）
+const S4 = '44444444-4444-4444-8444-444444444444'
+fs.writeFileSync(
+  path.join(projDir, `${S4}.jsonl`),
+  JSON.stringify({
+    type: 'user',
+    cwd: projCwd,
+    sessionId: S4,
+    message: { role: 'user', content: 'hello four (fork)' },
+    uuid: 'u4',
+    timestamp: '2026-12-04T10:00:00.000Z',
+    forkedFrom: { sessionId: S1, messageUuid: 'u1' }
+  }) + '\n',
+  'utf8'
+)
+
 // ~/.claude.json：用正斜杠登记同一个项目（Claude Desktop 的写法），另带一个真正没有会话的项目
 const regKey = projCwd.split('\\').join('/')
 fs.writeFileSync(
@@ -75,17 +91,23 @@ process.env.USERPROFILE = fakeHome
 
 const mod = await import(pathToFileURL(outFile).href)
 const list = await mod.listProjectSessions({ limit: 300 })
+const listAgain = await mod.listProjectSessions({ limit: 300 })
 
 const demo = list.projects.filter((p) => p.name === 'Demo Project')
 const unknown = list.projects.filter((p) => p.cwd === '(未知项目)')
+const demoAgain = listAgain.projects.filter((p) => p.name === 'Demo Project')
+const byId = new Map((demo[0]?.sessions ?? []).map((s) => [s.sessionId, s]))
 
 const checks = [
   ['Demo Project 只出现 1 个分组（正/反斜杠登记合并）', demo.length === 1, `分组数=${demo.length}: ${demo.map((d) => d.cwd).join(' | ')}`],
-  ['分组下 3 个会话都在（含开头被填 0、SDK 不给 cwd 的）', !!demo[0] && demo[0].sessions.length === 3, `会话=${(demo[0]?.sessions ?? []).map((s) => s.sessionId).join(',')}`],
+  ['分组下 4 个会话都在（含开头被填 0、SDK 不给 cwd 的，以及 fork 的）', !!demo[0] && demo[0].sessions.length === 4, `会话=${(demo[0]?.sessions ?? []).map((s) => s.sessionId).join(',')}`],
   ['没有「(未知项目)」分组', unknown.length === 0, `未知分组=${unknown.length}`],
   ['空登记项目仍在（不会被合并掉）', list.projects.some((p) => p.name === 'empty-proj' && p.sessions.length === 0), JSON.stringify(list.projects.map((p) => p.name))],
   ['分组 cwd 用反斜杠显示（Windows）', !!demo[0] && demo[0].cwd === projCwd, JSON.stringify(demo[0]?.cwd)],
-  ['会话摘要也带上 cwd（打开会话时作 dir）', !!demo[0] && demo[0].sessions.every((s) => s.cwd === projCwd), JSON.stringify((demo[0]?.sessions ?? []).map((s) => s.cwd))]
+  ['会话摘要也带上 cwd（打开会话时作 dir）', !!demo[0] && demo[0].sessions.every((s) => s.cwd === projCwd), JSON.stringify((demo[0]?.sessions ?? []).map((s) => s.cwd))],
+  ['fork 会话带 parentSessionId（S4 → S1）', byId.get(S4)?.parentSessionId === S1, JSON.stringify(byId.get(S4))],
+  ['普通会话不带 parentSessionId', !!byId.get(S1) && byId.get(S1).parentSessionId === undefined && byId.get(S3)?.parentSessionId === undefined, JSON.stringify([byId.get(S1), byId.get(S3)])],
+  ['重复调用结果一致（缓存命中）', !!demoAgain[0] && demoAgain[0].sessions.length === 4 && demoAgain[0].sessions.find((s) => s.sessionId === S4)?.parentSessionId === S1, JSON.stringify(demoAgain[0]?.sessions?.map((s) => [s.sessionId, s.parentSessionId]))]
 ]
 
 process.env.HOME = prevHome

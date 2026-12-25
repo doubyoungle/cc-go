@@ -27,6 +27,12 @@ export interface SessionRowProps {
   selected?: boolean
   /** 批量模式下点击行主体 */
   onToggleSelect?: () => void
+  /** 侧栏层级深度：0 = 根，1 = 分叉自根，2 = 孙辈…（仅影响缩进，不改变行结构） */
+  depth?: number
+  /** 是否分叉会话（有父会话记录；父不可见时 depth 仍为 0，但会显示分叉标记） */
+  forked?: boolean
+  /** 父会话标题（用于分叉标记的提示） */
+  forkedFrom?: string
 }
 
 interface MenuPos {
@@ -38,6 +44,11 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
   const { s, active, running } = props
   const branch = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : ''
   const meta = [branch, s.tag && '#' + s.tag, props.pinned && T('已置顶'), s.archived && T('已归档')].filter(Boolean)
+  const forkDepth = Math.max(0, Math.floor(Number(props.depth) || 0))
+  const forkMark = props.forked === true || forkDepth > 0
+  const forkNote = forkMark
+    ? (props.forkedFrom ? T('分叉自「{title}」', { title: props.forkedFrom }) : T('分叉会话'))
+    : ''
   const [menu, setMenu] = useState<MenuPos | null>(null)
   const [confirming, setConfirming] = useState(false)
   const kebabRef = useRef<HTMLButtonElement | null>(null)
@@ -90,15 +101,16 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
 
   return (
     <div
-      className={['session', active && 'active', s.archived && 'archived', props.selected && 'selected']
+      className={['session', active && 'active', s.archived && 'archived', props.selected && 'selected', forkDepth > 0 && 'fork-child']
         .filter(Boolean)
         .join(' ')}
+      style={forkDepth > 0 ? ({ '--fork-depth': String(forkDepth) } as React.CSSProperties) : undefined}
       onContextMenu={props.bulkMode ? undefined : openMenuAtCursor}
     >
       <button
         className="session-main"
         onClick={props.bulkMode ? props.onToggleSelect : props.onOpen}
-        title={[s.title, new Date(s.lastModified).toLocaleString(), ...meta, s.sessionId].join('\n')}
+        title={[s.title, forkNote, new Date(s.lastModified).toLocaleString(), ...meta, s.sessionId].filter(Boolean).join('\n')}
         aria-pressed={props.bulkMode ? !!props.selected : undefined}
       >
         {props.bulkMode && (
@@ -108,6 +120,7 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
         )}
         <span className="session-title">
           {props.pinned && <span className="session-pin-star" aria-hidden="true">★ </span>}
+          {forkMark && <span className="session-fork-mark" title={forkNote} aria-label={forkNote}>↳ </span>}
           {s.title}
         </span>
         <span className="session-meta">

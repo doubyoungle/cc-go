@@ -514,6 +514,18 @@ input:focus-visible {
   background: var(--accent-soft);
 }
 
+/* 分叉会话：按层级缩进 + 标题前的 ↳ 标记（.session-fork-mark） */
+.session.fork-child {
+  margin-left: calc(var(--fork-depth, 1) * 14px);
+}
+
+.session-fork-mark {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
 .session.archived .session-title {
   color: var(--fg-dim);
   font-style: italic;

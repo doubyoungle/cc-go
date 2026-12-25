@@ -956,6 +956,53 @@ const EXPR = `(async () => {
   }
   out.m60 = m60;
 
+  // --- 分叉会话层级（m61，只读侧栏 + 打开一个分叉会话看来源导航） ---
+  const m61 = { skipped: false };
+  try {
+    const findFork61 = () => document.querySelector('.session.fork-child');
+    if (!findFork61()) {
+      for (const head of [...document.querySelectorAll('.project-head[aria-expanded="false"]')]) {
+        head.click();
+        await sleep(150);
+        if (findFork61()) break;
+      }
+    }
+    const firstFork = findFork61();
+    m61.found = !!firstFork;
+    if (!firstFork) {
+      m61.skipped = true;
+      m61.reason = '当前可见项目里没有 fork 会话（.session.fork-child）';
+    } else {
+      const main = firstFork.querySelector('.session-main');
+      const mark = firstFork.querySelector('.session-fork-mark');
+      m61.depthVar = firstFork.style.getPropertyValue('--fork-depth');
+      m61.marginLeft = parseFloat(getComputedStyle(firstFork).marginLeft || '0');
+      m61.hasMark = !!mark;
+      m61.markText = (mark?.textContent || '').trim();
+      m61.mainTitle = main?.getAttribute('title') || '';
+      let prev = firstFork.previousElementSibling;
+      while (prev && prev.classList.contains('session') && prev.classList.contains('fork-child')) prev = prev.previousElementSibling;
+      m61.prevIsSession = !!prev && prev.classList.contains('session');
+      m61.prevTitle = m61.prevIsSession ? (prev.querySelector('.session-title')?.textContent || '').trim() : '';
+      m61.parentTitleMatch = /分叉自「(.+?)」/.exec(m61.mainTitle)?.[1] ?? null;
+      if (main) {
+        main.click();
+        const t0 = Date.now();
+        for (let k = 0; k < 60 && Date.now() - t0 < 8000; k++) {
+          if (document.querySelector('.session.fork-child.active') && document.querySelector('.thread')) break;
+          await sleep(120);
+        }
+      }
+      await sleep(300);
+      m61.opened = !!document.querySelector('.session.fork-child.active');
+      m61.branchNav = [...document.querySelectorAll('.branch-nav button')].map((b) => (b.textContent || '').trim());
+      m61.hasSourceLink = m61.branchNav.some((t) => t.includes('来源'));
+    }
+  } catch (e) {
+    m61.error = (e && e.message) || String(e);
+  }
+  out.m61 = m61;
+
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
   key('n', { ctrlKey: true });
   await sleep(200);
@@ -1125,6 +1172,20 @@ if (parsed && !parsed.error) {
     check(m60Names[1], !m60.error && m60.hasToggle === true && m60.title === '压缩摘要' && /^\d+ 字$/.test(m60.meta || '') && m60.expandedBefore === 'false' && m60.actionBefore === '展开摘要' && m60.bodyBefore === false, JSON.stringify({ title: m60.title, meta: m60.meta, expanded: m60.expandedBefore, action: m60.actionBefore, body: m60.bodyBefore, error: m60.error }))
     check(m60Names[2], !m60.error && m60.expandedAfter === 'true' && m60.actionAfter === '收起摘要' && m60.bodyAfter === true && m60.bodyLen > 0 && m60.bodyHasMd === true, JSON.stringify({ expanded: m60.expandedAfter, action: m60.actionAfter, body: m60.bodyAfter, len: m60.bodyLen, md: m60.bodyHasMd, error: m60.error }))
     check(m60Names[3], !m60.error && m60.expandedAgain === 'false' && m60.bodyAgain === false, JSON.stringify({ expanded: m60.expandedAgain, body: m60.bodyAgain, error: m60.error }))
+  }
+  const m61 = parsed.m61 || {}
+  const m61Names = [
+    '分叉会话在侧栏缩进（.fork-child + --fork-depth + ↳ 标记 + 提示含「分叉自」）',
+    '分叉会话紧跟父会话（前一个同级根会话标题与「分叉自」一致）',
+    '打开分叉会话：聊天区顶部有「← 来源」导航'
+  ]
+  if (!parsed.m61 || m61.skipped) {
+    const reason61 = m61.reason || m61.error || '报告缺少 m61（当前数据没有 fork 会话）'
+    for (const n of m61Names) skip(n, reason61)
+  } else {
+    check(m61Names[0], !m61.error && m61.found === true && /^\d+$/.test(m61.depthVar || '') && Number(m61.depthVar) >= 1 && m61.marginLeft > 0 && m61.hasMark === true && m61.mainTitle.includes('分叉'), JSON.stringify({ depth: m61.depthVar, marginLeft: m61.marginLeft, mark: m61.markText, title: m61.mainTitle.slice(0, 80), error: m61.error }))
+    check(m61Names[1], !m61.error && m61.prevIsSession === true && !!m61.parentTitleMatch && m61.prevTitle.includes(m61.parentTitleMatch), JSON.stringify({ depth: m61.depthVar, prev: m61.prevTitle, parent: m61.parentTitleMatch, error: m61.error }))
+    check(m61Names[2], !m61.error && m61.opened === true && m61.hasSourceLink === true, JSON.stringify({ opened: m61.opened, nav: m61.branchNav, error: m61.error }))
   }
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))

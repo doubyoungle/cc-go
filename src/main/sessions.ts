@@ -103,22 +103,61 @@ async function readRegisteredProjects(): Promise<string[]> {
   }
 }
 
-/** jsonl 首行 cwd 的缓存：file → {mtimeMs, cwd}（SDK 摘要里 cwd 可能缺失，需要回查） */
-const sessionCwdCache = new Map<string, { mtimeMs: number; cwd: string | null }>()
+/** 会话元信息缓存：jsonl 绝对路径 → {mtimeMs, size, cwd, parentSessionId}（SDK 摘要里 cwd 可能缺失，fork 关系只在转录里） */
+const sessionMetaCache = new Map<
+  string,
+  { mtimeMs: number; size: number; cwd: string | null; parentSessionId: string | null }
+>()
+
+/** 读文件头多少字节找 cwd / forkedFrom（不整读大 jsonl） */
+const HEAD_META_BYTES = 128 * 1024
+const SESSION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * 扫描 ~/.claude/projects/<目录>/*.jsonl 首行里的 cwd，返回 sessionId → cwd。
- * SDK 的 listSessions 对一部分会话（较老的 / 别的入口建的）不给 cwd，不补的话
- * 这些会话会被归到「(未知项目)」，看起来就是某项目的会话「不全」。
+ * 从 jsonl 文件头提取 cwd 与 fork 父会话：
+ * - cwd：与 firstLineCwd 同款正则 / JSON 解码；
+ * - parentSessionId：SDK forkSession 在复制的每条记录里写的 `forkedFrom.sessionId`。
  */
-async function sessionCwdIndex(): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
+async function readHeadMeta(file: string): Promise<{ cwd: string | null; parentSessionId: string | null }> {
+  let fh: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    fh = await open(file, 'r')
+    const buf = Buffer.alloc(HEAD_META_BYTES)
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
+    const text = buf.subarray(0, bytesRead).toString('utf8')
+    let cwd: string | null = null
+    const cm = /"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)
+    if (cm) {
+      try {
+        cwd = JSON.parse(`"${cm[1]}"`) as string
+      } catch {
+        /* 非法转义忽略 */
+      }
+    }
+    const pm = /"forkedFrom"\s*:\s*\{[^{}]*?"sessionId"\s*:\s*"([0-9a-fA-F-]{36})"/.exec(text)
+    const parentSessionId = pm && SESSION_UUID_RE.test(pm[1]) ? pm[1] : null
+    return { cwd, parentSessionId }
+  } catch {
+    return { cwd: null, parentSessionId: null }
+  } finally {
+    await fh?.close().catch(() => undefined)
+  }
+}
+
+/**
+ * 扫描 ~/.claude/projects/<目录>/*.jsonl 的文件头元信息，返回 sessionId → cwd / fork 父会话。
+ * SDK 的 listSessions 对一部分会话（较老的 / 别的入口建的）不给 cwd，不补的话
+ * 这些会话会被归到「(未知项目)」；fork 关系（forkedFrom）SDK 摘要里也没有，只能读转录头。
+ */
+async function sessionMetaIndex(): Promise<{ cwd: Map<string, string>; parent: Map<string, string> }> {
+  const cwdOut = new Map<string, string>()
+  const parentOut = new Map<string, string>()
   const root = path.join(os.homedir(), '.claude', 'projects')
   let dirs: Dirent[]
   try {
     dirs = await readdir(root, { withFileTypes: true })
   } catch {
-    return out
+    return { cwd: cwdOut, parent: parentOut }
   }
   const dirCwd = await dirCwdMap()
   for (const d of dirs) {
@@ -130,19 +169,23 @@ async function sessionCwdIndex(): Promise<Map<string, string>> {
       const file = path.join(full, f)
       const st = await stat(file).catch(() => null)
       if (!st) continue
-      const cached = sessionCwdCache.get(file)
-      let cwd: string | null
-      if (cached && cached.mtimeMs === st.mtimeMs) {
-        cwd = cached.cwd
+      const cached = sessionMetaCache.get(file)
+      let meta: { mtimeMs: number; size: number; cwd: string | null; parentSessionId: string | null }
+      if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+        meta = cached
       } else {
-        // 1) 首行（便宜）；2) 有些文件开头被截断/填 0，整文件找 "cwd"；3) 目录名对照已登记项目
-        cwd = (await firstLineCwd(file)) ?? (await scanFileCwd(file)) ?? dirCwd.get(d.name) ?? null
-        sessionCwdCache.set(file, { mtimeMs: st.mtimeMs, cwd })
+        const head = await readHeadMeta(file)
+        // 1) 文件头（便宜）；2) 有些文件开头被截断/填 0，整文件找 "cwd"；3) 目录名对照已登记项目
+        const cwd = head.cwd ?? (await scanFileCwd(file)) ?? dirCwd.get(d.name) ?? null
+        meta = { mtimeMs: st.mtimeMs, size: st.size, cwd, parentSessionId: head.parentSessionId }
+        sessionMetaCache.set(file, meta)
       }
-      if (cwd) out.set(f.slice(0, -'.jsonl'.length), cwd)
+      const id = f.slice(0, -'.jsonl'.length)
+      if (meta.cwd) cwdOut.set(id, meta.cwd)
+      if (meta.parentSessionId && meta.parentSessionId !== id) parentOut.set(id, meta.parentSessionId)
     }
   }
-  return out
+  return { cwd: cwdOut, parent: parentOut }
 }
 
 /** 在整份 jsonl 里找第一个 "cwd" 字段（首行被截断/开头有 0 字节时的兜底；结果仍走 mtime 缓存） */
@@ -183,12 +226,12 @@ export async function listProjectSessions(opts?: {
   })
   const hasMore = sessions.length > limit
   const page = hasMore ? sessions.slice(0, limit) : sessions
-  // 补全 SDK 摘要里缺失的 cwd（回查 jsonl 首行），否则这些会话会掉进「(未知项目)」
-  const cwdIndex = page.some((s) => !s.cwd) ? await sessionCwdIndex() : new Map<string, string>()
+  // 补全 SDK 摘要里缺失的 cwd（回查 jsonl 文件头），并读取 fork 父会话；否则 cwd 缺失的会话会掉进「(未知项目)」
+  const meta = page.length ? await sessionMetaIndex() : { cwd: new Map<string, string>(), parent: new Map<string, string>() }
 
   const groups = new Map<string, ProjectGroup>()
   for (const s of page) {
-    const cwd = s.cwd || cwdIndex.get(s.sessionId) || '(未知项目)'
+    const cwd = s.cwd || meta.cwd.get(s.sessionId) || '(未知项目)'
     // 分组键统一归一化：大小写 / 正反斜杠 / 末尾斜杠都视为同一个项目
     const key = normCwd(cwd)
     let g = groups.get(key)
@@ -199,6 +242,8 @@ export async function listProjectSessions(opts?: {
     const summary = toSummary(s)
     // 摘要里的 cwd 也要补上：渲染层打开会话时用它作 dir 参数
     if (!summary.cwd) summary.cwd = cwd
+    const parentSessionId = meta.parent.get(s.sessionId)
+    if (parentSessionId) summary.parentSessionId = parentSessionId
     g.sessions.push(summary)
     g.lastModified = Math.max(g.lastModified, summary.lastModified)
   }

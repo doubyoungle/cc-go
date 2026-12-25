@@ -64,6 +64,7 @@ const KNOWN_SYSTEM_SUBTYPES = new Set([
   'model_refusal_fallback',
   'model_refusal_no_fallback',
   'notification',
+  'permission_check_status',
   'permission_denied',
   'plugin_install',
   'session_state_changed',
@@ -74,6 +75,32 @@ const KNOWN_SYSTEM_SUBTYPES = new Set([
   'task_updated',
   'worker_shutting_down'
 ])
+
+/**
+ * 已知但当前不在 UI 呈现的顶层 SDK 消息类型（见 sdk.d.ts 的 SDKMessage 联合与相关控制消息）：
+ * 静默忽略，避免每次 CLI 升级都把心跳 / 进度 / 状态类事件弹成「未知事件」。
+ */
+const SILENT_MESSAGE_TYPES = new Set([
+  'active_goal',
+  'auth_status',
+  'control_cancel_request',
+  'control_request',
+  'control_response',
+  'keep_alive',
+  'rate_limit_event',
+  'tool_progress',
+  'tool_use_summary'
+])
+
+/** 该顶层消息类型是否属于「已知但不呈现」的 SDK 事件 */
+export function isSilentMessageType(type: string): boolean {
+  return typeof type === 'string' && SILENT_MESSAGE_TYPES.has(type)
+}
+
+/** 该 system 子类型是否已知（显式处理或在 KNOWN_SYSTEM_SUBTYPES 中） */
+export function isKnownSystemSubtype(subtype: string): boolean {
+  return typeof subtype === 'string' && KNOWN_SYSTEM_SUBTYPES.has(subtype)
+}
 
 /** 可暂停/续写的消息队列，作为 query() 的流式输入 */
 class PromptStream implements AsyncIterable<SDKUserMessage> {
@@ -559,6 +586,7 @@ export class AgentHost {
         return
       }
       default:
+        if (isSilentMessageType(type)) return
         this.noteUnknown(type || '(empty)')
     }
   }
@@ -566,11 +594,8 @@ export class AgentHost {
   private noteUnknown(type: string): void {
     if (this.unknownTypes.has(type)) return
     this.unknownTypes.add(type)
-    this.emit({
-      type: 'notice',
-      level: 'info',
-      text: `已忽略未知事件类型：${[...this.unknownTypes].join(', ')}`
-    })
+    // 未知事件只进诊断中心（ignored-event），不在聊天区弹「已忽略未知事件类型」提示
+    this.emit({ type: 'ignored-event', types: [...this.unknownTypes] })
   }
 }
 

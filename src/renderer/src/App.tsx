@@ -33,6 +33,7 @@ import './reading.css'
 import './developer.css'
 import { useReadingPosition } from './useReadingPosition'
 import { Library, visited } from './Library'
+import { buildSessionTree, mergeBranchLinks, storedParentMap, storedParentTitles, type BranchLink } from './sessionTree'
 import { ThreadSearch, QuestionRail } from './ThreadSearch'
 import { ExportDialog } from './ExportDialog'
 import { useDraft, discardDraft } from './useDraft'
@@ -645,6 +646,9 @@ export function App(): React.JSX.Element {
           }
           return
         }
+        case 'ignored-event':
+          // 未知 / 未呈现的 SDK 事件只在诊断中心留痕，不在聊天区弹提示
+          return
         case 'status': {
           setPhase(
             ev.status === 'compacting' ? T('压缩上下文…') : ev.status === 'requesting' ? T('请求中…') : null
@@ -1377,7 +1381,12 @@ export function App(): React.JSX.Element {
   const [branchEdit,setBranchEdit]=useState<{prompt:Prompt;retry:boolean}|null>(null)
   const firstBranch=useRef<SessionSummary|null>(null)
   const currentId=sessionId||activeSessionId
-  const links=readLinks().filter(l=>l.child.sessionId===currentId||l.parent.sessionId===currentId)
+  const storedLinks=readLinks()
+  // 顶部分支导航：合并转录派生的分叉关系与 localStorage 的本地导航记录（补足首轮分支等无 forkedFrom 的情况）
+  const links=mergeBranchLinks(
+    [...(list?.projects.flatMap(p=>p.sessions)??[]), ...(openedSummary?[openedSummary]:[])],
+    storedLinks
+  ).filter(l=>l.child.sessionId===currentId||l.parent.sessionId===currentId)
   const targets=new Map<number,Prompt>()
   let question:Prompt|undefined
   let answer:number|undefined
@@ -1443,13 +1452,24 @@ export function App(): React.JSX.Element {
     if (cwd && !projects.some((p) => p.cwd.toLowerCase() === current)) {
       projects.push({ cwd, name: cwd.split(/[\\/]/).filter(Boolean).pop() || cwd, sessions: [], lastModified: 0 })
     }
+    const storedLinks = readLinks()
+    const storedParents = storedParentMap(storedLinks)
+    const storedTitles = storedParentTitles(storedLinks)
     return projects
       .map((p) => {
         const key = p.cwd.toLowerCase()
         const visible = p.sessions
           .filter((s) => showArchived || !s.archived)
           .sort((a, b) => Number(pinnedSessionSet.has(b.sessionId)) - Number(pinnedSessionSet.has(a.sessionId)))
-        return { p, key, name: aliasMap.get(key) ?? p.name, visible, total: p.sessions.length, shown: visible.length }
+        const titleById = new Map<string, string>()
+        for (const s of p.sessions) titleById.set(s.sessionId, s.title)
+        // 侧栏树形顺序：分叉会话嵌套在父会话下（置顶会话强制作为根，保持排在最前）
+        const tree = buildSessionTree(visible, {
+          storedParents,
+          rootIds: pinnedSessionSet,
+          titleOf: (id) => titleById.get(id) ?? storedTitles.get(id)
+        })
+        return { p, key, name: aliasMap.get(key) ?? p.name, visible, tree, total: p.sessions.length, shown: visible.length }
       })
       .filter(({ key, total, shown }) => {
         if (!showArchived && archivedSet.has(key)) return false
@@ -1658,7 +1678,7 @@ export function App(): React.JSX.Element {
             {list && !projectRows.length && !listError && (
               <p className="sidebar-msg">{list.hasMore ? T('请加载更多会话') : T('暂无可见项目，可在排序菜单中调整显示选项。')}</p>
             )}
-            {projectRows.map(({ p, key, name, total, shown, visible }) => {
+            {projectRows.map(({ p, key, name, total, shown, tree }) => {
               const open = expanded[key] ?? false
               return (
                 <div key={p.cwd} className="project">
@@ -1705,10 +1725,13 @@ export function App(): React.JSX.Element {
                           {total === 0 ? (list?.hasMore ? T('（当前页暂无会话）') : T('（暂无会话）')) : T('（已归档 {count} 个，在「排序」中开启「显示已归档」）', { count: total })}
                         </div>
                       )}
-                      {visible.map((s) => (
+                      {tree.map(({ session: s, depth, forked, parentTitle }) => (
                         <SessionRow
                           key={s.sessionId}
                           s={s}
+                          depth={depth}
+                          forked={forked}
+                          forkedFrom={parentTitle}
                           active={s.sessionId === (sessionId || activeSessionId)}
                           running={s.sessionId === (sessionId || activeSessionId) && occupied}
                           pinned={pinnedSessionSet.has(s.sessionId)}
@@ -2304,7 +2327,7 @@ function IconPlusSmall(): React.JSX.Element {
 }
 
 type Prompt = Extract<Item,{kind:'user'}>
-type Link = { parent:SessionSummary; child:SessionSummary }
+type Link = BranchLink
 const branchKey = 'cc-go.branches.v1'
 function readLinks(): Link[] {
   try { return JSON.parse(localStorage.getItem(branchKey) || '[]') } catch { return [] }

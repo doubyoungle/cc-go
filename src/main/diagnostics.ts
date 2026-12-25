@@ -35,6 +35,8 @@ function summarize(ev: AgentEvent): string {
       return `${ev.id} ok=${ev.ok} ${ev.preview.replace(/\s+/g, ' ').slice(0, 200)}`
     case 'notice':
       return `[${ev.level}] ${ev.text}`
+    case 'ignored-event':
+      return `unknown event types: ${ev.types.join(', ')}`
     case 'stderr':
       return ev.text.trim().slice(0, 400)
     case 'subagent-text':

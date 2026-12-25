@@ -86,6 +86,8 @@ export const EN: Record<string, string> = {
   '关闭到托盘': 'Close to tray',
   '← 来源': '← Source',
   '↳ 分支': '↳ Branch',
+  '分叉会话': 'Forked session',
+  '分叉自「{title}」': 'Forked from "{title}"',
   '全部折叠': 'Collapse all',
   '全部展开': 'Expand all',
 

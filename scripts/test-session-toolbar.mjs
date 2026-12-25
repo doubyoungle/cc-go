@@ -112,6 +112,23 @@ const plainRow = renderToStaticMarkup(React.createElement(SessionRow, rowProps))
 check('侧栏会话未置顶时不显示星标', !plainRow.includes('session-pin-star') && !plainRow.includes('已置顶'))
 const pinnedRow = renderToStaticMarkup(React.createElement(SessionRow, { ...rowProps, pinned: true }))
 check('侧栏会话置顶后显示星标与「已置顶」', pinnedRow.includes('session-pin-star') && pinnedRow.includes('★') && pinnedRow.includes('已置顶'))
+const forkRow = renderToStaticMarkup(React.createElement(SessionRow, { ...rowProps, depth: 1, forked: true, forkedFrom: '主会话' }))
+check(
+  '分叉子会话：带 fork-child 类、缩进变量与 ↳ 标记',
+  forkRow.includes('fork-child') &&
+    /style="[^"]*--fork-depth:\s*1/.test(forkRow) &&
+    forkRow.includes('session-fork-mark') &&
+    forkRow.includes('↳'),
+  forkRow.slice(0, 260)
+)
+check('分叉子会话：title 提示含父会话标题', forkRow.includes('分叉自「主会话」'), forkRow.slice(0, 260))
+const orphanForkRow = renderToStaticMarkup(React.createElement(SessionRow, { ...rowProps, forked: true }))
+check(
+  '父不可见的 fork：depth 0 不缩进但保留 ↳ 标记与「分叉会话」提示',
+  !orphanForkRow.includes('fork-child') && orphanForkRow.includes('session-fork-mark') && orphanForkRow.includes('分叉会话'),
+  orphanForkRow.slice(0, 260)
+)
+check('普通会话不显示分叉标记', !plainRow.includes('session-fork-mark') && !plainRow.includes('fork-child'))
 
 assert.ok(true)
 console.log('--- 结果 ---')

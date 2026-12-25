@@ -76,6 +76,8 @@ export interface SessionSummary {
   lastModified: number
   createdAt?: number
   fileSize?: number
+  /** 分叉自哪个会话（转录里的 `forkedFrom.sessionId`；不是分叉会话则缺省） */
+  parentSessionId?: string
 }
 
 export interface ProjectGroup {
@@ -441,6 +443,11 @@ export type AgentEvent =
       /** 本地斜杠命令（num_turns=0 且无 modelUsage）造成的回合 */
       local?: boolean
       text?: string
+    }
+  | {
+      /** 未知 / 未呈现的 SDK 事件类型：只进诊断中心，不在聊天区弹「已忽略…」提示 */
+      type: 'ignored-event'
+      types: string[]
     }
   | { type: 'closed'; reason: 'idle' | 'error' | 'disposed' }
   | { type: 'mode-changed'; permissionMode: string }
