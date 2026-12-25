@@ -200,3 +200,144 @@
 .project-edit-dialog .text-input {
   width: 100%;
 }
+
+/* ------------------------------ 批量管理 ------------------------------ */
+
+/* 侧栏内的批量操作条（宽度随侧栏、紧凑、带边框与浅底色） */
+.bulk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 6px 8px;
+  padding: 8px 8px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--ds-tile);
+  font-size: var(--text-xs-plus);
+  color: var(--fg-dim);
+}
+
+.bulk-info {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bulk-count {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.bulk-split {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.bulk-info .bulk-hint {
+  flex: 1 1 100%;
+}
+
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bulk-actions button {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  border-radius: var(--radius-2xs);
+  background: var(--ds-tile-hover);
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+.bulk-actions button:hover:not(:disabled) {
+  background: var(--ds-tile-deep);
+  color: var(--fg);
+}
+
+.bulk-bar button.danger {
+  color: var(--bad);
+  background: color-mix(in oklab, var(--bad) 10%, transparent);
+}
+
+.bulk-bar button.danger:hover:not(:disabled) {
+  color: var(--bad);
+  background: color-mix(in oklab, var(--bad) 18%, transparent);
+}
+
+/* 小字、次要色、允许换行（覆盖侧栏里常见的 nowrap） */
+.bulk-hint {
+  font-size: var(--text-3xs);
+  line-height: var(--leading-compact);
+  color: var(--fg-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 批量模式下的行首勾选框：等宽、不换行 */
+.bulk-check {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+
+.project-row.selected .bulk-check,
+.session.selected .bulk-check,
+.project-head[aria-pressed='true'] .bulk-check,
+.session-main[aria-pressed='true'] .bulk-check {
+  color: var(--accent);
+}
+
+/* 会话行主体是纵向 flex 布局；带勾选框时切成两列网格，让勾选框纵跨标题与元信息 */
+.session-main:has(> .bulk-check) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 1px;
+}
+
+.session-main:has(> .bulk-check) > .bulk-check {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-self: start;
+  margin-right: 0;
+}
+
+.session-main:has(> .bulk-check) > .session-title,
+.session-main:has(> .bulk-check) > .session-meta {
+  grid-column: 2;
+  min-width: 0;
+}
+
+/* 选中态：浅色底 + 左侧强调条（与 .session.active 的整块底色区分） */
+.project-row.selected,
+.session.selected {
+  background: color-mix(in oklab, var(--accent) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.project-row.selected:hover,
+.session.selected:hover {
+  background: color-mix(in oklab, var(--accent) 13%, transparent);
+}
+
+.project-row.selected .project-name,
+.session.selected .session-title {
+  color: var(--fg);
+  font-weight: var(--font-weight-medium-plus);
+}

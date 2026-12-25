@@ -806,6 +806,80 @@ const EXPR = `(async () => {
   }
   out.m58 = m58;
 
+  // --- 批量管理（m59，只读）：进入 → 全选 → 取消选择 → 单点项目勾选/取消 → 退出。绝不点归档/恢复/删除 ---
+  const m59 = { pressedTrueSelector: '.project-head[aria-pressed="true"], .session-main[aria-pressed="true"]' };
+  try {
+    const headActions59 = document.querySelector('.sidebar-head-actions');
+    const bulkToggle59 = headActions59
+      ? [...headActions59.querySelectorAll('button')].find((b) => b.textContent.trim() === '批量')
+      : null;
+    m59.bulkToggleFound = !!bulkToggle59;
+    if (bulkToggle59) { bulkToggle59.click(); await sleep(250); }
+    m59.bulkModeEntered = !!document.querySelector('.bulk-bar');
+    if (!m59.bulkModeEntered) {
+      m59.skipped = true;
+      m59.reason = bulkToggle59 ? '点击「批量」后未出现 .bulk-bar（侧栏可能没有项目）' : '找不到 .sidebar-head-actions 里的「批量」按钮（侧栏可能折叠）';
+    } else {
+      // 初始状态
+      m59.initialCount = (document.querySelector('.bulk-count')?.textContent || '').trim();
+      m59.hasBulkBar = true;
+      m59.projectKebab = document.querySelectorAll('.project-kebab').length;
+      m59.sessionKebab = document.querySelectorAll('.session-kebab').length;
+      // 勾选框出现情况
+      m59.checks = document.querySelectorAll('.bulk-check').length;
+      m59.projectChecks = document.querySelectorAll('.project-head .bulk-check').length;
+      m59.sessionChecks = document.querySelectorAll('.session-main .bulk-check').length;
+      const actions59 = () => document.querySelector('.bulk-actions');
+      const actionBtn59 = (label) => {
+        const a = actions59();
+        return a ? [...a.querySelectorAll('button')].find((b) => b.textContent.trim() === label) : null;
+      };
+      // 全选
+      const selAll59 = actionBtn59('全选');
+      m59.selectAllClicked = !!selAll59;
+      if (selAll59) { selAll59.click(); await sleep(250); }
+      m59.selectAllCount = (document.querySelector('.bulk-count')?.textContent || '').trim();
+      m59.selectAllSplit = (document.querySelector('.bulk-split')?.textContent || '').trim();
+      m59.selectedRows = document.querySelectorAll('.project-row.selected, .session.selected').length;
+      m59.pressedTrue = document.querySelectorAll(m59.pressedTrueSelector).length;
+      m59.selectAllBtnText = ((actionBtn59('取消全选') || actionBtn59('全选'))?.textContent || '').trim();
+      // 取消选择
+      const clear59 = actionBtn59('取消选择');
+      m59.clearClicked = !!clear59;
+      if (clear59) { clear59.click(); await sleep(250); }
+      m59.countAfterClear = (document.querySelector('.bulk-count')?.textContent || '').trim();
+      // 单点第一个项目行 → 取消
+      const head59 = () => document.querySelector('.project-head');
+      m59.hasFirstProject = !!head59();
+      if (head59()) {
+        m59.firstProjectCheckBefore = (head59().querySelector('.bulk-check')?.textContent || '').trim();
+        head59().click();
+        await sleep(250);
+        const row59 = head59()?.closest('.project-row');
+        m59.firstProjectSelected = !!row59 && row59.classList.contains('selected');
+        m59.firstProjectPressed = head59()?.getAttribute('aria-pressed') ?? null;
+        m59.firstProjectCheck = (row59?.querySelector('.bulk-check')?.textContent || '').trim();
+        head59().click();
+        await sleep(250);
+        const row59b = head59()?.closest('.project-row');
+        m59.firstProjectDeselected = !!row59b && !row59b.classList.contains('selected');
+        m59.firstProjectPressedAfter = head59()?.getAttribute('aria-pressed') ?? null;
+        m59.firstProjectCheckAfter = (row59b?.querySelector('.bulk-check')?.textContent || '').trim();
+      }
+      // 退出批量
+      const exit59 = actionBtn59('退出批量') || (headActions59
+        ? [...headActions59.querySelectorAll('button')].find((b) => b.textContent.trim() === '完成')
+        : null);
+      m59.exitBtnFound = !!exit59;
+      if (exit59) { exit59.click(); await sleep(250); }
+      m59.bulkModeExited = !document.querySelector('.bulk-bar');
+      m59.kebabBack = document.querySelectorAll('.project-kebab').length > 0;
+    }
+  } catch (e) {
+    m59.error = (e && e.message) || String(e);
+  }
+  out.m59 = m59;
+
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
   key('n', { ctrlKey: true });
   await sleep(200);
@@ -938,6 +1012,25 @@ if (parsed && !parsed.error) {
     check('「显示思考过程」开关：关闭隐藏已完成思考行，切回恢复', d.initialCount > 0 && d.initialChecked === 'true' && d.afterOffChecked === 'false' && d.afterOffCount === 0 && d.afterOnChecked === 'true' && d.afterOnCount === d.initialCount && d.restored === true && d.closed === true, JSON.stringify(d))
   }
   check('应用设置不再保存本地提词 promptHistory', (() => { try { const f = path.join(process.env.APPDATA || '', 'cc-go', 'settings.json'); if (!fs.existsSync(f)) return true; return !Object.prototype.hasOwnProperty.call(JSON.parse(fs.readFileSync(f, 'utf8')), 'promptHistory') } catch { return true } })())
+  const m59 = parsed.m59 || {}
+  const m59Names = [
+    '批量管理：进入后出现操作条、行首出现勾选框（kebab 隐藏）',
+    '批量管理：全选后计数/分项正确，全选按钮变「取消全选」',
+    '批量管理：取消选择回到「已选 0 项」',
+    '批量管理：点项目行切换选中态（☐ → ☑，aria-pressed 同步）',
+    '批量管理：退出后操作条消失、kebab 恢复'
+  ]
+  if (!parsed.m59 || m59.skipped) {
+    const reason59 = m59.reason || '报告缺少 m59（未进入批量管理）'
+    for (const n of m59Names) skip(n, reason59)
+  } else {
+    check(m59Names[0], m59.bulkModeEntered === true && m59.checks > 0 && m59.projectKebab === 0 && m59.sessionKebab === 0, JSON.stringify({ entered: m59.bulkModeEntered, checks: m59.checks, projectChecks: m59.projectChecks, sessionChecks: m59.sessionChecks, projectKebab: m59.projectKebab, sessionKebab: m59.sessionKebab, initialCount: m59.initialCount }))
+    const nm59 = /^已选 (\d+) 项$/.exec(m59.selectAllCount || '')
+    check(m59Names[1], !!nm59 && Number(nm59[1]) > 0 && /项目/.test(m59.selectAllSplit || '') && /会话/.test(m59.selectAllSplit || '') && m59.selectedRows === m59.checks && m59.selectAllBtnText === '取消全选', JSON.stringify({ count: m59.selectAllCount, split: m59.selectAllSplit, selectedRows: m59.selectedRows, checks: m59.checks, pressedTrue: m59.pressedTrue, pressedTrueSelector: m59.pressedTrueSelector, btn: m59.selectAllBtnText }))
+    check(m59Names[2], m59.countAfterClear === '已选 0 项', JSON.stringify({ countAfterClear: m59.countAfterClear }))
+    check(m59Names[3], m59.hasFirstProject === true && m59.firstProjectCheckBefore === '☐' && m59.firstProjectSelected === true && m59.firstProjectPressed === 'true' && m59.firstProjectCheck === '☑' && m59.firstProjectDeselected === true && m59.firstProjectPressedAfter === 'false' && m59.firstProjectCheckAfter === '☐', JSON.stringify({ before: m59.firstProjectCheckBefore, selected: m59.firstProjectSelected, pressed: m59.firstProjectPressed, check: m59.firstProjectCheck, deselected: m59.firstProjectDeselected, pressedAfter: m59.firstProjectPressedAfter, checkAfter: m59.firstProjectCheckAfter }))
+    check(m59Names[4], m59.bulkModeExited === true && m59.kebabBack === true, JSON.stringify({ bulkModeExited: m59.bulkModeExited, kebabBack: m59.kebabBack, exitBtnFound: m59.exitBtnFound }))
+  }
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))
 }

@@ -35,6 +35,12 @@ export interface ProjectRowProps {
   onCopyName: () => void
   onCopyPath: () => void
   onDelete: () => void
+  /** 批量管理模式：行首显示勾选框，点击行首切换选中，隐藏 ＋ 与 ⋯，禁用右键菜单 */
+  bulkMode?: boolean
+  /** 批量模式下是否已选中 */
+  selected?: boolean
+  /** 批量模式下点击行首 */
+  onToggleSelect?: () => void
 }
 
 type SubId = 'copy' | 'danger'
@@ -97,15 +103,23 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
 
   return (
     <div
-      className={`project-row ${current ? 'current' : ''} ${archived ? 'archived' : ''}`}
-      onContextMenu={openAtCursor}
+      className={['project-row', current && 'current', archived && 'archived', props.selected && 'selected']
+        .filter(Boolean)
+        .join(' ')}
+      onContextMenu={props.bulkMode ? undefined : openAtCursor}
     >
       <button
         className="project-head"
-        onClick={props.onToggle}
+        onClick={props.bulkMode ? props.onToggleSelect : props.onToggle}
         title={[cwd, pinned ? T('已置顶') : '', archived ? T('已归档') : ''].filter(Boolean).join('\n')}
         aria-expanded={open}
+        aria-pressed={props.bulkMode ? !!props.selected : undefined}
       >
+        {props.bulkMode && (
+          <span className="bulk-check" aria-hidden="true">
+            {props.selected ? '☑' : '☐'}
+          </span>
+        )}
         <span className="caret">{open ? '▾' : '▸'}</span>
         <span className="project-name">{name}</span>
         {pinned && (
@@ -124,37 +138,41 @@ export function ProjectRow(props: ProjectRowProps): React.JSX.Element {
         <span className="count">{count === total ? total : `${count}/${total}`}</span>
       </button>
 
-      <button
-        className="project-new"
-        title={T('在 {name} 中新建会话', { name })}
-        aria-label={T('在 {name} 中新建会话', { name })}
-        onClick={(e) => {
-          e.stopPropagation()
-          props.onNewTask()
-        }}
-      >
-        ＋
-      </button>
+      {!props.bulkMode && (
+        <>
+          <button
+            className="project-new"
+            title={T('在 {name} 中新建会话', { name })}
+            aria-label={T('在 {name} 中新建会话', { name })}
+            onClick={(e) => {
+              e.stopPropagation()
+              props.onNewTask()
+            }}
+          >
+            ＋
+          </button>
 
-      <button
-        ref={kebabRef}
-        className="project-kebab"
-        title={T('项目操作')}
-        aria-label={T('打开“{name}”的操作菜单', { name })}
-        aria-haspopup="menu"
-        aria-expanded={menu !== null}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (menu) {
-            setMenu(null)
-            setSub(null)
-          } else openFromButton()
-        }}
-      >
-        ⋯
-      </button>
+          <button
+            ref={kebabRef}
+            className="project-kebab"
+            title={T('项目操作')}
+            aria-label={T('打开“{name}”的操作菜单', { name })}
+            aria-haspopup="menu"
+            aria-expanded={menu !== null}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (menu) {
+                setMenu(null)
+                setSub(null)
+              } else openFromButton()
+            }}
+          >
+            ⋯
+          </button>
+        </>
+      )}
 
-      {menu && (
+      {!props.bulkMode && menu && (
         <div
           className="session-menu project-menu"
           role="menu"

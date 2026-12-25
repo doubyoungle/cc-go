@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AppSettings,
   AgentEvent,
@@ -42,6 +42,23 @@ import { SessionRow } from './SessionRow'
 import { ProjectViewMenu } from './ProjectViewMenu'
 import { ProjectRow } from './ProjectRow'
 import { DeleteProjectDialog, EditProjectDialog } from './ProjectDialogs'
+import { BulkBar } from './BulkBar'
+import { BulkDeleteDialog } from './BulkDialogs'
+import {
+  clearSelection,
+  isProjectSelected,
+  isSessionSelected,
+  planBulkArchive,
+  planBulkDelete,
+  selectAll,
+  selectionCount,
+  toggleProject,
+  toggleSession,
+  type BulkCandidate,
+  type BulkProjectRef,
+  type BulkRef,
+  type BulkSelection
+} from './bulkSelection'
 import { Diagnostics } from './Diagnostics'
 import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
@@ -73,6 +90,7 @@ type DialogState =
   | { kind: 'delete'; session: SessionSummary }
   | { kind: 'deleteProject'; project: ProjectGroup; running: number }
   | { kind: 'editProject'; project: ProjectGroup }
+  | { kind: 'bulkDelete'; sessions: BulkRef[]; projects: BulkProjectRef[]; skipped: number }
   | null
 
 type PaletteState = { kind: 'slash' | 'file'; items: string[]; index: number } | null
@@ -124,6 +142,8 @@ export function App(): React.JSX.Element {
   const [dialog, setDialog] = useState<DialogState>(null)
   const [dialogValue, setDialogValue] = useState('')
   const [dialogBusy, setDialogBusy] = useState(false)
+  const [bulk, setBulk] = useState<BulkSelection | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -756,6 +776,9 @@ export function App(): React.JSX.Element {
     setExpanded((prev) => ({ ...prev, [dir.toLowerCase()]: true }))
   }
 
+  // 历史列表的 setItems(history) 走 startTransition（非紧急）：先画出切换反馈再补齐列表。
+  // 更新顺序：后续交互产生的 setItems(prev => …) 属于默认 lane，React 会把低优先级更新 rebase 到它之前，
+  // 所以 prev 仍能看到 history，不存在丢失风险的竞态。
   const openSession = async (s: SessionSummary): Promise<void> => {
     if (s.sessionId === (sessionId || activeSessionId)) return
     if (!delivery.leave()) return
@@ -792,7 +815,8 @@ export function App(): React.JSX.Element {
       if (request !== historyRequest.current) return
       reading.prepare(s.sessionId)
       bumpSeq(history)
-      setItems(history)
+      // 挂载列表 + 解析 Markdown 是最重的一段，标记为非紧急，别阻塞侧栏高亮 / 输入框等即时反馈
+      startTransition(() => setItems(history))
       if (saved && Object.keys(saved).length) setUsage(saved)
       if (!history.length) pushNotice('info', T('该会话没有可显示的消息。'))
     } catch (err) {
@@ -1150,6 +1174,133 @@ export function App(): React.JSX.Element {
     }
   }
 
+  /* --------------------- 批量管理 --------------------- */
+
+  /** 进入/退出批量管理模式；进入时展开所有项目，方便勾选会话 */
+  const toggleBulkMode = (): void => {
+    if (bulk) {
+      setBulk(null)
+      return
+    }
+    setBulk(clearSelection())
+    setExpanded(Object.fromEntries(projectRows.map(({ key }) => [key, true])))
+  }
+
+  /** 批量归档（archived=true）或批量恢复（archived=false）；项目归档走 settings.archivedProjects */
+  const runBulkArchive = async (archived: boolean): Promise<void> => {
+    if (!bulk || bulkBusy) return
+    const plan = planBulkArchive(bulk, bulkCandidates, archivedSet)
+    const refs = archived ? plan.archiveSessions : plan.unarchiveSessions
+    const projects = archived ? plan.archiveProjects : plan.unarchiveProjects
+    if (!refs.length && !projects.length) return
+    setBulkBusy(true)
+    try {
+      let done = 0
+      let failed = 0
+      if (refs.length) {
+        const res = await window.cc.bulkSetArchived({
+          refs: refs.map((r) => ({ sessionId: r.sessionId, dir: r.dir })),
+          archived
+        })
+        done += res.done
+        failed += res.failed.length
+      }
+      if (projects.length) {
+        const cur = settingsRef.current.archivedProjects ?? []
+        const keys = new Set(projects.map((p) => p.key))
+        const next = archived
+          ? [
+              ...cur,
+              ...projects
+                .map((p) => p.cwd)
+                .filter((c) => !cur.some((x) => x.toLowerCase() === c.toLowerCase()))
+            ]
+          : cur.filter((x) => !keys.has(x.toLowerCase()))
+        setSettings(await window.cc.setSettings({ archivedProjects: next }))
+        done += projects.length
+      }
+      if (failed > 0) pushNotice('error', T('批量归档完成，但有 {n} 项失败', { n: failed }))
+      else pushNotice('info', archived ? T('已归档 {n} 项', { n: done }) : T('已恢复 {n} 项', { n: done }))
+      setBulk(clearSelection())
+      await loadSessions(false)
+    } catch {
+      pushNotice('error', T('批量操作失败'))
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  /** 打开批量删除确认框：正在运行的会话/项目会被跳过（不在这里停任务） */
+  const openBulkDelete = (): void => {
+    if (!bulk || bulkBusy) return
+    const plan = planBulkDelete(bulk, bulkCandidates)
+    const runningId = occupied ? sessionId || activeSessionId : ''
+    const runningKey = occupied && cwd ? cwd.toLowerCase() : ''
+    const sessions = plan.sessions.filter((r) => r.sessionId !== runningId)
+    const projects = plan.projects.filter((p) => p.key !== runningKey)
+    const skipped = plan.sessions.length - sessions.length + (plan.projects.length - projects.length)
+    if (!sessions.length && !projects.length) {
+      if (skipped > 0) pushNotice('warn', T('已跳过 {n} 个正在运行的会话或项目', { n: skipped }))
+      return
+    }
+    setDialog({ kind: 'bulkDelete', sessions, projects, skipped })
+  }
+
+  /** 执行批量删除（主进程逐个删除、删除前各自备份） */
+  const confirmBulkDelete = async (): Promise<void> => {
+    if (!dialog || dialog.kind !== 'bulkDelete') return
+    const { sessions, projects, skipped } = dialog
+    setDialogBusy(true)
+    try {
+      const res = await window.cc.bulkDelete({
+        sessions: sessions.map((r) => ({ sessionId: r.sessionId, dir: r.dir })),
+        projects: projects.map((p) => p.cwd)
+      })
+      const activeId = sessionId || activeSessionId
+      for (const r of sessions) discardDraft(r.sessionId)
+      if (sessions.some((r) => r.sessionId === activeId)) {
+        setActiveSessionId('')
+        setSessionId('')
+        setItems([])
+      }
+      if (projects.length) {
+        const keys = new Set(projects.map((p) => p.key))
+        const cur = settingsRef.current
+        const drop = (arr: string[] | undefined): string[] =>
+          (arr ?? []).filter((x) => !keys.has(x.toLowerCase()))
+        const aliases: Record<string, string> = {}
+        for (const [k, v] of Object.entries(cur.projectAliases ?? {})) {
+          if (!keys.has(k.toLowerCase())) aliases[k] = v
+        }
+        for (const p of projects) discardDraft('project:' + p.key)
+        setSettings(
+          await window.cc.setSettings({
+            pinnedProjects: drop(cur.pinnedProjects),
+            archivedProjects: drop(cur.archivedProjects),
+            projectAliases: aliases
+          })
+        )
+        if (cwd && keys.has(cwd.toLowerCase())) {
+          setActiveSessionId('')
+          setSessionId('')
+          setItems([])
+          setCwd('')
+        }
+      }
+      if (res.failed.length > 0)
+        pushNotice('error', T('批量删除完成，但有 {n} 项失败', { n: res.failed.length }))
+      else pushNotice('info', T('已删除 {n} 项', { n: res.done }))
+      if (skipped > 0) pushNotice('warn', T('已跳过 {n} 个正在运行的会话或项目', { n: skipped }))
+      setDialog(null)
+      setBulk(clearSelection())
+      await loadSessions(false)
+    } catch {
+      pushNotice('error', T('批量操作失败'))
+    } finally {
+      setDialogBusy(false)
+    }
+  }
+
   const loadMore = async (): Promise<void> => {
     setLoadingMore(true)
     await loadSessions(true)
@@ -1264,6 +1415,22 @@ export function App(): React.JSX.Element {
         return projectSort === 'asc' ? names : -names
       })
   }, [list, cwd, aliasMap, archivedSet, pinnedSet, pinnedSessionSet, showArchived, showEmptyProjects, projectSort])
+
+  /** 批量管理的候选：当前侧栏可见的项目 + 它们当前可见的会话 */
+  const bulkCandidates = useMemo<BulkCandidate[]>(
+    () =>
+      projectRows.map(({ key, p, visible }) => ({
+        key,
+        cwd: p.cwd,
+        sessions: visible.map((s) => ({ sessionId: s.sessionId, cwd: s.cwd || p.cwd, archived: s.archived }))
+      })),
+    [projectRows]
+  )
+  /** 当前选择下「要归档 / 要恢复」的条目拆分 */
+  const bulkArchivePlan = useMemo(
+    () => planBulkArchive(bulk ?? clearSelection(), bulkCandidates, archivedSet),
+    [bulk, bulkCandidates, archivedSet]
+  )
 
   useEffect(() => {
     if (!list) return
@@ -1393,6 +1560,14 @@ export function App(): React.JSX.Element {
           <div className="sidebar-head">
             <span>{T('项目 / 会话')}</span>
             <div className="sidebar-head-actions">
+              <button
+                className={bulk ? 'on' : ''}
+                aria-pressed={bulk !== null}
+                title={bulk ? T('退出批量管理') : T('批量管理')}
+                onClick={toggleBulkMode}
+              >
+                {bulk ? T('完成') : T('批量')}
+              </button>
               <button title={T('折叠所有项目')} onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,false])))}>⊟</button>
               <button title={T('展开所有项目')} onClick={()=>setExpanded(Object.fromEntries(projectRows.map(({key})=>[key,true])))}>⊞</button>
               <ProjectViewMenu settings={settings} onChange={changeSetting} />
@@ -1401,6 +1576,27 @@ export function App(): React.JSX.Element {
               </button>
             </div>
           </div>
+          {bulk && (
+            <BulkBar
+              count={selectionCount(bulk)}
+              projectCount={bulk.projects.length}
+              sessionCount={bulk.sessions.length}
+              archiveCount={bulkArchivePlan.archiveSessions.length + bulkArchivePlan.archiveProjects.length}
+              restoreCount={bulkArchivePlan.unarchiveSessions.length + bulkArchivePlan.unarchiveProjects.length}
+              allSelected={
+                bulkCandidates.length > 0 &&
+                bulk.projects.length === bulkCandidates.length &&
+                bulk.sessions.length === bulkCandidates.reduce((n, c) => n + c.sessions.length, 0)
+              }
+              busy={bulkBusy}
+              onSelectAll={() => setBulk(selectAll(bulkCandidates))}
+              onClear={() => setBulk(clearSelection())}
+              onArchive={() => void runBulkArchive(true)}
+              onRestore={() => void runBulkArchive(false)}
+              onDelete={openBulkDelete}
+              onExit={() => setBulk(null)}
+            />
+          )}
           {listError && <p className="bad sidebar-msg">{T('列表读取失败：{message}', { message: listError })}</p>}
           {!list && !listError && <p className="sidebar-msg">{T('加载中…')}</p>}
           <div className="projects">
@@ -1443,6 +1639,9 @@ export function App(): React.JSX.Element {
                         running: occupied && cwd !== '' && cwd.toLowerCase() === key ? 1 : 0
                       })
                     }
+                    bulkMode={bulk !== null}
+                    selected={bulk !== null && isProjectSelected(bulk, key)}
+                    onToggleSelect={() => bulk && setBulk(toggleProject(bulk, key))}
                   />
                   {open && (
                     <div className="sessions">
@@ -1469,6 +1668,9 @@ export function App(): React.JSX.Element {
                           onFork={() => void doFork(s)}
                           onArchive={() => void toggleArchive(s)}
                           onDelete={() => setDialog({ kind: 'delete', session: s })}
+                          bulkMode={bulk !== null}
+                          selected={bulk !== null && isSessionSelected(bulk, s.sessionId)}
+                          onToggleSelect={() => bulk && setBulk(toggleSession(bulk, s.sessionId))}
                         />
                       ))}
                     </div>
@@ -1941,6 +2143,19 @@ export function App(): React.JSX.Element {
             if (!dialogBusy) setDialog(null)
           }}
           onConfirm={() => void confirmDeleteProject()}
+        />
+      )}
+
+      {dialog?.kind === 'bulkDelete' && (
+        <BulkDeleteDialog
+          sessionCount={dialog.sessions.length}
+          projectCount={dialog.projects.length}
+          skipped={dialog.skipped}
+          busy={dialogBusy}
+          onCancel={() => {
+            if (!dialogBusy) setDialog(null)
+          }}
+          onConfirm={() => void confirmBulkDelete()}
         />
       )}
 

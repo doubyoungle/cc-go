@@ -3,6 +3,8 @@ import type {
   AppSettings,
   AgentEvent,
   AttachmentPayload,
+  BulkArchiveResult,
+  BulkDeleteResult,
   CcApi,
   ChatItem,
   DeletedSessionBackup,
@@ -48,6 +50,10 @@ const api: CcApi = {
     ipcRenderer.invoke('sessions:fork', ref),
   setArchived: (ref: SessionRef & { archived: boolean }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:archive', ref),
+  bulkSetArchived: (payload: { refs: SessionRef[]; archived: boolean }): Promise<BulkArchiveResult> =>
+    ipcRenderer.invoke('sessions:bulkArchive', payload),
+  bulkDelete: (payload: { sessions: SessionRef[]; projects: string[] }): Promise<BulkDeleteResult> =>
+    ipcRenderer.invoke('sessions:bulkDelete', payload),
   deleteSession: (ref: SessionRef): Promise<SessionDeleteResult> => ipcRenderer.invoke('sessions:delete', ref),
   deleteProject: (ref: { cwd: string }): Promise<MutationResult> =>
     ipcRenderer.invoke('sessions:deleteProject', ref),

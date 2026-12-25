@@ -409,15 +409,22 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
 
 export async function loadSessionItems(ref: SessionRef, withPatches = true): Promise<ChatItem[]> {
   // Load every page so older messages remain searchable and exports are complete.
-  const messages = []
-  for (;;) {
-    const page = await getSessionMessages(ref.sessionId, {
-      ...(ref.dir ? { dir: ref.dir } : {}),
-      offset: messages.length, limit: HISTORY_LIMIT
-    })
-    messages.push(...page)
-    if (page.length < HISTORY_LIMIT) break
+  async function fetchPages(dir: string | undefined): Promise<SessionMessage[]> {
+    const messages: SessionMessage[] = []
+    for (;;) {
+      const page = await getSessionMessages(ref.sessionId, {
+        ...(dir ? { dir } : {}),
+        offset: messages.length, limit: HISTORY_LIMIT
+      })
+      messages.push(...page)
+      if (page.length < HISTORY_LIMIT) break
+    }
+    return messages
   }
+  let messages = await fetchPages(ref.dir)
+  // summary.cwd 可能指向不存在的项目目录（jsonl 首行损坏时 sessionCwdIndex 会取到记录里的 cwd
+  // 而不是目录对应的 cwd），SDK 找不到目录会返回空且不报错 → 兜底再不带 dir 取一次（SDK 会扫全部项目目录）。
+  if (messages.length === 0 && ref.dir) messages = await fetchPages(undefined)
   const items = mapSessionMessages(messages, withPatches)
   if (withPatches) {
     const ids = new Set(messages.filter(m => m.type === 'user').map(m => m.uuid))

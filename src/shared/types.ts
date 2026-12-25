@@ -226,6 +226,30 @@ export interface SessionDeleteResult extends MutationResult {
   /** 删除前会话记录（.jsonl + 同名子目录）的备份目录 */
   backupPath?: string
 }
+
+/** 批量操作里单条目的结果（id = 会话 sessionId 或项目 cwd） */
+export interface BulkItemResult {
+  id: string
+  ok: boolean
+  error?: string
+}
+
+/** 批量归档 / 恢复会话的结果 */
+export interface BulkArchiveResult extends MutationResult {
+  /** 成功条数 */
+  done: number
+  /** 失败条目（附原因） */
+  failed: BulkItemResult[]
+}
+
+/** 批量删除（会话 + 项目）的结果 */
+export interface BulkDeleteResult extends MutationResult {
+  /** 成功删除的条目数（会话 + 项目） */
+  done: number
+  failed: BulkItemResult[]
+  /** 被跳过的条目 id（例如没有本地目录的「(未知项目)」） */
+  skipped: string[]
+}
 /**
  * 一份「已删除会话」的备份：
  * <userData>/backups/deleted-sessions/<项目目录名>-<sessionId 前 8 位>-<时间戳>/
@@ -438,6 +462,10 @@ export interface CcApi {
   renameSession: (ref: SessionRef & { title: string }) => Promise<MutationResult>
   forkSession: (ref: SessionRef & { title?: string; upToMessageId?: string }) => Promise<ForkResult>
   setArchived: (ref: SessionRef & { archived: boolean }) => Promise<MutationResult>
+  /** 批量归档 / 恢复会话：串行执行，单条失败不影响其余 */
+  bulkSetArchived: (payload: { refs: SessionRef[]; archived: boolean }) => Promise<BulkArchiveResult>
+  /** 批量删除会话与项目：串行执行，删除前各自备份到 userData/backups */
+  bulkDelete: (payload: { sessions: SessionRef[]; projects: string[] }) => Promise<BulkDeleteResult>
   deleteSession: (ref: SessionRef) => Promise<SessionDeleteResult>
   /** 已删除会话的备份列表（设置 → 路径与数据 → 已删除的会话） */
   deletedSessions: () => Promise<DeletedSessionBackup[]>

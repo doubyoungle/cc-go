@@ -10,6 +10,8 @@ import { buildPreflight } from './preflight'
 import type {
   AppSettings,
   AttachmentPayload,
+  BulkArchiveResult,
+  BulkDeleteResult,
   ChatItem,
   DeletedSessionBackup,
   EffortLevelName,
@@ -64,6 +66,7 @@ import {
   setSessionArchived,
   watchProjects
 } from './sessions'
+import { bulkDelete, bulkSetSessionArchived } from './bulkOps'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -398,6 +401,27 @@ function registerIpc(): void {
     if (res.ok) notifySessionsChanged()
     return res
   })
+
+  ipcMain.handle(
+    'sessions:bulkArchive',
+    async (_event, payload: { refs: SessionRef[]; archived: boolean }): Promise<BulkArchiveResult> => {
+      const res = await bulkSetSessionArchived(payload?.refs ?? [], !!payload?.archived)
+      if (res.done > 0) notifySessionsChanged()
+      return res
+    }
+  )
+
+  ipcMain.handle(
+    'sessions:bulkDelete',
+    async (_event, payload: { sessions: SessionRef[]; projects: string[] }): Promise<BulkDeleteResult> => {
+      const res = await bulkDelete(
+        { sessions: payload?.sessions ?? [], projects: payload?.projects ?? [] },
+        { backupDir: path.join(app.getPath('userData'), 'backups') }
+      )
+      if (res.done > 0) notifySessionsChanged()
+      return res
+    }
+  )
 
   // 打开文件夹（项目右键「打开文件夹」/ 编辑项目里的路径）
   const backupDir=path.join(app.getPath('userData'),'backups')

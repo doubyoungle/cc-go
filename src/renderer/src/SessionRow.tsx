@@ -21,6 +21,12 @@ export interface SessionRowProps {
   /** 会话已置顶（显示在侧栏该项目最前） */
   pinned: boolean
   onTogglePin: () => void
+  /** 批量管理模式：行首显示勾选框，点击行主体切换选中，隐藏 ⋯，禁用右键菜单 */
+  bulkMode?: boolean
+  /** 批量模式下是否已选中 */
+  selected?: boolean
+  /** 批量模式下点击行主体 */
+  onToggleSelect?: () => void
 }
 
 interface MenuPos {
@@ -84,14 +90,22 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
 
   return (
     <div
-      className={`session ${active ? 'active' : ''} ${s.archived ? 'archived' : ''}`}
-      onContextMenu={openMenuAtCursor}
+      className={['session', active && 'active', s.archived && 'archived', props.selected && 'selected']
+        .filter(Boolean)
+        .join(' ')}
+      onContextMenu={props.bulkMode ? undefined : openMenuAtCursor}
     >
       <button
         className="session-main"
-        onClick={props.onOpen}
+        onClick={props.bulkMode ? props.onToggleSelect : props.onOpen}
         title={[s.title, new Date(s.lastModified).toLocaleString(), ...meta, s.sessionId].join('\n')}
+        aria-pressed={props.bulkMode ? !!props.selected : undefined}
       >
+        {props.bulkMode && (
+          <span className="bulk-check" aria-hidden="true">
+            {props.selected ? '☑' : '☐'}
+          </span>
+        )}
         <span className="session-title">
           {props.pinned && <span className="session-pin-star" aria-hidden="true">★ </span>}
           {s.title}
@@ -101,23 +115,25 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
         </span>
       </button>
 
-      <button
-        ref={kebabRef}
-        className="session-kebab"
-        title={T('更多操作')}
-        aria-label={T('更多操作')}
-        aria-haspopup="menu"
-        aria-expanded={menu !== null}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (menu) setMenu(null)
-          else openMenuFromButton()
-        }}
-      >
-        ⋯
-      </button>
+      {!props.bulkMode && (
+        <button
+          ref={kebabRef}
+          className="session-kebab"
+          title={T('更多操作')}
+          aria-label={T('更多操作')}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (menu) setMenu(null)
+            else openMenuFromButton()
+          }}
+        >
+          ⋯
+        </button>
+      )}
 
-      {menu && (
+      {!props.bulkMode && menu && (
         <div
           className="session-menu"
           role="menu"
