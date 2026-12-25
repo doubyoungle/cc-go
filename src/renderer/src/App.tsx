@@ -79,6 +79,7 @@ import {
 import { clearContextUsage, mergeUsage, resetTurnUsage } from './usageState'
 import { turnUsageBreakdown } from './turnUsage'
 import type { UsageSnapshot } from './ComposerControls'
+import { normalizeEffort, resolveEffortPlan } from '../../shared/effort'
 
 type Item = ChatItem
 
@@ -110,9 +111,6 @@ const PERMISSION_MODES: Array<{ value: PermissionModeName; label: string }> = [
   { value: 'dontAsk', label: '不询问（拒绝未授权）' },
   { value: 'bypassPermissions', label: '跳过全部权限' }
 ]
-const ALL_EFFORTS: EffortLevelName[] = ['low', 'medium', 'high', 'xhigh', 'max']
-
-const stripCacheSuffix = (m: string): string => m.replace(/\[[^\]]*\]$/, '')
 
 export function App(): React.JSX.Element {
   const [preflight, setPreflight] = useState<PreflightSnapshot | null>(null)
@@ -392,9 +390,6 @@ export function App(): React.JSX.Element {
       setPreflight(p)
       setPreflightError(null)
       setModel((cur) => p.models.some((m) => m.model === cur) ? cur : p.settings.model || p.models[0]?.model || '')
-      if (p.settings.maxEffortLevel && ALL_EFFORTS.includes(p.settings.maxEffortLevel as EffortLevelName)) {
-        setEffort(p.settings.maxEffortLevel as EffortLevelName)
-      }
     } catch (err) {
       setPreflightError((err as Error).message)
     }
@@ -1363,15 +1358,32 @@ export function App(): React.JSX.Element {
 
   /* ----------------------------- 派生数据 ----------------------------- */
 
-  const effortOptions = useMemo<EffortLevelName[]>(() => {
-    const tokens = preflight?.settings.modelCapabilities?.[stripCacheSuffix(model)] ?? []
-    if (!tokens.length) return ALL_EFFORTS
-    const levels: EffortLevelName[] = []
-    if (tokens.includes('effort')) levels.push('low', 'medium', 'high')
-    if (tokens.includes('xhigh_effort')) levels.push('xhigh')
-    if (tokens.includes('max_effort')) levels.push('max')
-    return levels.length ? levels : ALL_EFFORTS
-  }, [preflight, model])
+  // 思考强度：默认读 settings.json 的 effortLevel（含 modelSettings 按模型覆盖），
+  // maxEffortLevel 只作为上限收窄可选档位 / 钳制默认值（不是默认值）。
+  const effortPlan = useMemo(
+    () => resolveEffortPlan(preflight?.settings, model),
+    [preflight, model]
+  )
+  const effortOptions = effortPlan.options
+  /** 每个预检结果只应用一次「初始默认档位」；之后用户选过的档位只做模型能力/上限钳制 */
+  const effortSyncedFor = useRef<PreflightSnapshot | null>(null)
+  useEffect(() => {
+    const applyEffort = (next: EffortLevelName): void => {
+      if (next === effort) return
+      setEffort(next)
+      if (startedRef.current) {
+        void window.cc.setEffort(next).then((res) => {
+          if (!res.ok) pushNotice('warn', res.error ?? T('调整 effort 失败'))
+        })
+      }
+    }
+    if (preflight && model && effortSyncedFor.current !== preflight) {
+      effortSyncedFor.current = preflight
+      applyEffort(effortPlan.defaultEffort)
+      return
+    }
+    if (!effortOptions.includes(effort)) applyEffort(normalizeEffort(effort, effortOptions))
+  }, [preflight, model, effort, effortPlan, effortOptions, pushNotice])
 
   const activeSummary = list?.projects
     .flatMap((p) => p.sessions)

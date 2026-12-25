@@ -11,6 +11,8 @@ CC Go 是一个面向 Windows 的 Claude Code 桌面客户端。你可以从终�
 3. 启动 CC Go，在左侧选择项目和历史会话。新项目可以通过选择工作目录开始对话。
 4. 在输入框下方选择模型、思考强度和权限模式。点击右上角齿轮或按 `Ctrl+,` 打开设置。
 
+默认思考强度来自 `~/.claude/settings.json` 的 `effortLevel`（以及 `modelSettings.<模型>.effortLevel`）；`maxEffortLevel`（及 `modelSettings.<模型>.maxEffortLevel`）只是上限，用来收窄可选档位并钳制默认/当前值，不会把默认值直接设成上限。两者都没有时回退 `high`。
+
 模型列表来自 `~/.claude/settings.json` 中的 `modelPicker.options`、`model` 和 `env` 模型配置。CC Go 不请求供应商的模型列表。模型缺失时，请先检查这份文件。
 
 ## 常用操作
@@ -68,7 +70,7 @@ npm run dev
 | --- | --- |
 | `npm run typecheck` | 检查主进程与界面代码的类型 |
 | `npm run build` | 构建应用到 `out/` |
-| `npm test` | 依次跑 27 个无 GUI 回归套件（会话分组 / 会话层级 / 事件过滤 / 删除项目备份 / 删除会话备份 / 批量归档与批量删除 / 批量选择与操作计划 / 压缩解析内核 / 压缩历史映射 / 压缩行渲染 / 已删除会话恢复 / 搜索索引 / 会话加载兜底 / 能力清单 / 更新状态机 / i18n / 实时指标 / 用量明细 / 思考摘录 / 悬停展开 / 滚轮意图 / 三档用量统计 / 提问预览 / 会话顶栏 / 登记表清理恢复 / 用户消息预览 / Markdown 渲染） |
+| `npm test` | 依次跑 28 个无 GUI 回归套件（会话分组 / 会话层级 / 事件过滤 / 思考强度 / 删除项目备份 / 删除会话备份 / 批量归档与批量删除 / 批量选择与操作计划 / 压缩解析内核 / 压缩历史映射 / 压缩行渲染 / 已删除会话恢复 / 搜索索引 / 会话加载兜底 / 能力清单 / 更新状态机 / i18n / 实时指标 / 用量明细 / 思考摘录 / 悬停展开 / 滚轮意图 / 三档用量统计 / 提问预览 / 会话顶栏 / 登记表清理恢复 / 用户消息预览 / Markdown 渲染） |
 | `npm run test:preview-user` | 验证超长用户消息的预览截断（含 surrogate pair 边界） |
 | `npm run test:project-data` | 在临时目录验证登记清理、备份和恢复 |
 | `npm run perf:open` | 手动性能度量（需先 `npm run build`，不进 `npm test`）：经 CDP 实测 IPC `loadMessages` 耗时与真实点击打开会话到渲染稳定的耗时 |

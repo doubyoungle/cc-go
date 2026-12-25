@@ -12,6 +12,7 @@ import type {
   ModelOption,
   SettingsSnapshot
 } from '../shared/types'
+import { isEffortLevel, isPersistedEffortLevel, parseModelEffortSettings } from '../shared/effort'
 
 /** 应用注入给 CLI 子进程的 entrypoint 标识（见 docs/PLAN.md §10.1） */
 export const APP_ENTRYPOINT = 'cc-go'
@@ -119,12 +120,16 @@ export async function readSettings(claudeHome: string): Promise<SettingsSnapshot
         .filter(Boolean)
       if (modelId && tokens.length) modelCapabilities[modelId] = tokens
     }
+    const modelSettings = parseModelEffortSettings(j.modelSettings)
     return {
       ...base,
       exists: true,
       model: (typeof j.model === 'string' && j.model.trim()) || env.ANTHROPIC_MODEL?.trim() || undefined,
       envModels,
-      maxEffortLevel: typeof j.maxEffortLevel === 'string' ? j.maxEffortLevel : undefined,
+      // effortLevel 是持久化的默认思考强度；maxEffortLevel 只是上限（缺省/钳制用），不能当默认值
+      effortLevel: isPersistedEffortLevel(j.effortLevel) ? j.effortLevel : undefined,
+      maxEffortLevel: isEffortLevel(j.maxEffortLevel) ? j.maxEffortLevel : undefined,
+      ...(Object.keys(modelSettings).length ? { modelSettings } : {}),
       autoCompactWindow: typeof j.autoCompactWindow === 'number' ? j.autoCompactWindow : undefined,
       baseUrl: env.ANTHROPIC_BASE_URL,
       authTokenPresent: Boolean(env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY),

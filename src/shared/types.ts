@@ -15,7 +15,12 @@ export interface SettingsSnapshot {
   exists: boolean
   /** settings.json 里的 model */
   model?: string
+  /** settings.json 的 effortLevel：持久化的默认思考强度（low / medium / high / xhigh） */
+  effortLevel?: string
+  /** settings.json 的 maxEffortLevel：思考强度上限（只用于钳制，不是默认值） */
   maxEffortLevel?: string
+  /** settings.json 的 modelSettings：按模型覆盖的 effortLevel / maxEffortLevel */
+  modelSettings?: Record<string, { effortLevel?: string; maxEffortLevel?: string }>
   autoCompactWindow?: number
   baseUrl?: string
   authTokenPresent: boolean
