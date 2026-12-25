@@ -33,6 +33,7 @@ const {
   clearSelection,
   selectionCount,
   selectAll,
+  toggleSelectAll,
   planBulkArchive,
   planBulkDelete
 } = await import(pathToFileURL(outFile).href)
@@ -113,6 +114,12 @@ const dupSelectAll = selectAll(dupCandidates)
 const dupArchive = planBulkArchive({ projects: ['c:\\work\\a'], sessions: ['a1'] }, dupCandidates, [])
 const dupDelete = planBulkDelete({ projects: ['c:\\work\\a'], sessions: ['a1'] }, dupCandidates)
 
+// ---------------- 9. toggleSelectAll：「取消全选」真的清空 ----------------
+const toggledFromAll = toggleSelectAll(candidates, true)
+const toggledFromNone = toggleSelectAll(candidates, false)
+const toggledFromEmpty = toggleSelectAll([], false)
+const toggledFromEmptyAll = toggleSelectAll([], true)
+
 const isEmpty = (s) => s.projects.length === 0 && s.sessions.length === 0
 
 const checks = [
@@ -148,7 +155,11 @@ const checks = [
   ['toggleSession 重复调用等价于切换（两次同一 id 回到空）', isEmpty(toggleTwice), JSON.stringify(toggleTwice)],
   ['selectAll 对重复项目 key / 会话 id 去重', dupSelectAll.projects.length === 1 && dupSelectAll.sessions.length === 1, JSON.stringify(dupSelectAll)],
   ['planBulkArchive 对重复候选去重', dupArchive.archiveProjects.length === 1 && dupArchive.archiveSessions.length === 1 && dupArchive.unarchiveProjects.length === 0 && dupArchive.unarchiveSessions.length === 0, JSON.stringify(dupArchive)],
-  ['planBulkDelete 对重复候选去重', dupDelete.projects.length === 1 && dupDelete.sessions.length === 0, JSON.stringify(dupDelete)]
+  ['planBulkDelete 对重复候选去重', dupDelete.projects.length === 1 && dupDelete.sessions.length === 0, JSON.stringify(dupDelete)],
+  // 9
+  ['toggleSelectAll：已全选 → 清空选择（新对象）', isEmpty(toggledFromAll) && toggledFromAll !== EMPTY_SELECTION, JSON.stringify(toggledFromAll)],
+  ['toggleSelectAll：未全选 → 选中全部候选', toggledFromNone.projects.length === 2 && toggledFromNone.sessions.length === 4 && toggledFromNone.projects.join('|') === 'c:\\work\\a|c:\\work\\b' && toggledFromNone.sessions.join('|') === 'a1|a2|b1|b2', JSON.stringify(toggledFromNone)],
+  ['toggleSelectAll：空候选 → 空选择（无论 allSelected 真假）', isEmpty(toggledFromEmpty) && isEmpty(toggledFromEmptyAll), `${JSON.stringify(toggledFromEmpty)} / ${JSON.stringify(toggledFromEmptyAll)}`]
 ]
 
 let failed = 0

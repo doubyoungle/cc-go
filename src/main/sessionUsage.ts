@@ -18,10 +18,34 @@ import type { SessionUsage, SessionUsageScopes, UsageScope } from '../shared/typ
 /** 转录行里用得到的字段（其余类型——ai-title / api-request / mode 等——忽略） */
 export interface TranscriptEntry {
   type?: unknown
+  subtype?: unknown
   isSidechain?: unknown
   parent_tool_use_id?: unknown
   timestamp?: unknown
   message?: unknown
+  /** 上下文压缩边界（system/compact_boundary）的元信息：jsonl camelCase / SDK snake_case / 顶层平铺 */
+  compactMetadata?: unknown
+  compact_metadata?: unknown
+  postTokens?: unknown
+  post_tokens?: unknown
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/**
+ * compact_boundary 记录的压缩后 token 数（postTokens / post_tokens）。
+ * 兼容 jsonl 的嵌套 compactMetadata、SDK 的 compact_metadata 以及顶层平铺字段；无效/缺省返回 undefined。
+ */
+function compactPostTokens(entry: TranscriptEntry): number | undefined {
+  const nested = isRecord(entry.compact_metadata)
+    ? entry.compact_metadata
+    : isRecord(entry.compactMetadata)
+      ? entry.compactMetadata
+      : null
+  const raw = nested?.postTokens ?? nested?.post_tokens ?? entry.postTokens ?? entry.post_tokens
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : undefined
 }
 
 interface Agg {
@@ -100,6 +124,15 @@ export function lastTurnUsageFromTranscript(
     if (!entry || typeof entry !== 'object') continue
     const ts = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : NaN
     const time = Number.isFinite(ts) ? ts : undefined
+    if (entry.type === 'system') {
+      // 上下文压缩完成：压缩后的上下文占用以边界记录的 post tokens 为准
+      // （否则重开刚压缩过的会话时，状态行会退回最后一条 assistant 的压缩前占用）。
+      if (entry.subtype === 'compact_boundary') {
+        const post = compactPostTokens(entry)
+        if (post !== undefined) contextTokens = post
+      }
+      continue
+    }
     if (entry.type === 'user') {
       if (isRealPrompt(entry.message)) resetTurn(time)
       continue

@@ -75,6 +75,11 @@ export function selectAll(candidates: BulkCandidate[]): BulkSelection {
   return { projects, sessions }
 }
 
+/** 「全选 / 取消全选」切换：已全选时清空选择，否则选中全部候选（返回新对象，不修改入参） */
+export function toggleSelectAll(candidates: BulkCandidate[], allSelected: boolean): BulkSelection {
+  return allSelected ? clearSelection() : selectAll(candidates)
+}
+
 /** 会话引用（直接对应主进程 SessionRef 的字段名） */
 export interface BulkRef {
   sessionId: string

@@ -806,7 +806,7 @@ const EXPR = `(async () => {
   }
   out.m58 = m58;
 
-  // --- 批量管理（m59，只读）：进入 → 全选 → 取消选择 → 单点项目勾选/取消 → 退出。绝不点归档/恢复/删除 ---
+  // --- 批量管理（m59，只读）：进入 → 全选 → 取消全选 → 取消选择 → 单点项目勾选/取消 → 退出。绝不点归档/恢复/删除 ---
   const m59 = { pressedTrueSelector: '.project-head[aria-pressed="true"], .session-main[aria-pressed="true"]' };
   try {
     const headActions59 = document.querySelector('.sidebar-head-actions');
@@ -843,7 +843,16 @@ const EXPR = `(async () => {
       m59.selectedRows = document.querySelectorAll('.project-row.selected, .session.selected').length;
       m59.pressedTrue = document.querySelectorAll(m59.pressedTrueSelector).length;
       m59.selectAllBtnText = ((actionBtn59('取消全选') || actionBtn59('全选'))?.textContent || '').trim();
-      // 取消选择
+      // 点「取消全选」应切换回空选择（按 allSelected 切换，而不是再次全选）
+      const toggleClear59 = actionBtn59('取消全选');
+      m59.toggleClearClicked = !!toggleClear59;
+      if (toggleClear59) { toggleClear59.click(); await sleep(250); }
+      m59.countAfterToggleClear = (document.querySelector('.bulk-count')?.textContent || '').trim();
+      m59.splitAfterToggleClear = document.querySelectorAll('.bulk-split').length;
+      m59.selectedRowsAfterToggleClear = document.querySelectorAll('.project-row.selected, .session.selected').length;
+      m59.pressedTrueAfterToggleClear = document.querySelectorAll(m59.pressedTrueSelector).length;
+      m59.toggleBtnTextAfter = ((actionBtn59('全选') || actionBtn59('取消全选'))?.textContent || '').trim();
+      // 取消选择（此时已为空选择：按钮可能 disabled，点击无效果，保持兼容）
       const clear59 = actionBtn59('取消选择');
       m59.clearClicked = !!clear59;
       if (clear59) { clear59.click(); await sleep(250); }
@@ -1083,6 +1092,7 @@ if (parsed && !parsed.error) {
   const m59Names = [
     '批量管理：进入后出现操作条、行首出现勾选框（kebab 隐藏）',
     '批量管理：全选后计数/分项正确，全选按钮变「取消全选」',
+    '批量管理：点「取消全选」回到「已选 0 项」、无分项且按钮变回「全选」',
     '批量管理：取消选择回到「已选 0 项」',
     '批量管理：点项目行切换选中态（☐ → ☑，aria-pressed 同步）',
     '批量管理：退出后操作条消失、kebab 恢复'
@@ -1094,9 +1104,10 @@ if (parsed && !parsed.error) {
     check(m59Names[0], m59.bulkModeEntered === true && m59.checks > 0 && m59.projectKebab === 0 && m59.sessionKebab === 0, JSON.stringify({ entered: m59.bulkModeEntered, checks: m59.checks, projectChecks: m59.projectChecks, sessionChecks: m59.sessionChecks, projectKebab: m59.projectKebab, sessionKebab: m59.sessionKebab, initialCount: m59.initialCount }))
     const nm59 = /^已选 (\d+) 项$/.exec(m59.selectAllCount || '')
     check(m59Names[1], !!nm59 && Number(nm59[1]) > 0 && /项目/.test(m59.selectAllSplit || '') && /会话/.test(m59.selectAllSplit || '') && m59.selectedRows === m59.checks && m59.selectAllBtnText === '取消全选', JSON.stringify({ count: m59.selectAllCount, split: m59.selectAllSplit, selectedRows: m59.selectedRows, checks: m59.checks, pressedTrue: m59.pressedTrue, pressedTrueSelector: m59.pressedTrueSelector, btn: m59.selectAllBtnText }))
-    check(m59Names[2], m59.countAfterClear === '已选 0 项', JSON.stringify({ countAfterClear: m59.countAfterClear }))
-    check(m59Names[3], m59.hasFirstProject === true && m59.firstProjectCheckBefore === '☐' && m59.firstProjectSelected === true && m59.firstProjectPressed === 'true' && m59.firstProjectCheck === '☑' && m59.firstProjectDeselected === true && m59.firstProjectPressedAfter === 'false' && m59.firstProjectCheckAfter === '☐', JSON.stringify({ before: m59.firstProjectCheckBefore, selected: m59.firstProjectSelected, pressed: m59.firstProjectPressed, check: m59.firstProjectCheck, deselected: m59.firstProjectDeselected, pressedAfter: m59.firstProjectPressedAfter, checkAfter: m59.firstProjectCheckAfter }))
-    check(m59Names[4], m59.bulkModeExited === true && m59.kebabBack === true, JSON.stringify({ bulkModeExited: m59.bulkModeExited, kebabBack: m59.kebabBack, exitBtnFound: m59.exitBtnFound }))
+    check(m59Names[2], m59.toggleClearClicked === true && m59.countAfterToggleClear === '已选 0 项' && m59.splitAfterToggleClear === 0 && m59.selectedRowsAfterToggleClear === 0 && m59.pressedTrueAfterToggleClear === 0 && m59.toggleBtnTextAfter === '全选', JSON.stringify({ clicked: m59.toggleClearClicked, count: m59.countAfterToggleClear, split: m59.splitAfterToggleClear, selectedRows: m59.selectedRowsAfterToggleClear, pressedTrue: m59.pressedTrueAfterToggleClear, btn: m59.toggleBtnTextAfter }))
+    check(m59Names[3], m59.countAfterClear === '已选 0 项', JSON.stringify({ countAfterClear: m59.countAfterClear }))
+    check(m59Names[4], m59.hasFirstProject === true && m59.firstProjectCheckBefore === '☐' && m59.firstProjectSelected === true && m59.firstProjectPressed === 'true' && m59.firstProjectCheck === '☑' && m59.firstProjectDeselected === true && m59.firstProjectPressedAfter === 'false' && m59.firstProjectCheckAfter === '☐', JSON.stringify({ before: m59.firstProjectCheckBefore, selected: m59.firstProjectSelected, pressed: m59.firstProjectPressed, check: m59.firstProjectCheck, deselected: m59.firstProjectDeselected, pressedAfter: m59.firstProjectPressedAfter, checkAfter: m59.firstProjectCheckAfter }))
+    check(m59Names[5], m59.bulkModeExited === true && m59.kebabBack === true, JSON.stringify({ bulkModeExited: m59.bulkModeExited, kebabBack: m59.kebabBack, exitBtnFound: m59.exitBtnFound }))
   }
   const m60 = parsed.m60 || {}
   const m60Names = [

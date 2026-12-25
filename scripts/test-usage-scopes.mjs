@@ -31,7 +31,7 @@ async function bundle(entry, outName, external = []) {
 }
 
 const usageFile = await bundle('src/main/sessionUsage.ts', 'usageScopes.mjs')
-const { sessionUsageScopes } = await import(pathToFileURL(usageFile).href)
+const { sessionUsageScopes, lastTurnUsageFromTranscript } = await import(pathToFileURL(usageFile).href)
 const turnUsageFile = await bundle('src/renderer/src/turnUsage.ts', 'usageScopesTurn.mjs')
 const { scopeFromUsage } = await import(pathToFileURL(turnUsageFile).href)
 const sessionsFile = await bundle('src/main/sessions.ts', 'usageScopesSessions.mjs', ['@anthropic-ai/claude-agent-sdk'])
@@ -112,6 +112,93 @@ check('全会话：没有耗时观测值', !!all && all.durationMs === undefined
 
 const emptyScopes = sessionUsageScopes([], {})
 check('空转录：三档都缺省', !emptyScopes.lastRequest && !emptyScopes.lastTurn && !emptyScopes.session, JSON.stringify(emptyScopes))
+
+// ---------------- 压缩边界（compact_boundary）：上下文占用取 post tokens ----------------
+// 重开刚 /compact 完的会话时，最后一条 assistant 是压缩前的 → 状态行必须用边界里的 post tokens。
+const compactBase = [
+  { type: 'user', timestamp: '2026-12-21T10:00:00.000Z', message: { role: 'user', content: 'q1' } },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:00:05.000Z',
+    isSidechain: false,
+    message: { id: 'm1', model: 'deepseek-flash', usage: { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 0, output_tokens: 50 } }
+  }
+]
+// (a) jsonl camelCase：compactMetadata.postTokens
+const compactCamel = [
+  ...compactBase,
+  {
+    type: 'system',
+    subtype: 'compact_boundary',
+    timestamp: '2026-12-21T10:01:00.000Z',
+    compactMetadata: { trigger: 'manual', preTokens: 1000, postTokens: 420, durationMs: 8711 }
+  }
+]
+const camelTurn = lastTurnUsageFromTranscript(compactCamel)
+const camelScopes = sessionUsageScopes(compactCamel)
+check(
+  '压缩边界（camelCase）：lastTurn.contextTokens 取 postTokens，而不是压缩前的 1000',
+  camelTurn.contextTokens === 420,
+  JSON.stringify(camelTurn)
+)
+check(
+  '压缩边界（camelCase）：本轮汇总仍保留压缩前最后一轮（输入 / 输出 / 请求数不变）',
+  !!camelScopes.lastTurn &&
+    camelScopes.lastTurn.inputTokens === 100 &&
+    camelScopes.lastTurn.cacheReadTokens === 900 &&
+    camelScopes.lastTurn.outputTokens === 50 &&
+    camelScopes.lastTurn.requests === 1 &&
+    camelScopes.lastTurn.contextTokens === 420,
+  JSON.stringify(camelScopes.lastTurn)
+)
+check(
+  '压缩边界（camelCase）：最近请求仍是最后一条真实响应（contextTokens 不被边界改写）',
+  !!camelScopes.lastRequest && camelScopes.lastRequest.contextTokens === 1000 && camelScopes.lastRequest.totalTokens === 1050,
+  JSON.stringify(camelScopes.lastRequest)
+)
+
+// (b) SDK snake_case：compact_metadata.post_tokens
+const compactSnake = [
+  ...compactBase,
+  {
+    type: 'system',
+    subtype: 'compact_boundary',
+    timestamp: '2026-12-21T10:01:00.000Z',
+    compact_metadata: { trigger: 'auto', pre_tokens: 1000, post_tokens: 512 }
+  }
+]
+const snakeTurn = lastTurnUsageFromTranscript(compactSnake)
+check('压缩边界（snake_case）：兼容 compact_metadata.post_tokens', snakeTurn.contextTokens === 512, JSON.stringify(snakeTurn))
+
+// (c) 边界之后又有新的 assistant：以新响应自己的 prompt 侧（contextTokens）为准
+const compactThenReply = [
+  ...compactCamel,
+  { type: 'user', timestamp: '2026-12-21T10:02:00.000Z', message: { role: 'user', content: 'q2' } },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:02:04.000Z',
+    isSidechain: false,
+    message: { id: 'm2', model: 'deepseek-flash', usage: { input_tokens: 30, cache_read_input_tokens: 400, cache_creation_input_tokens: 0, output_tokens: 20 } }
+  }
+]
+const afterScopes = sessionUsageScopes(compactThenReply)
+check(
+  '压缩边界后新响应：contextTokens 取新 assistant（430），本轮只算新回合',
+  !!afterScopes.lastTurn &&
+    afterScopes.lastTurn.contextTokens === 430 &&
+    afterScopes.lastTurn.inputTokens === 30 &&
+    afterScopes.lastTurn.outputTokens === 20 &&
+    afterScopes.lastTurn.requests === 1,
+  JSON.stringify(afterScopes.lastTurn)
+)
+
+// (d) 边界没有有效的 post tokens：不覆盖此前 assistant 的上下文占用
+const compactNoPost = [
+  ...compactBase,
+  { type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto', preTokens: 1000 } }
+]
+const noPostTurn = lastTurnUsageFromTranscript(compactNoPost)
+check('压缩边界缺 post tokens：保留此前 assistant 的上下文占用', noPostTurn.contextTokens === 1000, JSON.stringify(noPostTurn))
 
 // ---------------- 实时快照折成一档 ----------------
 check('快照为空 → undefined', scopeFromUsage({}) === undefined)
@@ -195,6 +282,20 @@ check(
   '缓存：找不到的会话返回空对象且不影响已缓存会话',
   Object.keys(missingAgain).length === 0 && JSON.stringify(cachedStill) === JSON.stringify(rewrittenScopes),
   JSON.stringify(missingAgain)
+)
+
+// 真读转录：压缩边界行不会被「纯工具结果」预过滤跳过，本轮上下文占用为 post tokens
+const compactSessionId = '88888888-8888-4888-8888-888888888888'
+fs.writeFileSync(
+  path.join(projDir, `${compactSessionId}.jsonl`),
+  `${compactCamel.map((e) => JSON.stringify(e)).join('\n')}\n`,
+  'utf8'
+)
+const compactFileScopes = await sessionsMod.loadSessionUsageScopes({ sessionId: compactSessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
+check(
+  '读文件：compact_boundary 保留，本轮 contextTokens = postTokens（420）',
+  !!compactFileScopes.lastTurn && compactFileScopes.lastTurn.contextTokens === 420 && compactFileScopes.lastTurn.outputTokens === 50,
+  JSON.stringify(compactFileScopes.lastTurn)
 )
 
 process.env.HOME = prevHome

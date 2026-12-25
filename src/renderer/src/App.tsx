@@ -2,6 +2,7 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import type {
   AppSettings,
   AgentEvent,
+  AttachmentPayload,
   ChatItem,
   EffortLevelName,
   MenuAction,
@@ -51,9 +52,9 @@ import {
   isSessionSelected,
   planBulkArchive,
   planBulkDelete,
-  selectAll,
   selectionCount,
   toggleProject,
+  toggleSelectAll,
   toggleSession,
   type BulkCandidate,
   type BulkProjectRef,
@@ -775,9 +776,11 @@ export function App(): React.JSX.Element {
     if (palette?.kind === 'slash') {
       // 已经完整敲了命令（如 /compact）时，回车直接执行；否则补全成「/名字 」让用户接着敲参数
       const exact = input.slice(1).trim().toLowerCase() === item.toLowerCase()
-      setInput('/' + item + ' ')
       setPalette(null)
+      // 完整命令直接发送（send 会清掉输入框草稿）；不再先 setInput 补空格，否则
+      // 草稿值与 send 闭包里的旧 input 不一致，clearSent 不会清空输入框
       if (exact) void send('/' + item)
+      else setInput('/' + item + ' ')
       return
     }
     setInput((cur) => cur.replace(/@[^\s@]*$/, '@' + item + ' '))
@@ -877,10 +880,14 @@ export function App(): React.JSX.Element {
     setSwitching(false)
   }
 
-  const send = async (override?: string, opts?: { keepDraft?: boolean }): Promise<void> => {
+  const send = async (
+    override?: string,
+    opts?: { keepDraft?: boolean; attachments?: AttachmentPayload[] }
+  ): Promise<void> => {
     if (switching) return
     const text = (override ?? input).trim()
-    const files = attachments
+    // 显式传 attachments 时覆盖草稿附件（例如 /compact 不应把草稿里的附件一起发出去）
+    const files = opts?.attachments ?? attachments
     if (!text && !files.length) return
     if (!cwd) {
       pushNotice('warn', T('先选择一个项目目录。'))
@@ -897,7 +904,8 @@ export function App(): React.JSX.Element {
   /** 显式入口：往 CLI 发 /compact（保留输入框草稿；运行中或切换会话中不发） */
   const runCompact = async (): Promise<void> => {
     if (occupied || switching) return
-    await send('/compact', { keepDraft: true })
+    // 不带草稿附件：/compact 只压缩上下文，附件留在输入框里等用户下次正常发送
+    await send('/compact', { keepDraft: true, attachments: [] })
   }
 
   useEffect(() => {
@@ -1454,6 +1462,15 @@ export function App(): React.JSX.Element {
     () => planBulkArchive(bulk ?? clearSelection(), bulkCandidates, archivedSet),
     [bulk, bulkCandidates, archivedSet]
   )
+  /** 是否已全选当前可见候选（无候选时为 false） */
+  const bulkAllSelected = useMemo(
+    () =>
+      bulk !== null &&
+      bulkCandidates.length > 0 &&
+      bulk.projects.length === bulkCandidates.length &&
+      bulk.sessions.length === bulkCandidates.reduce((n, c) => n + c.sessions.length, 0),
+    [bulk, bulkCandidates]
+  )
 
   useEffect(() => {
     if (!list) return
@@ -1606,13 +1623,9 @@ export function App(): React.JSX.Element {
               sessionCount={bulk.sessions.length}
               archiveCount={bulkArchivePlan.archiveSessions.length + bulkArchivePlan.archiveProjects.length}
               restoreCount={bulkArchivePlan.unarchiveSessions.length + bulkArchivePlan.unarchiveProjects.length}
-              allSelected={
-                bulkCandidates.length > 0 &&
-                bulk.projects.length === bulkCandidates.length &&
-                bulk.sessions.length === bulkCandidates.reduce((n, c) => n + c.sessions.length, 0)
-              }
+              allSelected={bulkAllSelected}
               busy={bulkBusy}
-              onSelectAll={() => setBulk(selectAll(bulkCandidates))}
+              onSelectAll={() => setBulk(toggleSelectAll(bulkCandidates, bulkAllSelected))}
               onClear={() => setBulk(clearSelection())}
               onArchive={() => void runBulkArchive(true)}
               onRestore={() => void runBulkArchive(false)}
