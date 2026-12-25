@@ -53,13 +53,14 @@ export function BulkDeleteDialog(props: BulkDeleteDialogProps): React.JSX.Elemen
       >
         <h2 id="bulk-delete-title">{T('批量删除')}</h2>
         <p className="pd-desc">
-          {T('将永久删除选中的 {sessions} 个会话和 {projects} 个项目，此操作无法撤销。', {
+          {T('将删除选中的 {sessions} 个会话和 {projects} 个项目。', {
             sessions: sessionCount,
             projects: projectCount
           })}
         </p>
         <p className="hint">
-          {T('删除前会自动备份会话记录，可在「设置 → 路径与数据 → 已删除的会话」里恢复。')}
+          {T('删除前会自动备份：会话记录可在「设置 → 路径与数据 → 已删除的会话」里恢复，项目会话记录备份在')}{' '}
+          <code>backups\deleted-projects</code>。
         </p>
         {skipped > 0 && (
           <p className="pd-warn">

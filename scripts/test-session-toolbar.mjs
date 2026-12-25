@@ -90,6 +90,9 @@ check('运行中删除按钮仍带 danger 样式', runningHtml.includes('session
 
 const compactDisabledHtml = renderToolbar({ compactDisabled: true })
 check('压缩禁用时带 disabled 并提示先停止', /title="先停止正在运行的会话再压缩上下文"[^>]*disabled=""/.test(compactDisabledHtml) || /disabled=""[^>]*title="先停止正在运行的会话再压缩上下文"/.test(compactDisabledHtml))
+const compactSwitchingHtml = renderToolbar({ compactDisabled: true, compactDisabledReason: '正在切换会话…' })
+check('压缩禁用可自定义提示（切换会话时不再提示先停止）', /title="正在切换会话…"[^>]*disabled=""/.test(compactSwitchingHtml) || /disabled=""[^>]*title="正在切换会话…"/.test(compactSwitchingHtml))
+check('自定义禁用提示时不残留「先停止…」文案', !compactSwitchingHtml.includes('先停止正在运行的会话再压缩上下文'))
 
 const rowProps = {
   s: { sessionId: 's1', title: '演示会话', lastModified: Date.now() },

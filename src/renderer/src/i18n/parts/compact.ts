@@ -6,6 +6,7 @@ export const EN: Record<string, string> = {
   // ---- 压缩操作按钮 / 提示 ----
   '压缩上下文': 'Compact context',
   '先停止正在运行的会话再压缩上下文': 'Stop the running session before compacting context',
+  '正在切换会话…': 'Switching sessions…',
 
   // ---- CompactRows.tsx：压缩边界行 ----
   '上下文已压缩': 'Context compacted',

@@ -1,6 +1,12 @@
 /// <reference types="vite/client" />
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ChatItem } from '../../shared/types'
+import {
+  compactDroppedTokens,
+  compactDurationSeconds,
+  compactTriggerKey,
+  formatFullTokenCount
+} from '../../shared/compact'
 import { Markdown } from './Markdown'
 import markdown from './markdown.css?inline'
 import style from './offline.css?inline'
@@ -34,6 +40,31 @@ document.querySelectorAll('.code-copy').forEach(b=>b.onclick=async()=>{
 `
 }
 
+/** 压缩边界行的纯文本（与界面 CompactBoundary 同口径：上下文已压缩 · 手动/自动 · X → Y tokens · 释放 Z tokens · N 秒） */
+function compactBoundaryText(item: Extract<ChatItem, { kind: 'compact' }>): string {
+  const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+  const parts: string[] = [T('上下文已压缩')]
+  const triggerKey = compactTriggerKey(item.trigger)
+  if (triggerKey) parts.push(T(triggerKey))
+  const hasPre = isNum(item.preTokens)
+  const hasPost = isNum(item.postTokens)
+  if (hasPre && hasPost) {
+    parts.push(
+      T('{before} → {after} tokens', {
+        before: formatFullTokenCount(item.preTokens),
+        after: formatFullTokenCount(item.postTokens)
+      })
+    )
+  } else if (hasPre) {
+    parts.push(T('压缩前 {n} tokens', { n: formatFullTokenCount(item.preTokens) }))
+  }
+  const dropped = compactDroppedTokens(item)
+  if (dropped !== undefined) parts.push(T('释放 {n} tokens', { n: formatFullTokenCount(dropped) }))
+  const secs = compactDurationSeconds(item.durationMs)
+  if (secs) parts.push(T('{seconds} 秒', { seconds: secs }))
+  return parts.join(' · ')
+}
+
 export interface ExportOptions { thoughts: boolean; tools: boolean; mask: boolean }
 
 export async function exportHtml(title: string, items: ChatItem[], opts: ExportOptions): Promise<string> {
@@ -63,8 +94,11 @@ export async function exportHtml(title: string, items: ChatItem[], opts: ExportO
             <pre>{clean(JSON.stringify(i.input ?? {}, null, 2))}</pre>
             {i.result && <pre>{clean(i.result)}</pre>}
           </details>
-          if (i.kind === 'compact') return <article key={i.id} className="compact">{T('上下文已压缩')}</article>
-          if (i.kind === 'compactSummary') return <details key={i.id} className="compact-summary"><summary>{T('压缩摘要')}</summary><pre>{clean(i.text)}</pre></details>
+          if (i.kind === 'compact') return <article key={i.id} className="compact">{clean(compactBoundaryText(i))}</article>
+          if (i.kind === 'compactSummary') return <details key={i.id} className="compact-summary">
+            <summary>{T('压缩摘要')} · {T('{n} 字', { n: Array.from(i.text).length })}</summary>
+            <pre>{clean(i.text)}</pre>
+          </details>
           return null
         })}
       </main>

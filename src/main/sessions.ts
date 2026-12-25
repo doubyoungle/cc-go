@@ -7,8 +7,11 @@ import {
   compactMetaFrom,
   isCompactBoundary,
   isCompactSummaryRecord,
+  isLocalCommandStderr,
+  isLocalCommandStdout,
   isLocalMetaText,
   parseLocalCommand,
+  parseLocalCommandStderr,
   parseLocalCommandStdout
 } from '../shared/compact'
 import { lastTurnUsageFromTranscript, sessionUsageScopes, type SessionUsageScopes, type TranscriptEntry } from './sessionUsage'
@@ -335,8 +338,10 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
         if (text) items.push({ kind: 'compactSummary', id: nextId(), text })
         continue
       }
+      // 顶层 isMeta 的本地注记 / 命令回显不是用户消息：无论 content 是字符串还是数组块都跳过
+      if ((m as { isMeta?: unknown }).isMeta === true) continue
       if (typeof content === 'string') {
-        if ((m as { isMeta?: unknown }).isMeta === true || isLocalMetaText(content)) continue
+        if (isLocalMetaText(content)) continue
         const cmd = parseLocalCommand(content)
         if (cmd) {
           items.push({
@@ -347,9 +352,15 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
           })
           continue
         }
-        const out = parseLocalCommandStdout(content)
-        if (out) {
-          items.push({ kind: 'notice', id: nextId(), level: 'info', text: out })
+        // 本地命令输出：空输出也要跳过（不能漏成 user 气泡把 XML 标签显示出来）
+        if (isLocalCommandStdout(content)) {
+          const out = parseLocalCommandStdout(content)
+          if (out) items.push({ kind: 'notice', id: nextId(), level: 'info', text: out })
+          continue
+        }
+        if (isLocalCommandStderr(content)) {
+          const err = parseLocalCommandStderr(content)
+          if (err) items.push({ kind: 'notice', id: nextId(), level: 'warn', text: err })
           continue
         }
       }
@@ -777,13 +788,21 @@ async function findProjectDirs(cwd: string): Promise<string[]> {
       if (e.name === encoded) found.push(full)
       continue
     }
-    for (const j of jsonls.slice(0, 5)) {
+    // 扫描该目录全部 jsonl（不能只看前几个：前几个首行读不出 cwd 时会漏掉整个目录）
+    let matched = false
+    let anyReadable = false
+    for (const j of jsonls) {
       const c = await firstLineCwd(path.join(full, j))
-      if (c && normCwd(c) === target) {
-        found.push(full)
+      if (!c) continue
+      anyReadable = true
+      if (normCwd(c) === target) {
+        matched = true
         break
       }
     }
+    // 只要读到过可读 cwd 且都不等于目标就不认领（防止编码目录名冲突误删）；
+    // 全部读不出 cwd（首行损坏等）时，仅按编码目录名等于目标认领
+    if (matched || (!anyReadable && e.name === encoded)) found.push(full)
   }
   return found
 }

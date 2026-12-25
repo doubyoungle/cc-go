@@ -32,6 +32,9 @@ const {
   parseLocalCommand,
   stripAnsi,
   parseLocalCommandStdout,
+  parseLocalCommandStderr,
+  isLocalCommandStdout,
+  isLocalCommandStderr,
   formatFullTokenCount,
   compactDroppedTokens,
   compactDurationSeconds,
@@ -119,6 +122,30 @@ checks.push([
     parseLocalCommandStdout(fixture) === 'Compacted (ctrl+o to see full summary)' &&
       parseLocalCommandStdout('<local-command-stdout>   </local-command-stdout>') === null &&
       parseLocalCommandStdout('普通文本') === null
+  ])
+}
+
+// 7b. isLocalCommandStdout / isLocalCommandStderr：含标签即 true（空输出也要能认出来）
+checks.push([
+  'isLocalCommandStdout / isLocalCommandStderr：空标签 / 纯 ANSI 为 true，普通文本与另一标签为 false',
+  isLocalCommandStdout('<local-command-stdout></local-command-stdout>') === true &&
+    isLocalCommandStdout('<local-command-stdout>\u001b[2m \u001b[22m</local-command-stdout>') === true &&
+    isLocalCommandStdout('<command-name>/compact</command-name>') === false &&
+    isLocalCommandStdout('普通文本') === false &&
+    isLocalCommandStderr('<local-command-stderr></local-command-stderr>') === true &&
+    isLocalCommandStderr('<local-command-stderr>err</local-command-stderr>') === true &&
+    isLocalCommandStderr('<local-command-stdout>x</local-command-stdout>') === false &&
+    isLocalCommandStderr('普通文本') === false
+])
+
+// 7c. parseLocalCommandStderr
+{
+  const fixture = '<local-command-stderr>\u001b[31mboom\u001b[39m</local-command-stderr>'
+  checks.push([
+    'parseLocalCommandStderr：真实文本去 ANSI；空 stderr → null；普通文本 → null',
+    parseLocalCommandStderr(fixture) === 'boom' &&
+      parseLocalCommandStderr('<local-command-stderr>   </local-command-stderr>') === null &&
+      parseLocalCommandStderr('普通文本') === null
   ])
 }
 

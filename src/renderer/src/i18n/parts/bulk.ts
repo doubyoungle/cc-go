@@ -25,8 +25,8 @@ export const EN: Record<string, string> = {
   '批量删除': 'Bulk delete',
 
   // ---- 批量删除确认弹窗 ----
-  '将永久删除选中的 {sessions} 个会话和 {projects} 个项目，此操作无法撤销。': 'This permanently deletes the {sessions} selected sessions and {projects} selected projects. This cannot be undone.',
-  '删除前会自动备份会话记录，可在「设置 → 路径与数据 → 已删除的会话」里恢复。': 'Session records are backed up automatically before deletion and can be restored from Settings → Paths & data → Deleted sessions.',
+  '将删除选中的 {sessions} 个会话和 {projects} 个项目。': 'Deletes the {sessions} selected sessions and {projects} selected projects.',
+  '删除前会自动备份：会话记录可在「设置 → 路径与数据 → 已删除的会话」里恢复，项目会话记录备份在': 'Backups are made before deletion: session records can be restored from Settings → Paths & data → Deleted sessions, and project session records are backed up in',
   '已跳过 {n} 个正在运行的会话或项目': 'Skipped {n} running sessions or projects',
 
   // ---- 批量操作结果提示 ----

@@ -131,6 +131,22 @@ const longHtml = render(CompactSummaryRow, {
 })
 check('5000 字摘要默认折叠输出长度 < 2000', longHtml.length < 2000, String(longHtml.length))
 
+// 7. 摘要字数按码点计数（emoji 不按 UTF-16 单元重复计数）
+const emojiText = '😀😀中文' // 码点 4 个，UTF-16 .length 为 6
+const emojiHtml = render(CompactSummaryRow, {
+  item: { kind: 'compactSummary', id: 7, text: emojiText }
+})
+check(
+  '摘要字数按码点计数：两个 emoji + 两个汉字显示 4 字（不是 6 字）',
+  emojiText.length === 6 && emojiHtml.includes('4 字') && !emojiHtml.includes('6 字'),
+  emojiHtml.slice(0, 300)
+)
+const zhText = '四个汉字'
+const zhHtml = render(CompactSummaryRow, {
+  item: { kind: 'compactSummary', id: 8, text: zhText }
+})
+check('中文摘要字数与码点一致（四个汉字 → 4 字）', zhHtml.includes('4 字'), zhHtml.slice(0, 300))
+
 assert.ok(true)
 console.log('--- 结果 ---')
 console.log(failed === 0 ? 'TEST COMPACT ROWS OK' : `TEST COMPACT ROWS FAILED (${failed})`)

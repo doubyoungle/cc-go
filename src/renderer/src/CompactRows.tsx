@@ -82,7 +82,9 @@ export function CompactSummaryRow(props: CompactSummaryProps): React.JSX.Element
         onClick={() => setOpen(v => !v)}
       >
         <span className="compact-summary-title">{T('压缩摘要')}</span>
-        <span className="compact-summary-meta">{T('{n} 字', { n: props.item.text.length })}</span>
+        <span className="compact-summary-meta">
+          {T('{n} 字', { n: Array.from(props.item.text).length })}
+        </span>
         <span className="compact-summary-action">{open ? T('收起摘要') : T('展开摘要')}</span>
       </button>
       {open && (

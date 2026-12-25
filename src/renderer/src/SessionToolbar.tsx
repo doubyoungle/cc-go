@@ -104,6 +104,8 @@ export interface SessionToolbarProps {
   onCompact: () => void
   /** 运行中 / 切换会话中禁用压缩 */
   compactDisabled?: boolean
+  /** 禁用时的提示文案（缺省为「先停止正在运行的会话再压缩上下文」） */
+  compactDisabledReason?: string
   onSettings: () => void
   onDelete: () => void
 }
@@ -156,7 +158,11 @@ export function SessionToolbar(props: SessionToolbarProps): React.JSX.Element {
         <button
           type="button"
           className="session-toolbar-btn"
-          title={props.compactDisabled ? T('先停止正在运行的会话再压缩上下文') : T('压缩上下文')}
+          title={
+            props.compactDisabled
+              ? (props.compactDisabledReason ?? T('先停止正在运行的会话再压缩上下文'))
+              : T('压缩上下文')
+          }
           aria-label={T('压缩上下文')}
           disabled={props.compactDisabled}
           onClick={props.onCompact}

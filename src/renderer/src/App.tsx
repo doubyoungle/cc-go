@@ -633,7 +633,16 @@ export function App(): React.JSX.Element {
               durationMs: ev.durationMs
             }
           ])
-          if (ev.postTokens !== undefined) setUsage((prev) => ({ ...prev, contextTokens: ev.postTokens }))
+          if (ev.postTokens !== undefined) {
+            const postTokens = ev.postTokens
+            setUsage((prev) => ({ ...prev, contextTokens: postTokens }))
+            // 已展开的三档浮层同步更新「本轮」的上下文占用（只改该字段，其它档与其它字段不动）
+            setUsageScopes((prev) => {
+              const lastTurn = prev.lastTurn
+              if (!lastTurn || lastTurn.contextTokens === postTokens) return prev
+              return { ...prev, lastTurn: { ...lastTurn, contextTokens: postTokens } }
+            })
+          }
           return
         }
         case 'status': {
@@ -1303,7 +1312,17 @@ export function App(): React.JSX.Element {
         for (const [k, v] of Object.entries(cur.projectAliases ?? {})) {
           if (!keys.has(k.toLowerCase())) aliases[k] = v
         }
-        for (const p of projects) discardDraft('project:' + p.key)
+        for (const p of projects) {
+          discardDraft('project:' + p.key)
+          // 项目下的会话会随项目一起被删：把它们各自的草稿也清掉（list 覆盖全部会话，bulkCandidates 为当前可见子集）
+          const listed = list?.projects.find((x) => x.cwd.toLowerCase() === p.key.toLowerCase())
+          const cand = bulkCandidates.find((c) => c.key.toLowerCase() === p.key.toLowerCase())
+          const ids = new Set([
+            ...(listed?.sessions ?? []).map((s) => s.sessionId),
+            ...(cand?.sessions ?? []).map((s) => s.sessionId)
+          ])
+          for (const id of ids) discardDraft(id)
+        }
         setSettings(
           await window.cc.setSettings({
             pinnedProjects: drop(cur.pinnedProjects),
@@ -1772,6 +1791,13 @@ export function App(): React.JSX.Element {
               onArchive={() => void toggleArchive(activeSummary)}
               onCompact={() => void runCompact()}
               compactDisabled={occupied || switching}
+              compactDisabledReason={
+                occupied
+                  ? T('先停止正在运行的会话再压缩上下文')
+                  : switching
+                    ? T('正在切换会话…')
+                    : undefined
+              }
               onSettings={() => setSettingsOpen(true)}
               onDelete={() => setDialog({ kind: 'delete', session: activeSummary })}
             />

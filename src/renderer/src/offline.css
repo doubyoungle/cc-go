@@ -9,4 +9,8 @@ nav,.question{background:var(--bg-soft);padding:16px 22px;border-radius:14px}ol{
 .question div,details pre{white-space:pre-wrap;overflow-wrap:anywhere}
 details{padding:6px 12px;border-left:2px solid var(--line);margin:8px 0}
 .md{font-size:16px}.md .code-head{display:flex;justify-content:space-between;align-items:center}
+.compact{text-align:center;color:var(--fg-dim);font-size:13px;margin:22px 0;padding:6px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.compact-summary{font-size:14px}
+.compact-summary summary{font-weight:500}
+.compact-summary pre{margin-top:6px}
 @media print{button{display:none!important}body{padding:0}pre,.md pre{white-space:pre-wrap!important}h1,h2,h3,b{break-after:avoid}}

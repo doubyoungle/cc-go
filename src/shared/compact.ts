@@ -104,6 +104,25 @@ export function parseLocalCommandStdout(text: string): string | null {
   return out || null
 }
 
+/** <local-command-stderr>…</local-command-stderr> → 去 ANSI、trim 的文本（空串也算没内容→null）；不是返回 null */
+export function parseLocalCommandStderr(text: string): string | null {
+  if (typeof text !== 'string') return null
+  const match = /<local-command-stderr>([\s\S]*?)<\/local-command-stderr>/.exec(text)
+  if (!match) return null
+  const out = stripAnsi(match[1])
+  return out || null
+}
+
+/** 是否包含 <local-command-stdout>…</local-command-stdout> 标签（即使内容为空 / 只有 ANSI 空白） */
+export function isLocalCommandStdout(text: string): boolean {
+  return typeof text === 'string' && /<local-command-stdout>[\s\S]*?<\/local-command-stdout>/.test(text)
+}
+
+/** 是否包含 <local-command-stderr>…</local-command-stderr> 标签（即使内容为空 / 只有 ANSI 空白） */
+export function isLocalCommandStderr(text: string): boolean {
+  return typeof text === 'string' && /<local-command-stderr>[\s\S]*?<\/local-command-stderr>/.test(text)
+}
+
 /** 千分位完整数字：387736 → '387,736'；undefined / 非有限 → ''；不依赖 toLocaleString（结果必须稳定） */
 export function formatFullTokenCount(n?: number): string {
   if (typeof n !== 'number' || !Number.isFinite(n)) return ''

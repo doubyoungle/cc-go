@@ -208,6 +208,52 @@ checks.push([
   itemsArray.length === 1 && !!summaryArray && summaryArray.text === '段落A\n\n段落B'
 ])
 
+// 场景 7：本地命令输出边界：空 stdout / 空 stderr 跳过；非空 stderr → notice(warn)；isMeta 数组块也跳过
+reset([
+  { type: 'user', uuid: 'u3', timestamp: '2026-12-25T04:58:00.000Z', message: { role: 'user', content: '正常提问' } },
+  {
+    type: 'user',
+    uuid: 'es1',
+    timestamp: '2026-12-25T04:58:01.000Z',
+    message: { role: 'user', content: '<local-command-stdout>   </local-command-stdout>' }
+  },
+  {
+    type: 'user',
+    uuid: 'ee1',
+    timestamp: '2026-12-25T04:58:02.000Z',
+    message: { role: 'user', content: '<local-command-stderr>\u001b[31mwarn boom\u001b[39m</local-command-stderr>' }
+  },
+  {
+    type: 'user',
+    uuid: 'ee2',
+    timestamp: '2026-12-25T04:58:03.000Z',
+    message: { role: 'user', content: '<local-command-stderr></local-command-stderr>' }
+  },
+  {
+    type: 'user',
+    uuid: 'em1',
+    timestamp: '2026-12-25T04:58:04.000Z',
+    isMeta: true,
+    message: { role: 'user', content: [{ type: 'text', text: 'meta 数组内容不应显示' }] }
+  },
+  { type: 'user', uuid: 'u4', timestamp: '2026-12-25T04:58:05.000Z', message: { role: 'user', content: '真实提问2' } }
+])
+const itemsEdge = await loadSessionItems({ sessionId: 'x' }, false)
+const kindsEdge = itemsEdge.map((i) => i.kind)
+const noticesEdge = itemsEdge.filter((i) => i.kind === 'notice')
+const usersEdge = itemsEdge.filter((i) => i.kind === 'user')
+checks.push([
+  '空 stdout / 空 stderr / isMeta 数组内容被跳过；非空 stderr → notice(warn) 且去 ANSI；user 只剩两条正常提问',
+  JSON.stringify(kindsEdge) === JSON.stringify(['user', 'notice', 'user']) &&
+    noticesEdge.length === 1 &&
+    noticesEdge[0].level === 'warn' &&
+    noticesEdge[0].text === 'warn boom' &&
+    usersEdge.length === 2 &&
+    usersEdge[0].text === '正常提问' &&
+    usersEdge[1].text === '真实提问2' &&
+    usersEdge.every((u) => !u.text.includes('local-command-') && !u.text.includes('meta 数组内容'))
+])
+
 let failed = 0
 for (const [name, ok] of checks) {
   console.log(`${ok ? '  ✓' : '  ✗'} ${name}`)

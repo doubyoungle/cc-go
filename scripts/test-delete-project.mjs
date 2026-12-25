@@ -116,6 +116,39 @@ fs.writeFileSync(path.join(badBackupDir, 'deleted-projects'), 'not a dir')
 const dirC = writeSession('C--fake-proj-c', 'dddd4444-0000-4000-8000-000000000001.jsonl', 'C:\\\\fake\\\\proj-c')
 const resBad = await deleteProjectByCwd('C:\\\\fake\\\\proj-c', { backupDir: badBackupDir })
 
+// 目录识别边界（findProjectDirs）：扫描全部 jsonl；全不可读才按编码目录名兜底；可读但不匹配不认领
+const hBackupDir = path.join(fakeHome, 'h-backups')
+// H1：>5 个 jsonl，前 5 个无 cwd，第 6 个才是目标项目 → 仍能匹配并删除
+const dirMany = path.join(projectsRoot, 'C--fake-many')
+fs.mkdirSync(dirMany, { recursive: true })
+for (let i = 1; i <= 5; i++) {
+  fs.writeFileSync(path.join(dirMany, `many-000${i}.jsonl`), `${JSON.stringify({ type: 'user', sessionId: `many-${i}` })}\n`)
+}
+fs.writeFileSync(
+  path.join(dirMany, 'many-0006.jsonl'),
+  `${JSON.stringify({ type: 'user', cwd: 'C:\\fake\\many', sessionId: 'many-6' })}\n`
+)
+const resMany = await deleteProjectByCwd('C:\\fake\\many', { backupDir: hBackupDir })
+
+// H2：全部 jsonl 都读不出 cwd，且目录名 === encodeProjectDirName(cwd) → 按目录名认领
+const dirUnreadable = path.join(projectsRoot, 'C--fake-unreadable')
+fs.mkdirSync(dirUnreadable, { recursive: true })
+fs.writeFileSync(path.join(dirUnreadable, 'u1.jsonl'), `${JSON.stringify({ type: 'user', sessionId: 'u1' })}\n`)
+fs.writeFileSync(path.join(dirUnreadable, 'u2.jsonl'), 'not-json\n')
+const resUnreadable = await deleteProjectByCwd('C:\\fake\\unreadable', { backupDir: hBackupDir })
+
+// H3：目录名与编码后的目标一致，但可读 cwd 属于别的项目 → 不认领、不删除
+const dirTrap = path.join(projectsRoot, 'C--fake-trap')
+fs.mkdirSync(dirTrap, { recursive: true })
+for (let i = 1; i <= 5; i++) {
+  fs.writeFileSync(path.join(dirTrap, `trap-000${i}.jsonl`), `${JSON.stringify({ type: 'user', sessionId: `trap-${i}` })}\n`)
+}
+fs.writeFileSync(
+  path.join(dirTrap, 'trap-0006.jsonl'),
+  `${JSON.stringify({ type: 'user', cwd: 'C:\\fake\\elsewhere', sessionId: 'trap-6' })}\n`
+)
+const resTrap = await deleteProjectByCwd('C:\\fake\\trap', { backupDir: hBackupDir })
+
 const checks = [
   ['返回 ok 且计数正确（2 会话 / 1 目录 / 移除了注册项）', resA.ok === true && resA.removedSessions === 2 && resA.removedDirs === 1 && resA.registryRemoved === true, JSON.stringify(resA)],
   ['~/.claude/projects/<A> 目录（含 memory 子目录）已删除', !fs.existsSync(dirA)],
@@ -130,7 +163,10 @@ const checks = [
   ['返回值带 backupPaths 且目录存在', Array.isArray(resA.backupPaths) && resA.backupPaths.length === 1 && fs.existsSync(resA.backupPaths[0]), JSON.stringify(resA.backupPaths)],
   ['备份保留策略：最多 10 份（新的留、旧的删）', resB.ok === true && keptBackupA && keptBackupB && afterB.length === 10, JSON.stringify(afterB)],
   ['过期备份（>30 天）被清理', !oldDummyKept],
-  ['备份失败时不删项目（返回错误且目录仍在）', resBad.ok === false && fs.existsSync(dirC), JSON.stringify(resBad)]
+  ['备份失败时不删项目（返回错误且目录仍在）', resBad.ok === false && fs.existsSync(dirC), JSON.stringify(resBad)],
+  ['目录识别：前 5 个 jsonl 无 cwd 时继续扫描第 6 个并删除（6 会话 / 1 目录）', resMany.ok === true && resMany.removedSessions === 6 && resMany.removedDirs === 1 && !fs.existsSync(dirMany), JSON.stringify(resMany)],
+  ['目录识别：全部 jsonl 读不出 cwd 且目录名等于编码 cwd → 按目录名认领并删除（2 会话 / 1 目录）', resUnreadable.ok === true && resUnreadable.removedSessions === 2 && resUnreadable.removedDirs === 1 && !fs.existsSync(dirUnreadable), JSON.stringify(resUnreadable)],
+  ['目录识别：有可读 cwd 但属于别的项目（编码目录名碰撞）→ 不删除', resTrap.ok === true && resTrap.removedDirs === 0 && fs.existsSync(dirTrap), JSON.stringify(resTrap)]
 ]
 
 let failed = 0
