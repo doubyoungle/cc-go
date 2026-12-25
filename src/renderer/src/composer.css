@@ -6,6 +6,11 @@
   position: relative;
 }
 
+/* 运行中占位文案含 TTFT/TPS 数字：等宽数字，避免位数变化时抖动 */
+.composer-input::placeholder {
+  font-variant-numeric: tabular-nums;
+}
+
 /* 幽灵补全：镜像层与 textarea 同字体同 padding，已输入部分透明、补全部分变淡 */
 .composer-ghost {
   position: absolute;

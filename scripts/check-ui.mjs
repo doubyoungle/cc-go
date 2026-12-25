@@ -905,6 +905,7 @@ if (parsed && !parsed.error) {
   check('打开历史会话：状态行恢复上次用量（有数据才显示、占比不超过 100%）', m57.statusline === false || (typeof m57.contextText === 'string' && /tokens/.test(m57.contextText) && (m57.contextRing === '—' || /^\d{1,3}%$/.test(m57.contextRing))), JSON.stringify({ statusline: m57.statusline, ring: m57.contextRing, text: m57.contextText }))
   check('新会话（无用量数据）隐藏状态行', parsed.statuslineAfterNew === false, JSON.stringify(parsed.statuslineAfterNew))
   check('输入建议改由 Claude Code 自带提示：无本地历史提词（无事件时无占位建议 / 幽灵补全）', !!m57.noLocalSuggestion && m57.noLocalSuggestion.placeholderSuggestion === false && m57.noLocalSuggestion.ghost === false && (m57.noLocalSuggestion.placeholder || '').length > 0, JSON.stringify(m57.noLocalSuggestion))
+  check('运行中占位文案已去过渡态（源码层）', (() => { try { const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'src', 'App.tsx'), 'utf8'); const partSrc = fs.readFileSync(path.join(ROOT, 'scripts', '..', 'src', 'renderer', 'src', 'i18n', 'parts', 'app.ts'), 'utf8'); return !/正在测量/.test(appSrc) && !/正在测量/.test(partSrc) && /runtimeHintParts\s*\(/.test(appSrc) } catch { return false } })())
   const m58 = parsed.m58 || {}
   if (!m58.hover) {
     skip('悬停用量胶囊：进入 100ms 后展开、离开 140ms 宽限后收起', '历史会话没有 .turn-usage-capsule')

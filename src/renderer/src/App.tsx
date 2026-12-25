@@ -25,6 +25,7 @@ import { MessageQueue, useMessageQueue } from './MessageQueue'
 import { TurnSummary, turnTools } from './TurnSummary'
 import { TurnUsageCapsule } from './TurnUsageCapsule'
 import { ThinkingRow } from './ThinkingRow'
+import { userTextPreview } from './userTextPreview'
 import './tasks.css'
 import './reading.css'
 import './developer.css'
@@ -51,6 +52,7 @@ import {
   composerRuntimeMetrics,
   endStreamSegment,
   growStreamSegment,
+  runtimeHintParts,
   streamingTps,
   type StreamSegment
 } from './composerMetrics'
@@ -1311,16 +1313,17 @@ export function App(): React.JSX.Element {
     streamedChars
   })
   const liveTps = busy ? streamingTps(streamSegment) : undefined
+  // 去过渡态：没测到 TTFT 显示 0.0、没测到 TPS 显示 —，估算值带 ≈
+  const parts = runtimeHintParts(
+    { busy },
+    { ttftMs: liveMetrics?.ttftMs, tps: liveTps, estimated: liveTps !== undefined }
+  )
   const runtimeHint = !busy
     ? ''
-    : !liveMetrics || liveMetrics.ttftMs === undefined
-      ? T('正在测量 TTFT… · TPS —')
-      : liveTps === undefined
-        ? T('TTFT {seconds}s · 正在测量 TPS…', { seconds: (liveMetrics.ttftMs / 1000).toFixed(1) })
-        : T('TTFT {seconds}s · TPS ≈{tps} tokens/s', {
-            seconds: (liveMetrics.ttftMs / 1000).toFixed(1),
-            tps: liveTps
-          })
+    : T('TTFT {seconds}s · TPS {tps} tokens/s', {
+        seconds: parts.ttftSeconds,
+        tps: parts.tpsText === null ? '—' : `${parts.estimated ? '≈' : ''}${parts.tpsText}`
+      })
   // 上下文窗口：本轮 result 还没到就用缓存的「模型 → 窗口」
   // （历史会话恢复的快照带自己的 model；没带时用当前会话的模型）
   const modelKey = usage.model || initModel || model
@@ -1550,6 +1553,7 @@ export function App(): React.JSX.Element {
             className="messages"
             ref={reading.scrollRef}
             onScroll={reading.onScroll}
+            onWheel={reading.onWheel}
           >
             <div className="thread" key={activeSessionId}>
               {items.length === 0 && (
@@ -2055,6 +2059,31 @@ function BranchEditor({prompt, retry, submit, close}:{
   </dialog>
 }
 
+/** 用户消息行：超长正文默认只挂载前 N 个字符 + 「展开全文 / 收起」（对齐 PI-Desktop #3162） */
+function UserRow({ item, branch }: { item: Extract<Item, { kind: 'user' }>; branch?: () => void }): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false)
+  const preview = userTextPreview(item.text)
+  return (
+    <div className="row user">
+      {branch && <button className="branch-action" onClick={branch}>{T('编辑')}</button>}
+      <CopyMessage text={item.text} />
+      <div className="user-stack">
+        <div className="bubble">{expanded ? item.text : preview.text}</div>
+        {preview.truncated && (
+          <button
+            type="button"
+            className="user-preview-toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? T('收起') : T('展开全文')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const MessageRow = memo(function MessageRow({
   branch,
   item,
@@ -2072,13 +2101,7 @@ const MessageRow = memo(function MessageRow({
 }): React.JSX.Element | null {
   switch (item.kind) {
     case 'user':
-      return (
-        <div className="row user">
-          {branch && <button className="branch-action" onClick={branch}>{T('编辑')}</button>}
-          <CopyMessage text={item.text} />
-          <div className="bubble">{item.text}</div>
-        </div>
-      )
+      return <UserRow item={item} branch={branch} />
     case 'assistant': {
       const hasText = Boolean(item.text.trim())
       const streaming = Boolean(item.open)
