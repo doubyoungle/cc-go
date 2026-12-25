@@ -30,6 +30,26 @@ export const EN: Record<string, string> = {
   '调整侧栏宽度': 'Resize sidebar',
   '拖动调整侧栏宽度，双击还原': 'Drag to resize the sidebar, double-click to reset',
 
+  // ---- activityGroups.ts：活动分组摘要 / 当前活动 ----
+  '探索 {n} 个文件': 'Explored {n} files',
+  '搜索 {n} 次': 'Searched {n} times',
+  '探索 {n} 次': 'Explored {n} times',
+  '修改 {n} 个文件': 'Modified {n} files',
+  '修改 {n} 次': 'Modified {n} times',
+  '运行 {n} 条命令': 'Ran {n} commands',
+  '联网 {n} 次': '{n} web calls',
+  '子代理 {n} 个': '{n} subagents',
+  '其他 {n} 次': '{n} other calls',
+  '执行中：{activity}': 'Running: {activity}',
+  '正在执行 {name}': 'Running {name}',
+  '正在执行 {name}：{target}': 'Running {name}: {target}',
+  '正在搜索 {target}': 'Searching {target}',
+  '正在读取 {target}': 'Reading {target}',
+  '正在修改 {target}': 'Editing {target}',
+  '正在运行 {target}': 'Running {target}',
+  '正在联网 {target}': 'Browsing {target}',
+  '正在运行子代理 {target}': 'Running subagent: {target}',
+
   // ---- Markdown.tsx：离线模式下的图片占位 ----
   '图片': 'Image',
 

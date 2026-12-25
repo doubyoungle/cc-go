@@ -24,6 +24,20 @@
 .library-list button div { grid-column:1/-1; color:var(--fg-dim); font-size:12px }
 .library mark, ::highlight(cc-match) { background-color:color-mix(in oklab, var(--ds-accent) 24%, transparent); color:inherit }
 ::highlight(cc-current) { background-color:var(--ds-accent); color:var(--ds-bg-primary) }
+.library-list button .library-snippet { display:flex; align-items:center; gap:6px; min-width:0 }
+.library-list button .library-snippet span { flex:1; min-width:0 }
+.library-list button .library-role {
+  flex:none; overflow:visible; text-overflow:clip; white-space:nowrap;
+  padding:0 6px; border-radius:999px; border:1px solid var(--line-soft);
+  font-size:11px; font-weight:600; line-height:18px; color:var(--fg-dim); background:var(--bg-soft);
+}
+.library-list button .library-role.user { color:var(--accent); border-color:color-mix(in oklab, var(--accent) 35%, var(--line-soft)) }
+.library-list button .library-role.assistant { color:var(--fg); }
+.thread .row[data-find-target] {
+  border-radius:var(--radius-md);
+  background:color-mix(in oklab, var(--ds-accent) 8%, transparent);
+  box-shadow:0 0 0 1px color-mix(in oklab, var(--ds-accent) 42%, transparent);
+}
 .chat { position:relative }
 .thread-find { position:absolute; z-index:10; right:24px; top:10px; font-size:var(--text-md); background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-sm); padding:6px 8px; box-shadow:var(--ds-raised-shadow); gap:4px; max-width:92% }
 .thread-find span { font-size:var(--text-sm); color:var(--fg-dim); font-variant-numeric:tabular-nums }

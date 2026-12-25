@@ -39,7 +39,9 @@ import { appSettingsPath, applyThemeSource, getSettings, updateSettings } from '
 import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
 import { resolveClaudeExecutable } from './binary'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
-import { searchAllSessions } from './search'
+import { refreshSearchIndex, searchAllSessions } from './search'
+import { createDebouncedRunner, type DebouncedRunner } from '../shared/sessionSync'
+import { SessionSyncService } from './sessionSync'
 import {
   checkForUpdates,
   downloadUpdate,
@@ -76,6 +78,28 @@ let claudeHomeCache = ''
 const pendingPermissions = new Map<string, (result: PermissionDecisionResult) => void>()
 
 let projectsWatcher: { dispose: () => void } | null = null
+let sessionSync: SessionSyncService | null = null
+let searchRefreshRunner: DebouncedRunner | null = null
+
+/** 后台刷新正文搜索索引：启动与文件变化时防抖调用 search.ts 导出的 refreshSearchIndex() */
+function createSearchIndexRefresher(): DebouncedRunner {
+  return createDebouncedRunner(() => refreshSearchIndex(), 600)
+}
+
+function scheduleSearchIndexRefresh(delayOverride?: number): void {
+  try {
+    searchRefreshRunner ??= createSearchIndexRefresher()
+    searchRefreshRunner.trigger(delayOverride)
+  } catch (err) {
+    console.error('后台刷新搜索索引失败：', err)
+  }
+}
+
+function onProjectsChanged(): void {
+  notifySessionsChanged()
+  sessionSync?.notifyFileChange()
+  scheduleSearchIndexRefresh()
+}
 
 function notifySessionsChanged(): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('sessions:changed')
@@ -305,6 +329,15 @@ function registerIpc(): void {
 
   // Ctrl+K 正文搜索：主进程索引一次返回所有命中（见 src/main/search.ts）
   ipcMain.handle('sessions:searchAll', (_event, query: string) => searchAllSessions(query))
+
+  // 当前打开会话的外部文件同步：切换监听目标（null 取消）；事件走 sessions:synced
+  ipcMain.handle(
+    'sessions:watch',
+    async (_event, ref: (SessionRef & { token?: number }) | null): Promise<void> => {
+      if (!sessionSync) return
+      await sessionSync.setActive(ref ?? null)
+    }
+  )
 
   ipcMain.handle('sessions:saveHtml', async (event, title: string, html: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)
@@ -673,9 +706,17 @@ if (!singleInstanceOk) {
 app.whenReady().then(async () => {
   if (!singleInstanceOk) return
   applyThemeSource(getSettings())
+  sessionSync = new SessionSyncService({
+    onEvent: (event) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('sessions:synced', event)
+    }
+  })
+  searchRefreshRunner = createSearchIndexRefresher()
   registerIpc()
   createWindow()
   createTray()
+  // 启动后后台预热 / 刷新正文搜索索引（防抖任务，不阻塞窗口创建）
+  scheduleSearchIndexRefresh(0)
   // 自动更新：状态变化广播给窗口；启动时按设置延迟自动检查
   onUpdateState((s) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updater:state', s)
@@ -687,7 +728,7 @@ app.whenReady().then(async () => {
   try {
     const home = await resolveClaudeHome()
     claudeHomeCache = home
-    projectsWatcher = watchProjects(path.join(home, 'projects'), notifySessionsChanged)
+    projectsWatcher = watchProjects(path.join(home, 'projects'), onProjectsChanged)
   } catch {
     projectsWatcher = null
   }
@@ -700,6 +741,10 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   quitting = true
   projectsWatcher?.dispose()
+  sessionSync?.dispose()
+  sessionSync = null
+  searchRefreshRunner?.cancel()
+  searchRefreshRunner = null
   tray?.destroy()
   tray = null
   void stopAgent()

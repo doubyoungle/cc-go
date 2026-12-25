@@ -98,6 +98,7 @@ export const EN: Record<string, string> = {
   '先在左侧选一个项目，或用输入框里的目录按钮选择工作目录。': 'Pick a project on the left, or choose a working folder with the folder button in the composer.',
   '输入 / 唤起斜杠命令 · 输入 @ 引用文件 · 模型与供应商来自 ~/.claude/settings.json': 'Type / for slash commands · type @ to reference files · model and provider come from ~/.claude/settings.json',
   '回到底部': 'Back to bottom',
+  '有新内容': 'New content',
   '移除': 'Remove',
   'Tab 接受 · Esc 忽略': 'Tab to accept · Esc to dismiss',
   '上一条建议': 'Previous suggestion',

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FilePatch, PatchHunk } from '../../shared/types'
 import { T } from './i18n'
+import './tool-details.css'
 
 type Change = { hunks: PatchHunk[]; source: string; preview?: boolean; approximate?: boolean }
 type Side = { number: number; text: string; sign: string }
@@ -90,6 +91,15 @@ export function alignHunk(h: PatchHunk, sideBySide: boolean): Pair[] {
   return rows
 }
 
+function diffText(change: Change): string {
+  const rows: string[] = []
+  for (const h of change.hunks) {
+    rows.push(`@@ -${h.oldStart} +${h.newStart} @@`)
+    rows.push(...h.lines)
+  }
+  return rows.join('\n')
+}
+
 function Cell({ side, oldNo, newNo }: {side?: Side; oldNo?: number; newNo?: number}): React.JSX.Element {
   const tone = !side ? 'blank' : side.sign === '+' ? 'add' : side.sign === '-' ? 'del' : 'same'
   return (
@@ -107,26 +117,42 @@ export function FileDiff({ change, file, limit=200, failed=false }: {
   const [side, setSide] = useState(false)
   const [all, setAll] = useState(false)
   const [error, setError] = useState('')
+  const [copyState, setCopyState] = useState<'' | 'done' | 'failed'>('')
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   async function open(editor: 'default' | 'vscode'): Promise<void> {
     const result = await window.cc.openSource(file, editor)
     setError(result.ok ? '' : result.error || T('无法打开文件'))
+  }
+  async function copyDiff(): Promise<void> {
+    try {
+      await window.cc.copyText(diffText(change))
+      setCopyState('done')
+    } catch {
+      setCopyState('failed')
+    }
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopyState(''), 1600)
   }
   const sourceEditor = /\.(py|js|ps1|cmd|bat|sh|vbs|pl|rb)$/i.test(file) ? 'vscode' : 'default'
   let remaining = all ? Infinity : limit
   let more = 0
   return (
-    <div className="file-change">
+    <div className={'file-change tool-diff' + (failed ? ' diff-failed' : '')}>
       <div className="diff-head">
         <button className="source-path" title={(sourceEditor === 'vscode' ? T('在 VS Code 中打开：{file}', { file }) : T('用默认应用打开：{file}', { file }))}
           disabled={!file} onClick={() => void open(sourceEditor)}>{file || T('未记录路径')}</button>
         {file && <button onClick={() => void open('vscode')} title={T('在 VS Code 中打开当前文件')}>VS Code ↗</button>}
       </div>
       <div className="diff-head">
-        <span>{failed ? T('未应用') + ' · ' : ''}{change.source}</span>
+        <span className="diff-source">{failed ? T('未应用') + ' · ' : ''}{change.source}</span>
         <ChangeCount change={change} />
+        {!change.preview && <button type="button" className="diff-copy" onClick={() => void copyDiff()} title={T('复制')}>
+          {copyState === 'done' ? T('已复制') : copyState === 'failed' ? T('复制失败') : T('复制')}
+        </button>}
         {!change.preview && <div className="diff-switch">
-          <button aria-pressed={!side} onClick={() => setSide(false)}>{T('统一')}</button>
-          <button aria-pressed={side} onClick={() => setSide(true)}>{T('左右对比')}</button>
+          <button type="button" aria-pressed={!side} onClick={() => setSide(false)}>{T('统一')}</button>
+          <button type="button" aria-pressed={side} onClick={() => setSide(true)}>{T('左右对比')}</button>
         </div>}
       </div>
       {error && <div className="bad">{error}</div>}
@@ -148,7 +174,7 @@ export function FileDiff({ change, file, limit=200, failed=false }: {
         })}
         {!change.hunks.some(h => h.lines.length) && <div className="diff-hunk">{T('空内容')}</div>}
       </div>
-      {(more > 0 || all) && <button className="diff-more" onClick={() => setAll(!all)}>{all ? T('收起长差异') : T('展开剩余 {n} 行', { n: more })}</button>}
+      {(more > 0 || all) && <button type="button" className="diff-more" onClick={() => setAll(!all)}>{all ? T('收起长差异') : T('展开剩余 {n} 行', { n: more })}</button>}
     </div>
   )
 }

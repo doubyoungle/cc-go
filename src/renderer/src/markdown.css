@@ -1,8 +1,9 @@
-/* Markdown 渲染样式（助手消息）：由 Markdown.tsx 引入，主题色走 styles.css 的 CSS 变量 */
+/* Markdown 渲染样式（助手消息 / 导出共用）：主题色走 styles.css 与 offline.css 的 CSS 变量 */
 
 .md {
+  min-width: 0;
   font-size: var(--text-base-plus);
-  line-height: 1.75;
+  line-height: 1.72;
   overflow-wrap: anywhere;
 }
 
@@ -28,9 +29,13 @@
   line-height: 1.35;
   font-weight: 600;
   color: var(--fg);
+  letter-spacing: -0.01em;
 }
 
 .md h1 {
+  margin-top: 22px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line-soft);
   font-size: 1.45em;
 }
 
@@ -66,6 +71,12 @@
   margin: 0 0 6px;
 }
 
+.md li > ul,
+.md li > ol {
+  margin-top: 3px;
+  margin-bottom: 3px;
+}
+
 .md li::marker {
   color: var(--fg-muted);
 }
@@ -78,8 +89,8 @@
 
 .md blockquote {
   margin: 0 0 10px;
-  padding: 2px 0 2px 12px;
-  border-left: 3px solid var(--line);
+  padding: 3px 0 3px 12px;
+  border-left: 3px solid color-mix(in oklab, var(--accent) 28%, var(--line));
   color: var(--fg-dim);
 }
 
@@ -96,7 +107,8 @@
 .md a {
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid color-mix(in oklab, var(--ds-accent) 35%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 35%, transparent);
+  overflow-wrap: anywhere;
 }
 
 .md a:hover {
@@ -119,16 +131,20 @@
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-3xs);
   padding: 0.08em 0.36em;
+  overflow-wrap: anywhere;
 }
 
 .md img {
   max-width: 100%;
+  height: auto;
   border-radius: var(--radius-sm);
 }
 
 .md-table-wrap {
   margin: 0 0 12px;
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
@@ -137,6 +153,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm-plus);
+  line-height: 1.55;
 }
 
 .md thead th {
@@ -157,9 +174,11 @@
   border-bottom: 0;
 }
 
-/* 代码块：头部（语言 + 复制）+ 高亮 pre */
+/* 代码块：头部（语言 + 工具按钮）+ 高亮 pre；长代码由 CodeBlock 折叠 / 全屏 / 复制 */
 .code-block {
   margin: 0 0 12px;
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--bg-soft);
@@ -170,12 +189,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 8px 5px 12px;
+  gap: 4px 6px;
+  min-height: 32px;
+  padding: 4px 8px 4px 12px;
   border-bottom: 1px solid var(--line-soft);
-  background: var(--bg-soft);
+  background: color-mix(in oklab, var(--bg) 94%, var(--fg) 6%);
 }
 
 .code-lang {
+  flex: none;
   font-family: var(--mono);
   font-size: var(--text-3xs);
   letter-spacing: 0.04em;
@@ -184,6 +206,7 @@
 }
 
 .code-copy {
+  flex: none;
   padding: 2px 8px;
   font-size: var(--text-xs);
   background: transparent;
@@ -201,12 +224,16 @@
 .code-block pre {
   margin: 0;
   padding: 10px 12px;
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior: contain;
   background: var(--bg);
   font-family: var(--mono);
   font-size: var(--text-sm);
-  line-height: 1.62;
+  line-height: 1.65;
   tab-size: 2;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 
 .code-block pre code {
@@ -215,6 +242,29 @@
   padding: 0;
   font-size: var(--text-sm);
   white-space: pre;
+}
+
+/* 长代码折叠时的底部渐隐提示；展开后自动移除 */
+.md .enhanced.folded pre {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 26px), transparent 100%);
+}
+
+.md .code-block .show-code {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: color-mix(in oklab, var(--bg) 94%, var(--fg) 6%);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.md .code-block .show-code:hover {
+  background: var(--bg-elev);
 }
 
 /* highlight.js token 配色（深色 / 浅色） */
@@ -330,7 +380,7 @@
 }
 
 :root[data-theme='light'] .hljs-deletion {
-  color: var(--ds-error);
+  color: var(--ds-error, #e02e2a);
 }
 
 /* KaTeX 数学公式（行内 $...$ / 块级 $$...$$） */
@@ -354,4 +404,63 @@
   color: #e5534b !important;
   font-family: var(--mono);
   font-size: 0.92em;
+}
+
+/* 流式输出：仅在调用方显式传入 streaming 时出现的轻量光标 */
+.md.md-streaming > :is(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after {
+  content: '';
+  display: inline-block;
+  width: 0.42em;
+  height: 1em;
+  margin-left: 0.16em;
+  vertical-align: -0.12em;
+  border-radius: 1px;
+  background: var(--fg-muted);
+  opacity: 0.55;
+  animation: md-caret-blink 1s steps(2, start) infinite;
+}
+
+@keyframes md-caret-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 640px) {
+  .md {
+    line-height: 1.68;
+  }
+
+  .md h1 {
+    font-size: 1.32em;
+  }
+
+  .md h2 {
+    font-size: 1.2em;
+  }
+
+  .code-head {
+    flex-wrap: wrap;
+    padding: 4px 6px 4px 9px;
+  }
+
+  .code-block pre {
+    padding: 9px 8px;
+    font-size: var(--text-xs-plus);
+  }
+
+  .code-block pre code {
+    font-size: var(--text-xs-plus);
+  }
+
+  .md th,
+  .md td {
+    padding: 5px 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md.md-streaming > :is(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after {
+    animation: none;
+  }
 }

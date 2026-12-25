@@ -1,8 +1,9 @@
 /** M3：工具卡片的按工具渲染（Edit/Write diff、Bash/PowerShell 命令、Task 子代理嵌套） */
 import { ChangeCount, FileDiff, fileChange } from './FileDiff'
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
 import { T } from './i18n'
+import './tool-details.css'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
@@ -10,13 +11,15 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : v === undefined || v === null ? '' : JSON.stringify(v, null, 2)
 }
 
+/** 把多行命令 / 文本压成单行摘要（省略号截断） */
+function oneLine(text: string, max = 160): string {
+  const line = text.split(/\r?\n/).find((part) => part.trim())?.trim() ?? ''
+  return line.length > max ? line.slice(0, max) + '…' : line
+}
+
 interface ToolShape {
-  file?: string
-  command?: string
-  pattern?: string
-  path?: string
-  description?: string
   summary: string
+  title?: string
 }
 
 function shapeOf(name: string, input: Record<string, unknown>): ToolShape {
@@ -26,22 +29,42 @@ function shapeOf(name: string, input: Record<string, unknown>): ToolShape {
     case 'MultiEdit':
     case 'Write':
     case 'NotebookEdit':
-      return { file, summary: file || T('(未指定文件)') }
+      return { summary: file || T('(未指定文件)'), title: file || T('(未指定文件)') }
     case 'Bash':
-    case 'PowerShell':
-      return { command: str(input.command) || str(input.script), summary: (str(input.command) || str(input.script)).split('\n')[0].slice(0, 120) }
-    case 'Read':
-      return { file, summary: `${file}${input.offset ? ` @${String(input.offset)}` : ''}` }
-    case 'Glob':
-      return { pattern: str(input.pattern), path: str(input.path), summary: `${str(input.pattern)}${input.path ? ` in ${String(input.path)}` : ''}` }
-    case 'Grep':
-      return { pattern: str(input.pattern), path: str(input.path), summary: `/${str(input.pattern)}/${input.path ? ` in ${String(input.path)}` : ''}` }
-    case 'Task':
-      return { description: str(input.description), summary: `${str(input.subagent_type) || 'agent'} · ${str(input.description).slice(0, 80)}` }
-    case 'WebFetch':
-      return { summary: str(input.url).slice(0, 120) }
-    case 'WebSearch':
-      return { summary: str(input.query).slice(0, 120) }
+    case 'PowerShell': {
+      const command = str(input.command) || str(input.script)
+      return { summary: oneLine(command), title: command }
+    }
+    case 'Read': {
+      const range = `${input.offset ? ` @${String(input.offset)}` : ''}${input.limit ? ` +${String(input.limit)}` : ''}`
+      const summary = `${file}${range}`
+      return { summary, title: summary }
+    }
+    case 'Glob': {
+      const pattern = str(input.pattern)
+      const path = str(input.path)
+      const summary = `${pattern}${path ? ` in ${path}` : ''}`
+      return { summary, title: summary }
+    }
+    case 'Grep': {
+      const pattern = str(input.pattern)
+      const path = str(input.path)
+      const summary = `/${pattern}/${path ? ` in ${path}` : ''}`
+      return { summary, title: summary }
+    }
+    case 'Task': {
+      const description = str(input.description) || oneLine(str(input.prompt), 100)
+      const summary = `${str(input.subagent_type) || 'agent'} · ${description}`
+      return { summary, title: summary }
+    }
+    case 'WebFetch': {
+      const url = str(input.url)
+      return { summary: oneLine(url, 160), title: url }
+    }
+    case 'WebSearch': {
+      const query = str(input.query)
+      return { summary: oneLine(query, 160), title: query }
+    }
     case 'TodoWrite': {
       const todos = Array.isArray(input.todos) ? input.todos : []
       return { summary: T('{n} 条待办', { n: todos.length }) }
@@ -82,11 +105,37 @@ export function ToolPreview({
         </>
       )
     default:
-      return <pre className="mono">{JSON.stringify(input, null, 2)}</pre>
+      return <pre className="mono tool-json">{JSON.stringify(input, null, 2)}</pre>
   }
 }
 
-/** 主区里的工具卡片 */
+function CopyResult({ text }: { text: string }): React.JSX.Element {
+  const [state, setState] = useState<'' | 'done' | 'failed'>('')
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  async function copy(): Promise<void> {
+    try {
+      await window.cc.copyText(text)
+      setState('done')
+    } catch {
+      setState('failed')
+    }
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setState(''), 1600)
+  }
+  return (
+    <button
+      type="button"
+      className="tool-copy"
+      title={T('复制')}
+      onClick={() => void copy()}
+    >
+      {state === 'done' ? T('已复制') : state === 'failed' ? T('复制失败') : T('复制')}
+    </button>
+  )
+}
+
+/** 主区里的工具卡片：默认单行摘要（目标 + 状态），点击按需展开参数 / 结果 / 差异 */
 export const ToolCard = memo(function ToolCard({
   item,
   onLoadSubagents
@@ -97,57 +146,73 @@ export const ToolCard = memo(function ToolCard({
   const input = (item.input ?? {}) as Record<string, unknown>
   const shape = shapeOf(item.name, input)
   const change = useMemo(() => fileChange(item.name, input, item.patch), [item.name, input, item.patch])
-  const [open, setOpen] = useState(item.ok === undefined && item.result === undefined)
+  const [open, setOpen] = useState(false)
   const isTask = item.name === 'Task'
   const children = item.children ?? []
+  const failed = item.ok === false
+  const done = item.ok !== undefined || item.result !== undefined
+  const statusClass = failed ? 'failed' : done ? 'done' : 'running'
+  const statusText = failed ? T('失败') : done ? T('完成') : T('运行中…')
 
   return (
     <div className="row tool" data-call-id={item.callId}>
-      <div className={`tool-card ${item.ok === false ? 'failed' : ''}`}>
-          <button className="tool-head" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={T('展开/收起')}>
-            <span className="tool-caret">{open ? '▾' : '▸'}</span>
-            <code className="tool-name">{item.name}</code>
-            <span className="tool-summary" title={shape.file}>{shape.summary}</span>
-            {change && item.ok && <ChangeCount change={change} />}
-            <span
-              className={`tool-status ${item.ok === false ? 'failed' : item.result !== undefined ? 'done' : 'running'}`}
-            >
-              {item.ok === false ? T('失败') : item.result !== undefined ? T('完成') : T('运行中…')}
-            </span>
-          </button>
+      <div className={failed ? 'tool-card failed' : 'tool-card'}>
+        <button
+          type="button"
+          className="tool-head"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          title={T('展开/收起')}
+        >
+          <span className="tool-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <code className="tool-name" title={item.name}>{item.name}</code>
+          <span className="tool-summary" title={shape.title || shape.summary}>
+            {shape.summary}
+          </span>
+          {change && !failed && <ChangeCount change={change} />}
+          <span className={`tool-status ${statusClass}`}>{statusText}</span>
+        </button>
 
-          {open && (
-            <div className="tool-body">
-              {change ? <FileDiff change={change} file={shape.file || ''} failed={item.ok === false} /> :
-                <ToolPreview name={item.name} input={input} />}
-              {item.result !== undefined && (
-                <div className="tool-result">
-                  <div className="tool-result-label">{T('结果')}</div>
-                  <div className="pre result">{item.result}</div>
+        {open && (
+          <div className="tool-body">
+            {change ? (
+              <FileDiff change={change} file={str(input.file_path)} failed={failed} />
+            ) : (
+              <section className="tool-section">
+                <div className="tool-section-label">{T('输入')}</div>
+                <ToolPreview name={item.name} input={input} />
+              </section>
+            )}
+            {item.result !== undefined && (
+              <section className={`tool-result ${failed ? 'failed' : ''}`}>
+                <div className="tool-result-head">
+                  <span className="tool-result-label">{T('结果')}</span>
+                  {item.result.length > 0 && <CopyResult text={item.result} />}
                 </div>
-              )}
-            </div>
-          )}
-
-          {isTask && (
-            <div className="subagent">
-              {children.length > 0 && (
-                <div className="subagent-thread">
-                  {children.map((c) => (
-                    <SubagentChild key={c.id} item={c} />
-                  ))}
-                </div>
-              )}
-              {children.length === 0 && !item.subagentLoaded && onLoadSubagents && (
-                <button className="subagent-load" onClick={() => onLoadSubagents(item.callId)}>
-                  {T('加载子代理对话')}
-                </button>
-              )}
-              {item.subagentLoaded && children.length === 0 && (
-                <div className="session-empty">{T('该子代理没有可显示的记录')}</div>
-              )}
-            </div>
-          )}
+                <div className="pre result">{item.result}</div>
+              </section>
+            )}
+            {isTask && (
+              <div className="subagent">
+                {children.length > 0 && (
+                  <div className="subagent-thread">
+                    {children.map((c) => (
+                      <SubagentChild key={c.id} item={c} />
+                    ))}
+                  </div>
+                )}
+                {children.length === 0 && !item.subagentLoaded && onLoadSubagents && (
+                  <button type="button" className="subagent-load" onClick={() => onLoadSubagents(item.callId)}>
+                    {T('加载子代理对话')}
+                  </button>
+                )}
+                {item.subagentLoaded && children.length === 0 && (
+                  <div className="session-empty">{T('该子代理没有可显示的记录')}</div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -175,7 +240,8 @@ function SubagentChild({ item }: { item: ChatItem }): React.JSX.Element {
         <div className="sub-item tool">
           <span className="sub-tag">{T('具')}</span>
           <span className="sub-text">
-            <code>{item.name}</code> {item.ok === false ? T('· 失败') : ''}
+            <code>{item.name}</code> {shapeOf(item.name, (item.input ?? {}) as Record<string, unknown>).summary}
+            {item.ok === false ? ' ' + T('· 失败') : ''}
           </span>
         </div>
       )

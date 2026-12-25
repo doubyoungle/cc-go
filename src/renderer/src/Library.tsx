@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ProjectGroup, SessionSummary } from '../../shared/types'
+import type { ProjectGroup, SessionSearchHit, SessionSummary } from '../../shared/types'
 import { T } from './i18n'
 
 const recentKey = 'cc-go.recent'
@@ -20,6 +20,62 @@ interface Hit {
   session?: SessionSummary
   snippet?: string
   count?: number
+  messageUuid?: string
+  role?: 'user' | 'assistant'
+  timestamp?: string
+  score?: number
+}
+
+// 主进程索引返回的命中可能带消息级定位信息（由 shared/types.ts 渐进扩展，这里兼容旧字段）
+type SearchHit = SessionSearchHit & {
+  messageUuid?: string
+  role?: 'user' | 'assistant'
+  timestamp?: string
+  score?: number
+}
+
+export function hitTime(hit: Hit): number {
+  if (hit.timestamp) {
+    const parsed = Date.parse(hit.timestamp)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return hit.session?.lastModified ?? 0
+}
+
+export function compareHits(a: Hit, b: Hit, preferScore: boolean): number {
+  if (preferScore) {
+    const sa = typeof a.score === 'number' ? a.score : Number.NEGATIVE_INFINITY
+    const sb = typeof b.score === 'number' ? b.score : Number.NEGATIVE_INFINITY
+    if (sa !== sb) return sb - sa
+  }
+  const byTime = hitTime(b) - hitTime(a)
+  if (byTime) return byTime
+  if (preferScore) {
+    const byCount = (b.count ?? 0) - (a.count ?? 0)
+    if (byCount) return byCount
+  }
+  return 0
+}
+
+export function uniqueHits(list: SearchHit[]): SearchHit[] {
+  const seen = new Set<string>()
+  return list.filter(hit => {
+    const key = `${hit.messageUuid ?? ''}\u0000${hit.role ?? ''}\u0000${hit.snippet ?? ''}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+function hitFields(hit: SearchHit): Pick<Hit, 'snippet' | 'count' | 'messageUuid' | 'role' | 'timestamp' | 'score'> {
+  return {
+    snippet: hit.snippet,
+    count: hit.count,
+    messageUuid: hit.messageUuid,
+    role: hit.role,
+    timestamp: hit.timestamp,
+    score: hit.score
+  }
 }
 
 function highlight(value: string, query: string): React.ReactNode {
@@ -39,7 +95,7 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
   const [input, setInput] = useState('')
   const query = input.trim()
   const [projects, setProjects] = useState<ProjectGroup[]>([])
-  const [matches, setMatches] = useState<Map<string, {snippet: string; count: number}>>(new Map())
+  const [matches, setMatches] = useState<Map<string, SearchHit[]>>(new Map())
   const [status, setStatus] = useState('读取会话…')
   const [selected, setSelected] = useState(0)
   const box = useRef<HTMLDialogElement>(null)
@@ -84,10 +140,15 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const hits = await window.cc.searchSessions(query)
+          const hits = await window.cc.searchSessions(query) as SearchHit[]
           if (stop) return
-          const found = new Map<string, {snippet: string; count: number}>()
-          for (const h of hits) found.set(h.sessionId, { snippet: h.snippet, count: h.count })
+          const found = new Map<string, SearchHit[]>()
+          for (const h of hits) {
+            if (!h?.sessionId) continue
+            const list = found.get(h.sessionId)
+            if (list) list.push(h)
+            else found.set(h.sessionId, [h])
+          }
           setMatches(found)
           setStatus('')
         } catch {
@@ -110,10 +171,22 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
       .filter(p => includes(p.project) || includes(p.cwd))
     const names: Hit[] = [], body: Hit[] = []
     for (const c of catalog) {
-      const match = matches.get(c.session.sessionId)
-      if (includes(c.session.title) || includes(c.project)) names.push({ ...c, ...match })
-      else if (match) body.push({ ...c, ...match })
+      const matched = uniqueHits(matches.get(c.session.sessionId) ?? [])
+      const preferScore = matched.some(hit => typeof hit.score === 'number')
+      const ordered = [...matched].sort((a, b) => compareHits(
+        { ...c, ...hitFields(a) },
+        { ...c, ...hitFields(b) },
+        preferScore
+      ))
+      if (includes(c.session.title) || includes(c.project)) {
+        const best = ordered[0]
+        names.push({ ...c, ...(best ? hitFields(best) : {}) })
+      } else {
+        for (const hit of ordered) body.push({ ...c, ...hitFields(hit) })
+      }
     }
+    const preferScore = body.some(hit => typeof hit.score === 'number')
+    body.sort((a, b) => compareHits(a, b, preferScore))
     return [...dirs, ...names, ...body]
   }, [catalog, query, matches, projects, aliases, recentIds, recentOnly, currentId])
 
@@ -139,11 +212,16 @@ export function Library({ aliases, onClose, onChoose, recentOnly, currentId }: {
         <div className="library-caption">{query ? T('{n} 项结果', { n: hits.length }) : T('最近会话')} <span>{T(status)}</span></div>
         <div className="library-list" role="listbox">
           {hits.map((h,i) => (
-            <button key={h.session?.sessionId || h.cwd} role="option" aria-selected={selected === i}
-              onClick={() => choose(h)} title={h.cwd}>
+            <button key={`${h.session?.sessionId || h.cwd}:${h.messageUuid ?? ''}:${h.snippet ?? ''}:${i}`} role="option" aria-selected={selected === i}
+              data-message-uuid={h.messageUuid} onClick={() => choose(h)} title={h.cwd}>
               <span>{highlight(h.session?.title || h.project, query)}</span>
               <small>{h.session ? h.project : T('项目')}{h.session?.archived && ' · ' + T('已归档')}{h.count ? ' · ' + T('{n} 条消息', { n: h.count }) : ''}</small>
-              {h.snippet && <div>{highlight(h.snippet, query)}</div>}
+              {h.snippet && (
+                <div className="library-snippet">
+                  {h.role && <b className={`library-role ${h.role}`}>{T(h.role === 'user' ? '用户' : '助手')}</b>}
+                  <span>{highlight(h.snippet, query)}</span>
+                </div>
+              )}
             </button>
           ))}
           {!hits.length && !status && <p>{T('没有匹配的项目或会话')}</p>}

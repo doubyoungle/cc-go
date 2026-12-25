@@ -69,7 +69,9 @@ npm run smoke:m2            # 无 GUI 集成：多轮/排队/运行时切换/附
 npm run smoke:m3            # 无 GUI 集成：权限建议 destinations / 总是允许 / 拒绝 / 子代理记录
 npm run check:ui            # GUI 自检（CDP，先 npm run build）：标题栏/设置/项目菜单/边框/输入框/状态行/输入建议/主题/诊断，当前 48 项
 npm run test:sync            # 会话分组回归（伪造 HOME）：正/反斜杠登记合并、开头被填 0 的 jsonl 仍归到正确项目
-npm test                    # 无 GUI 回归（17 套）：test:sync / test:delproj / test:delsess / test:restoresess / test:search / test:capabilities / test:updater / test:i18n / test:metrics / test:turnusage / test:thinking / test:hover / test:scopes / test:preview / test:toolbar / test:project-data / check:md
+npm test                    # 无 GUI 回归（28 套）：test:sync / test:sessiontree / test:eventfilter / test:effort / test:delproj / test:delsess / test:bulkops / test:bulkselect / test:compactcore / test:compactmap / test:compactrows / test:restoresess / test:search / test:loadfallback / test:capabilities / test:updater / test:i18n / test:metrics / test:turnusage / test:thinking / test:hover / test:wheel / test:scopes / test:preview / test:toolbar / test:project-data / test:preview-user / check:md
+npm run test:phase1         # 第一阶段无 GUI：SQLite 索引 / 增量同步 / 同步合并与接线 / FTS / 搜索排序与命中去重
+npm run test:phase1:ui      # 第一阶段界面验收（先 npm run build；隐藏 Electron + 合成数据）
 npm run icon                # 重新生成 build/icon.png、icon.ico、tray.png（零依赖）
 npm run dist:win            # 图标 + 构建 + NSIS 安装包（产物在 release/）
 ```
@@ -548,3 +550,130 @@ pm run build 通过、check:ui 全过；CDP 探针在打包渲染里打开历史
 - 🎚 **修复默认思考强度被 `maxEffortLevel` 顶成「最高」**（2026-12-25）：根因 —— SDK `Settings` 文档里 `effortLevel` 才是持久化的默认思考强度（low/medium/high/xhigh，用户可改），而 `maxEffortLevel` 只是**上限**（高于它的 `/effort` / `--effort` / 默认值会被 CLI 钳到它）；旧代码 `App.tsx` 在 `loadPreflight` 里把 `p.settings.maxEffortLevel` 直接 `setEffort`，把本机 `~/.claude/settings.json` 的 `maxEffortLevel: "max"` 当成了初始档位，同时完全没读 `effortLevel`。**改**：新增纯函数 `src/shared/effort.ts`（`EFFORT_LEVELS` / `isEffortLevel` / `isPersistedEffortLevel` / `clampEffort` / `normalizeEffort` / `parseModelEffortSettings` / `capabilityEfforts` / `resolveEffortPlan`）—— 默认值取自 `modelSettings.<模型>.effortLevel`（精确或去掉 `[1m]` 后缀的 key）→ 顶层 `effortLevel` → 回退 `high`；`maxEffortLevel`（per-model 优先，`max` 豁免顶层上限）只用于收窄可选档位并把默认/当前值向下钳制；模型能力表（`CLAUDE_CODE_MODEL_CAPABILITIES`）决定基础档位；`main/config.ts` 的 `readSettings` 增读 `effortLevel` 并解析 `modelSettings`（只留合法 `effortLevel` / `maxEffortLevel`，不带出其它字段），`shared/types.ts` 的 `SettingsSnapshot` 同步新增字段；`App.tsx` 删除「用 `maxEffortLevel` 设初始 effort」的逻辑，改用 `resolveEffortPlan` 生成默认与可选档位，并加一个 effect：每个预检结果只应用一次默认档位，之后只在模型能力/上限变化导致当前档位不可用时用 `normalizeEffort` 收敛（已启动的会话同时 IPC `setEffort`）。README 说明默认/上限语义。**测试**：新增 `npm run test:effort`（`scripts/test-effort.mjs`，20 项：用户场景 `effortLevel:high + maxEffortLevel:max` → 默认 high 而非 max、只设上限不设默认仍回退 high、上限 high/low 钳制默认可选项、能力表收敛、per-model 覆盖与 `max` 豁免、非法值忽略、`readSettings` 解析且不泄漏 apiKey），接入 `npm test`（27 → 28 套）。
   - **验证**：`npm run typecheck` 0 error、`node scripts/test-effort.mjs` → `TEST EFFORT OK`（20 项）、`npm test` 28 套全过、`npm run build` 通过、`npm run check:ui` → `CHECK UI OK`（真机 REPORT：`modelChip.level` 由「最高」变为「高」、`activeTick` 为「高」，模型支持的 5 档 `ticks` 仍齐全）。
 - 🎨 **重做「编辑历史消息 / 重新生成」分支对话框样式**（2026-12-25）：原 `BranchEditor` 只有裸 `<strong>` + 段落 + 原生按钮，视觉与应用的设置/确认弹窗割裂。改为与 `.modal` 体系一致的卡片式对话框：640px 圆角 24px 弹窗（`--ds-bg-elevated-opaque` + `--ds-shadow-dialog` + 模糊 scrim），带分支图标 + 标题/说明的头部与右上角关闭按钮（×）；正文含「提问内容」标签、码点字数统计（`{n} 字`）、大号聚焦态 textarea（`--ds-field-inset-bg`、聚焦 accent 描边 + 柔光环、可纵向拉伸）、附件不可带入提示（warning 底 + 回形针图标）、错误内联提示（error 底）；底部左侧快捷键提示「Ctrl + Enter 发送 · Esc 取消」，右侧「取消」与主按钮「在新分支发送」（`button.primary`，创建中显示「创建中…」并禁用）。交互增强：`Ctrl/Cmd + Enter` 发送、`Esc` 取消、点遮罩关闭（`pending` 时阻止）、提交中禁用输入与按钮、编辑时清除旧错误、`aria-labelledby` / `aria-busy` 标注。新增 i18n 词条「提问内容 / 输入要发送的提问内容… / Ctrl + Enter 发送 · Esc 取消」。**验证**：`typecheck` 0 error、`test:i18n` 通过（803 条）、`npm run build` 通过、`npm run check:branches` → `Branch checks passed`（编辑旧提问 + 重新生成分支两条链路仍通）、`npm run check:ui` → `CHECK UI OK`；实机 CDP/Electron 截图核对浅色/深色两套主题（弹窗 640×424、圆角 24px、textarea 高 204px / 圆角 12px、按钮「取消 / 在新分支发送」、字数 36 字、快捷键提示正常）。
+
+## Phase 1 验证记录（2026-12-26）· 外部会话增量同步 + Ctrl+K 正文搜索索引
+
+**交付与接线**
+
+- 搜索索引：新增 `src/main/searchIndex.ts`（`node:sqlite` 持久化增量索引、可选 FTS5 trigram）；`src/main/search.ts` 改为优先 SQLite，SQLite / 写入异常或运行时无 `node:sqlite` 时降级到内存 `(mtime, size)` 缓存；搜索前自动合并刷新，后台刷新用 `refreshSearchIndex()` 合并在飞请求并补跑一次。
+- 外部同步：新增 `src/shared/sessionSync.ts`（用户按原生 `uuid`、助手按 `uuid` + 文本/思考内容块 variant、工具按 `callId` 去重合并，`findExternalUserTurnIndex` 外部新用户轮次识别、`decideSessionSync`、`createDebouncedRunner`）与 `src/main/sessionSync.ts`（`IncrementalTranscriptReader`、`SessionSyncService`）；只读监听当前打开会话的 jsonl，不写会话文件，首次读取只建基线。
+- 接线：`src/main/index.ts` 启动后立即后台预热搜索索引（延迟 0）、项目目录变化时防抖 600 ms 刷新索引并通知 `SessionSyncService` / 侧栏；新增 IPC `sessions:watch` 与广播 `sessions:synced`；`src/preload/index.ts` 暴露 `watchSession` / `onSessionSynced`；`src/shared/types.ts` 给 `SessionSearchHit` 加消息级字段、给 `ChatItem` assistant 加原生 `uuid`、新增 `SessionSyncEvent`；`src/main/sessions.ts` 导出 `mapSessionMessages` / `findSessionFiles` 并写入 assistant 原生 `uuid`。
+- 渲染层：`App.tsx` 按会话 token 重挂监听，`decideSessionSync` 忽略切换竞态；本地 SDK 长驻（`startedRef`）时忽略无外部新用户轮次的自身写盘，只有 `findExternalUserTurnIndex` 判定存在外部新用户轮次才在空闲时从该轮次起增量应用并只清 `startedRef`（下次发送重新 resume，不停止正在运行的任务），忙 / 切换中暂存并在空闲后合并；同步只替换消息条目，保留输入草稿与阅读位置，侧栏刷新保留已加载分页；`Library.tsx` 支持同一会话多条命中、角色标记、按 `score` / 时间排序与 `data-message-uuid`；`ThreadSearch.tsx` 打开后按 `messageUuid` 定位并高亮、居中目标消息（找不到时回退关键词），`library.css` 新增角色徽标与目标行样式。
+- 测试脚本：新增 `scripts/test-search-sqlite.mjs`、`scripts/test-sync-incremental.mjs`、`scripts/test-sync-merge.mjs`、`scripts/test-sync-wiring.mjs`、`scripts/test-fts.mjs`、`scripts/test-jump-search.mjs`、`scripts/test-phase1-ui.cjs`；`package.json` 新增 `test:searchsqlite` / `test:syncinc` / `test:syncmerge` / `test:syncwiring` / `test:fts` / `test:jump`，`test:phase1` 串联以上 6 个无 GUI 纯测试，`test:phase1:ui` 单独跑界面验收。
+
+**SQLite 路径与明文缓存**
+
+- 路径：`~/.claude/cc-go/search-index.sqlite`（`searchDbPath()` = `path.join(os.homedir(), '.claude', 'cc-go', 'search-index.sqlite')`），每次调用实时取当前用户主目录；切换 `HOME` / `USERPROFILE` 时索引库天然隔离，不会串用户。
+- 明文缓存：`messages` 表保存 `body` 与 `body_lower`（大小写折叠后的明文正文）、`message_uuid` / `role` / `timestamp` / `session_id` / `file_path` / `line_start` / `pending`；`files` 表记录 `size` / `mtime_ms` / `ino` / `offset` / `head_hash` / `tail_hash`（前缀与尾部各取 4 KB 做 SHA-256，`PREFIX_SAMPLE = 4096`）。这是由 `~/.claude/projects/*/*.jsonl` 可重建的本地明文缓存，不是加密存储。
+- 增量与一致性：每文件按字节 `offset` 只读新增部分；读取后用 `stat` 校验文件未在读取期间变化，变化则回滚本次事务并保留旧记录下次重试；文件截断 / 替换 / 同长度替换 / inode 变化时清空该文件旧消息重建；删除会话文件后下一次刷新清理 `messages` 与 `files`。末尾未写完的半行不推进 offset，下次补全；无尾换行的完整 JSON 会标记 `pending = 1`，补换行后再删 pending 重读避免重复。
+- 清理与重建：退出 CC Go 后删除 `~/.claude/cc-go/search-index.sqlite`（及可能存在的 `-journal` / `-wal` / `-shm`），下次启动后台刷新或搜索时自动重建；`resetSearchIndex()` / `resetSqliteSearchIndex()` 清空内存缓存并删除当前用户索引库与旁路文件（测试用临时 HOME 调用后清理）。schema `user_version = 2`：旧库（v1）原地保留数据并补建 FTS 后只 rebuild 一次，后续打开不重复 rebuild；比当前程序更新的版本先 drop 表后重建；无 fts5 环境清掉触发器保留 `instr` 路径，恢复支持后自动补建虚表并 rebuild。
+
+**短词降级与检索语义**
+
+- 只索引 user / assistant 行里的 `text` 正文（字符串 content 或 type=`text` 的内容块）；思考、工具入参、工具结果不索引，含纯 `tool_result` 的行在 `JSON.parse` 前预过滤。
+- 支持 FTS5 trigram 时，长度 ≥ 3 个 Unicode 字符且不含 NUL 的查询走 `messages_fts MATCH` 短语（双引号转义为两个双引号）+ `instr` 精确子串复核；**少于 3 个字符**（如中文双字词「你好」、单字）自动退回 `messages` 表的 `instr(body_lower, ?)` 全表扫描，仍按字面子串匹配；FTS 查询抛错也退回 `instr`。
+- 无 `fts5 / trigram` 时索引库不保留虚表 / 触发器；运行时没有 `node:sqlite` 时退回内存 `(mtime, size)` 缓存路径，不创建 SQLite 索引库。相关性按命中次数、大小写完全一致加分、用户提问略优先汇总，每会话取最佳命中消息与前后 35 / 70 字符片段。
+- 边界：只扫描当前用户 `~/.claude/projects/<项目>/*.jsonl`；不做云端同步或跨用户共享；原始转录已损坏的部分无法从缓存恢复；内存路径同样会跳过读取中断的文件内容（下次重读）。
+
+**外部同步边界**
+
+- 只监听当前打开的会话文件，自动发现时先按 `ref.dir` 编码目录查找，找不到再扫全部项目目录；监听事件带 `token` 与内部 `generation`，切换会话后旧异步检查丢弃。
+- 首次读取原 JSONL 只建立基线，不推送 `snapshot`（历史消息由 SDK / `loadMessages` 加载）；打开时文件尚不存在、打开期间新建时首次内容推送 `snapshot`。增量追加只读新增字节；末尾半行等待补全；截断 / 替换 / inode 变化 / 同大小改 mtime / mtime 回退 / 完整行损坏 / 读取中断回退全量读取并推送 `snapshot`（带 `fallback`，内容无变化时不推送）；追加改写了已有条目（如 `tool_result` 回填 / 同一 assistant 消息合并）时推送 `snapshot`；文件删除 / 移动时释放读取器，后续文件变化重新发现；`dispose()` 后不再推送。
+- 渲染层策略：会话或 token 不匹配 `ignore`；本地 SDK 长驻（`startedRef`）时无外部新用户轮次的自身写盘（含快照）`ignore`，出现外部新用户轮次时空闲 `apply`（从该轮次起增量应用，随后只清 `startedRef` 让下次发送重新 resume，绝不强停任务），本地忙或切换中 `defer` 并在空闲后按 `coalesceSessionSyncEvents` 合并；非 SDK 忙 / 切换中同样 `defer`；合并时用户按 `uuid` 覆盖、助手按 `uuid` + 文本 / 思考内容块 variant 保留同 `uuid` 多块、工具按 `callId` 更新，非唯一键条目追加；快照相同内容保持原数组引用；同步只动消息列表，不清草稿、不改当前会话 id，阅读位置在应用前记住、应用后恢复。
+
+**验证状态（只记录实际运行结果）**
+
+| 检查 | 结果 |
+|---|---|
+| `npm run test:searchsqlite`（最终验收实跑，合成临时 HOME） | **18/18**，`TEST SEARCH SQLITE OK`（中文 / 代码子串、思考与工具不入索引、≥3 字 FTS 路径、相关性排序、增量追加、半行、无尾换行、截断与同长度替换、删除清理、持久化、用户目录隔离、`refreshSearchIndex` 并发、无 SQLite 降级不建库） |
+| `npm run test:syncinc`（最终验收实跑，合成临时 HOME） | **23/23**，`TEST SYNC INCREMENTAL OK`（首次只建基线、reader 全量 / 增量 / 不重读，append / snapshot，半行，tool_result 回填 snapshot，截断与坏行回退，自动发现，切换竞态，dispose） |
+| `npm run test:syncmerge`（最终验收实跑） | **36/36**，`TEST SYNC MERGE OK`（同 uuid 多内容块保留、外部新用户轮次识别、SDK 长驻 / 忙时 / 切换中决策、忙时暂存合并、防抖执行器） |
+| `npm run test:syncwiring`（最终验收实跑） | **19/19**，`TEST SYNC WIRING OK`（消息级搜索字段、启动 / 文件变化刷新接线、`sessions:watch` / `sessions:synced`、首次只建基线、外部轮次只重置 `startedRef`、同步保留草稿与阅读位置、列表分页保留） |
+| `npm run test:fts`（最终验收实跑） | **13/13**，`TEST FTS INDEX OK`（FTS 建表与触发器、MATCH 转义、≥3 字与中文短词回退、增量 / 替换 / 删除同步、v1→v2 迁移只 rebuild 一次、假阳性 `instr` 复核、无 FTS 回退与恢复重建） |
+| `npm run test:jump`（最终验收实跑） | **7/7**，`TEST JUMP SEARCH OK`（按 `score` / 时间排序、时间戳缺失回退 `lastModified`、同一消息去重、角色与片段保留、比较不改写原对象） |
+| `npm run typecheck`（最终验收实跑） | **通过（exit 0）**，`typecheck:node` 与 `typecheck:web` 均 0 error |
+| `npm run test:phase1`（最终验收实跑） | **通过（exit 0）**，串行跑完 `test:searchsqlite` → `test:syncinc` → `test:syncmerge` → `test:syncwiring` → `test:fts` → `test:jump`，全部输出 `TEST ... OK` |
+| `npm run test:search`（最终验收实跑） | **通过（exit 0）**，`TEST SEARCH INDEX OK`（13/13） |
+| `npm run test:loadfallback`（最终验收实跑） | **通过（exit 0）**，`TEST SESSION LOAD FALLBACK OK`（5/5） |
+| `npm run test:i18n`（最终验收实跑） | **通过（exit 0）**，`TEST I18N OK`（10/10，扫描 805 条文案） |
+| `npm run build`（最终验收实跑） | **通过（exit 0）**，生成 `out/main/index.js`、`out/preload/index.mjs`、`out/renderer` |
+| `npm run test:phase1:ui`（最终验收实跑，先 build，隐藏运行本地 Electron） | **通过（exit 0）**，输出 `Phase 1 UI checks passed`：隐藏窗口加载 `out/renderer`，只通过回环 HTTP 与 mock `window.cc` 使用合成数据（临时 `userData`，不 import `out/main`、不碰 `~/.claude`、不启动真实代理 / 网络）；断言外部 `append` 同步新增消息并保留输入框与 localStorage 草稿，`Ctrl+K` 命中按 `messageUuid` 定位重复词第二条（高亮并滚动可见，不落在第一条），最后 `startAgent` / `sendPrompt` 调用均为 0 |
+| `git diff --check`（最终验收实跑） | **通过（exit 0）**；仅输出工作区既有 `src/main/search.ts` 的 LF→CRLF 提示，无空白错误 |
+
+## Phase 2 开发记录（2026-12-26）· 正文优先与工具过程渐进展开
+
+**范围与约束**
+
+- 参考 OpenChamber 的「正文为主、工具过程渐进展开」阅读体验，在保留 Claude 原生结构（用户 / 助手 / 工具 / 思考 / 通知 / 轮次摘要的原始条目顺序，原生 `uuid` 与工具 `callId`，工具结果与失败状态，轮次边界）的前提下重做会话时间线与工具详情展示；不改变主进程会话读取、搜索索引与第一阶段外部同步协议。
+- 仅使用现有 `node_modules` 与合成数据，不安装依赖、不改锁文件、不读取真实用户会话或凭证。界面新增文案使用 `T('中文键')`（`i18n/parts/app.ts`、`misc.ts` 已补对应英文条目，后续统一核对字典）；样式只引用现有主题变量，并适配窄屏。
+- 只读 / 纯前端呈现：不改写会话 JSONL，不新增代理或网络行为；第二阶段 UI 验收尚未完成，本文只记录验收方法，不计为通过项。
+
+**时间线与正文为主（`src/renderer/src/conversation.css`、`App.tsx`、`Markdown.tsx`）**
+
+- 用户消息改为右侧气泡（`.row.user` + `.user-stack` / `.bubble`），助手正文不再套大卡片，直接按 Markdown 排版；`.message-actions` 低干扰操作只在悬停、聚焦时显现，触屏（`hover: none`）半透明常显，显隐不改变布局。
+- 历史行与流式行区分：`data-timeline-state="history|streaming"`；流式助手行带 `.is-streaming`、`streaming-status`（“生成中…”圆点 + 文案），完成前不挂复制 / 重新生成操作；完成后才出现操作组与用量胶囊。
+- `MessageRow` / `UserRow` 导出并保持 `React.memo`；分支入口改成稳定回调 `openBranchEdit` + 原始 `branchPrompt` / `branchRetry`，流式更新时历史行不再收到新的内联回调；`TimelineRun`、`TimelineSummary`、`TimelineQuestionRail` 使用 `memo` 与 `sameItemRefs` / `questionItemsRef`，仅末尾正在变化的行重渲染。
+- 长对话保留 `content-visibility: auto` 与按行类型的 `contain-intrinsic-size`；流式行、查找命中行（`:has([data-find-target])`）和键盘焦点行强制完整渲染，行仍留在 DOM 中，查找 / 问题导航 / 按索引恢复阅读位置不变。
+- `Markdown.tsx` 抽出静态 `REMARK_PLUGINS` / `REHYPE_PLUGINS` / 组件映射；流式输出用 `useDeferredValue` 合并高频更新（未传 `streaming` 时按 350 ms 静默窗口自动识别），输出 `.md-streaming`、`data-streaming`、`aria-busy`；不启用 raw HTML，链接拦截 `javascript:` / `data:` / `vbscript:` 后交给系统浏览器，离线导出图片降级为替代文字。`markdown.css` 适配窄屏表格 / 代码块、长代码折叠渐隐与流式光标，并遵循 `prefers-reduced-motion`。
+
+**活动摘要与工具过程（`activityGroups.ts`、`Reading.tsx`、`activity.css`）**
+
+- `readingRows` 只把**连续 2 个及以上工具调用**（可夹纯思考）折叠为执行组；单个工具、带正文的助手消息、通知、用户消息、轮次边界一律原样保留。
+- 新增 `activityGroups.ts`：`toolCategory` 将工具归为「探索 / 修改 / 运行 / 联网 / 子代理 / 其他」（`TodoWrite` 归其他、`WebSearch` 归联网优先于探索）；`segmentActivity` 只合并相邻同类活动，纯思考附着在相邻工具段（开头思考并入随后工具段，整段纯思考才单独成段），正文 / 通知 / 轮次边界单独标记 `boundary` 且绝不并入活动摘要；段 key 由首条目的 `callId` / `id` 稳定推导，流式追加保持不变；`segmentSummary` / `summarizeSegments` 输出中文摘要，`activeActivity` / `describeToolActivity` / `runningActivityLabel` 生成“执行中：正在…”的当前活动文案。
+- `ExecutionRun`：完成态默认折叠（`aria-expanded="false"`）且不挂载子条目（按需展开），执行中默认展开；摘要按钮带 `data-activity-summary`、语义摘要、`run-progress` 当前活动（`data-active-call-id` / `data-active-tool`）、失败徽标 `run-error` / `has-error`、非运行态未返回提示「有调用未返回」；用户手动展开 / 收起优先于运行态默认值（`resolveRunExpanded`）。展开后按原始顺序渲染，并套语义分段标题（`data-activity-kind` / `data-activity-key`），失败段单独提示。
+- `activity.css` 使用主题变量实现摘要换行、当前活动脉冲、失败红色徽标、段标题色点与窄屏（≤560px）自动换行；`prefers-reduced-motion` 关闭动画。
+
+**工具卡片 / 文件差异 / 轮次摘要（`ToolCard.tsx`、`FileDiff.tsx`、`TurnSummary.tsx`、`tool-details.css`）**
+
+- `ToolCard` 默认单行摘要（工具名、目标、变更行数、完成 / 运行中… / 失败状态），点击才展开输入 / 结果 / 差异；多行命令与 URL 压成单行截断，`Read` 摘要含偏移与条数，`Task` 摘要含子代理类型与描述；失败卡默认折叠但红色边框、左侧强调线、失败状态和错误结果展开可见；结果区新增“复制”，`Task` 子线程仍按需加载。
+- `FileDiff` 新增复制 diff（统一格式）与 `.tool-diff` / `.diff-failed` 样式，默认截断 200 行并提供展开剩余行；`ToolPreview` 仍保留权限弹窗所需的命令 / 差异 / 子代理预览。
+- `TurnSummary` 折叠态头部紧凑展示文件数、`+ / −` 累计、工具调用次数、失败 / 无结果、耗时、输入 / 输出 token（`k` / `M` 缩写）与费用，并保留复制摘要；展开后才挂载 `turn-details`（文件变更、测试与构建命令、失败记录、完整用量），其中文件差异以 `limit={160}` 渲染。`tool-details.css` 统一工具卡、差异、摘要与窄屏（≤640px）样式。
+
+**阅读位置 / 滚动 / 外部同步衔接（`useReadingPosition.ts`、`App.tsx`、`test-sync-wiring.mjs`）**
+
+- 新增纯函数 `scrollFollowAfterMove` / `markFreshAfterItems` / `anchorScrollCorrection`：真实向上滚轮意图认领或主动上移立即停止贴底跟随（即使仍在 36 px 阈值内），折叠把 `scrollTop` 夹到底部时不误停；贴底时恢复跟随并清除「有新内容」；恢复旧书签仅在书签不贴底时点亮提示。
+- `prepare(id, keepFresh = false)` 新增 `keepFresh`：同步应用新内容时 `App.tsx` 调用 `reading.prepare(view.sessionId, true)`，保留用户上滚后现有的「有新内容」状态（不因同步清掉提示），切换会话仍清空 fresh 与 `seen` 基线；`App.tsx` 同步路径只替换消息条目，仍保留草稿与阅读位置。
+- 「有新内容」底部按钮通过 `data-fresh` 与文案 `T('有新内容')` 显示；点击回到底部重置 fresh 并同步 `lastTop`。真实用户点击展开 / 收起（工具卡、摘要、执行组、思考行）时按被点击行锚定视口，程序化恢复与「全部展开 / 折叠」不改滚动；展开把底部推远时停止自动跟随。历史恢复用 rAF + `ResizeObserver` + 600 ms 兜底对齐，`content-visibility` 懒布局下仍保持位置。
+- 更新 `scripts/test-sync-wiring.mjs`：原 `reading.prepare(view.sessionId)` 字面量断言已过时，改为严格匹配 `reading.prepare(view.sessionId, true)`，并同时断言 `useReadingPosition.ts` 的 `prepare(id, keepFresh = false)` 与 `if (!keepFresh) setFreshState(false)`，验证「同步保留 fresh 提示」的新语义（未放宽断言，检查数仍为 19）。
+
+**窄屏与主题**
+
+- 新增 / 调整 `conversation.css`（≤720 / ≤480px）、`activity.css`（≤560px）、`tool-details.css`（≤640px）、`markdown.css`（≤640px）的窄屏规则；所有颜色走现有主题 / 语义变量，支持浅色 / 深色与 `prefers-reduced-motion`。
+- `App.tsx` 增加 ≤700px 窄屏断点：侧栏自动收起为浮层状态，标题栏按钮切换浮层，点遮罩 / `Esc` / 选择或新建会话后收起；宽屏 `sidebarOpen` 偏好不被窄屏改写，回到宽屏恢复原状态。
+
+**测试与接线**
+
+- `package.json` 新增 `test:phase2`（`node scripts/test-reading.mjs && node scripts/test-activity.mjs && node scripts/test-timeline.mjs && node scripts/test-tool-details.mjs`）与 `test:phase2:ui`（`electron scripts/test-phase2-ui.cjs`）；新增 `scripts/test-activity.mjs`（活动分类、分段、摘要、当前活动、执行组 SSR，34 项）、`scripts/test-timeline.mjs`（阅读 / 滚动纯函数、时间线行渲染、memo 约束、CSS 约束，14 项）、`scripts/test-tool-details.mjs`（工具卡 / 差异 / 轮次摘要 / Markdown，21 项）与 `scripts/test-phase2-ui.cjs`（第二阶段界面验收脚本，见下）。
+
+**第二阶段界面验收方法（进行中，尚未计为通过）**
+
+- 先执行 `npm run build`，再运行 `npm run test:phase2:ui`（等价于 `.\node_modules\.bin\electron.cmd scripts\test-phase2-ui.cjs`）。
+- 脚本启动隐藏的本地 Electron 窗口加载 `out/renderer`，通过回环 HTTP 与 mock 的 `window.cc` 注入合成数据（临时 `userData`，不 import `out/main`、不读取 `~/.claude`、不启动真实代理或网络请求，最后断言 `startAgent` / `sendPrompt` 调用均为 0）。
+- 计划验收项：助手正文默认可见且完成态工具组折叠；活动摘要为语义文本并按原生顺序排列；失败在折叠态可见；摘要展开 / 收起按顺序显示工具详情，工具结果与失败输出可展开；上滚后收到外部追加不强制拉到底部且保留输入框与 localStorage 草稿；430×860 窄屏展开全部工具时页面无横向溢出；输出 `out/test/phase2-wide.png` 与 `out/test/phase2-narrow.png` 截图。当前只记录方法，验收结果待实跑后补充。
+
+**验证状态（只记录实际运行结果）**
+
+| 检查 | 结果 |
+|---|---|
+| `npm run test:phase1`（本代理实际运行，2026-12-26） | **通过（exit 0）**，`test:searchsqlite`（18/18）→ `test:syncinc`（23/23）→ `test:syncmerge`（36/36）→ `test:syncwiring`（19/19，含更新后的 `prepare(view.sessionId, true)` keepFresh 语义断言）→ `test:fts`（13/13）→ `test:jump`（7/7），全部输出 `TEST ... OK` |
+| `npm run test:phase2`（本代理实际运行，2026-12-26） | **通过（exit 0）**：`Reading tests passed`、`TEST ACTIVITY OK (34/34)`、`TEST TIMELINE OK`（14/14）、`TEST TOOL DETAILS OK`（21/21） |
+| `npm run typecheck`（已确认通过） | **通过（exit 0）**，`typecheck:node` 与 `typecheck:web` 均 0 error |
+| `npm run test:wheel`（已确认通过） | **通过（exit 0）** |
+| `npm run test:turnusage`（已确认通过） | **通过（exit 0）** |
+| `npm run test:thinking`（已确认通过） | **通过（exit 0）** |
+| `npm run check:md`（已确认通过） | **通过（exit 0）** |
+| `npm run build`（已确认通过） | **通过（exit 0）** |
+| `npm run test:phase1:ui`（已确认通过） | **通过（exit 0）**，隐藏 Electron + 合成数据 + mock IPC，不读取真实会话 |
+| `npm run test:phase2:ui`（第二阶段界面验收） | **进行中**，本文只记录方法，尚未计为已验证项 |
+
+**最终 UI 验收记录（2026-12-26）**
+
+- 先执行 `npm run build`，再运行 `npm run test:phase2:ui`（仅用现有 `node_modules`、合成数据与 mock IPC，临时 `userData`，未读取真实会话/凭证、未启动真实代理、未改锁文件）：控制台真实输出 `Phase 2 UI checks passed (wide 2882x1802 306235B, narrow 862x1722 173525B)`，exit 0。
+- 验收覆盖：正文默认可见、完成态工具组折叠、活动摘要语义与原生顺序、失败折叠态可见、工具结果/失败输出可展开、上滚后外部追加保留阅读位置与草稿、长代码块默认折叠并可经对话内查找展开居中、窄屏无横向溢出、侧栏开关后 `.chat` 至少占视口 90% 且正文可读；截图输出 `out/test/phase2-wide.png` 与 `out/test/phase2-narrow.png`。
+- 本次验收未修改产品代码，未放宽任何断言。
+
+**check:developer 回归修复记录（2026-12-26）**
+
+- 失败定位：第二阶段 `ExecutionRun` 完成态默认折叠且折叠时不挂载子条目，旧脚本在 `q('.run-toggle').click()` 同一 tick 立即 `qa('.tool-head')`，此时工具卡尚未挂载，列表为空，随后查询 `.tool-head .change-count` 命中 `null` 导致 `executeJavaScript` 抛出通用错误（`Script failed to execute...`）。属测试脚本对旧版「工具卡常驻 DOM」的假设过时，不是产品回归。
+- 修改 `scripts/check-developer.cjs`：新增 `waitFor` 轮询（50 ms，超时 3 s，保留最后错误），点击 `.run-toggle` 后先等待 `.run-steps .row.tool` 下 3 个 `.tool-head` 挂载，再点击 `.run-steps .tool-head` 展开，并等待 3 个 `.tool-body .file-change` 挂载后才继续原断言；等待选择器适配新的 `.run-steps .row.tool` 层级。原有断言、期望数值与后续点击顺序全部保留（58 行代码、`+2 −2`、`无原文`、`未应用`、290 行差异、2 个 `diff-pair .add`、文件未被改写）。
+- 验证：仅使用现有 `out` 构建与脚本自带合成 mock IPC，未重新安装依赖、未改锁文件、未读取真实会话或凭证；执行 `npm run check:developer`（PowerShell）实际输出 `Developer UI checks passed`，exit 0。

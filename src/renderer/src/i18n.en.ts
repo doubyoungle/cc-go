@@ -21,6 +21,7 @@ const BASE: Record<string, string> = {
   '收起侧栏 (Ctrl+B)': 'Collapse sidebar (Ctrl+B)',
   '展开侧栏 (Ctrl+B)': 'Expand sidebar (Ctrl+B)',
   '切换侧栏': 'Toggle sidebar',
+  '关闭侧栏': 'Close sidebar',
   '新会话 (Ctrl+N)': 'New session (Ctrl+N)',
   '新会话': 'New session',
   '会话内查找 (Ctrl+F)': 'Find in conversation (Ctrl+F)',

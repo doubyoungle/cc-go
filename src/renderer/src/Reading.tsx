@@ -1,8 +1,27 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Children, Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
 import { T } from './i18n'
+import {
+  activeActivity,
+  activityItemKey,
+  resolveRunExpanded,
+  runningActivityLabel,
+  segmentActivity,
+  segmentSummary,
+  summarizeSegments
+} from './activityGroups'
+import './activity.css'
 
-type Run = { kind: 'run'; id: number; callId: string; parts: ChatItem[]; tools: number; thoughts: number; failed: number; pending: boolean }
+export type Run = {
+  kind: 'run'
+  id: number
+  callId: string
+  parts: ChatItem[]
+  tools: number
+  thoughts: number
+  failed: number
+  pending: boolean
+}
 
 // Only consecutive execution steps belong together. Never fold a reply, notice or turn boundary.
 export function readingRows(items: ChatItem[]): (ChatItem | Run)[] {
@@ -34,23 +53,83 @@ export function readingRows(items: ChatItem[]): (ChatItem | Run)[] {
 }
 
 export function ExecutionRun({ run, live, children }: {
-  run: Run; live: boolean; children: React.ReactNode
+  run: Run; live: boolean; children?: React.ReactNode
 }): React.JSX.Element {
   const [chosen, setChosen] = useState<boolean>()
   const running = live && run.pending
-  const expanded = chosen ?? running
+  const expanded = resolveRunExpanded(chosen, running)
+  const segments = useMemo(() => segmentActivity(run.parts), [run.parts])
+  const summary = useMemo(() => summarizeSegments(segments), [segments])
+  const active = useMemo(() => activeActivity(run.parts), [run.parts])
+  const childList = Children.toArray(children)
+  const aligned = childList.length === run.parts.length
+  const state = running ? 'running' : run.failed > 0 ? 'failed' : run.pending ? 'incomplete' : 'done'
+  const activeTool = active.tool
+
   return (
-    <div className="execution-run">
-      <button className="run-toggle" data-call-id={run.callId} aria-expanded={expanded} onClick={() => setChosen(!expanded)}>
+    <div
+      className={`execution-run activity-run activity-${state}${run.failed > 0 ? ' has-error' : ''}${running ? ' is-running' : ''}`}
+      data-run-state={state}
+    >
+      <button
+        type="button"
+        className="run-toggle activity-summary"
+        data-call-id={run.callId}
+        data-activity-summary=""
+        aria-expanded={expanded}
+        onClick={() => setChosen(!expanded)}
+      >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d="M6 3.5 10.5 8 6 12.5" />
         </svg>
-        {T('{n} 次工具调用', { n: run.tools })}{run.thoughts > 0 && ' · ' + T('{n} 段思考', { n: run.thoughts })}
-        {running && <span className="run-progress">{T('执行中…')}</span>}
+        <span className="activity-summary-text">{summary || T('{n} 次工具调用', { n: run.tools })}</span>
+        {running && (
+          <span
+            className="run-progress"
+            role="status"
+            aria-live="polite"
+            data-active-call-id={activeTool?.callId}
+            data-active-tool={activeTool?.name}
+          >
+            <span className="run-pulse" aria-hidden="true" />
+            <span className="run-activity">{runningActivityLabel(active.text)}</span>
+          </span>
+        )}
         {run.failed > 0 && <span className="run-error">{T('{n} 次失败', { n: run.failed })}</span>}
         {!live && run.pending && <span className="run-error">{T('有调用未返回')}</span>}
       </button>
-      <div className="run-steps" hidden={!expanded}>{children}</div>
+      {expanded && (
+        <div className="run-steps">
+          {aligned ? segments.map((segment) => {
+            const label = segmentSummary(segment)
+            const activeSegment = running && activeTool ? segment.items.includes(activeTool) : false
+            return (
+              <section
+                key={segment.key}
+                className={`activity-segment activity-segment-${segment.kind}${segment.failed > 0 ? ' has-error' : ''}${activeSegment ? ' is-active' : ''}`}
+                data-activity-kind={segment.kind}
+                data-activity-key={segment.key}
+              >
+                {label && (
+                  <div className="activity-segment-head">
+                    <span className="activity-segment-title">{label}</span>
+                    {segment.failed > 0 && (
+                      <span className="activity-segment-error">{T('{n} 次失败', { n: segment.failed })}</span>
+                    )}
+                  </div>
+                )}
+                <div className="activity-segment-items">
+                  {segment.items.map((part, offset) => (
+                    <Fragment key={activityItemKey(part)}>
+                      {childList[segment.start + offset]}
+                    </Fragment>
+                  ))}
+                </div>
+              </section>
+            )
+          }) : children}
+        </div>
+      )}
     </div>
   )
 }

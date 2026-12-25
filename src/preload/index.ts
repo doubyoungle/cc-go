@@ -21,6 +21,7 @@ import type {
   SessionDeleteResult,
   SessionRef,
   SessionRestoreResult,
+  SessionSyncEvent,
   SessionUsage,
   SessionUsageScopes,
   StartAgentInput,
@@ -41,6 +42,13 @@ const api: CcApi = {
   openSource: (file, editor) => ipcRenderer.invoke('code:open', file, editor),
   saveConversation: (title, html) => ipcRenderer.invoke('sessions:saveHtml', title, html),
   loadMessages: (ref: SessionRef): Promise<ChatItem[]> => ipcRenderer.invoke('sessions:messages', ref),
+  watchSession: (ref: (SessionRef & { token?: number }) | null): Promise<void> =>
+    ipcRenderer.invoke('sessions:watch', ref),
+  onSessionSynced: (cb: (event: SessionSyncEvent) => void) => {
+    const listener = (_event: unknown, payload: SessionSyncEvent): void => cb(payload)
+    ipcRenderer.on('sessions:synced', listener)
+    return () => ipcRenderer.removeListener('sessions:synced', listener)
+  },
   loadUsage: (ref: SessionRef): Promise<SessionUsage> => ipcRenderer.invoke('sessions:usage', ref),
   loadUsageScopes: (ref: SessionRef): Promise<SessionUsageScopes> =>
     ipcRenderer.invoke('sessions:usage-scopes', ref),

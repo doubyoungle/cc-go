@@ -42,6 +42,15 @@ app.once('browser-window-created',(_,win)=>{
   ipcMain.handle('app:copyText',(_,text)=>{copied=text})
   wc.once('did-finish-load',async()=>{
     const run=fn=>wc.executeJavaScript('('+fn+')()')
+    const waitFor=async(check,timeout=3000)=>{
+      const start=Date.now()
+      let last
+      while(Date.now()-start<timeout){
+        try{if(await check())return}catch(err){last=err}
+        await wait(50)
+      }
+      throw last||new Error('Timed out waiting for rendered UI')
+    }
     try {
       await wait(950)
       await run(()=>{window.q=s=>document.querySelector(s);window.qa=s=>[...document.querySelectorAll(s)];q('.session-main').click()})
@@ -66,7 +75,16 @@ app.once('browser-window-created',(_,win)=>{
       assert.equal(await run(()=>q('.code-dialog[open] pre').textContent),code)
       await run(()=>q('.code-dialog .code-full').click())
       await wait(180)
-      await run(()=>{q('.run-toggle').click();qa('.tool-head').forEach(b=>b.click())})
+      await run(()=>q('.run-toggle').click())
+      await waitFor(()=>run(()=>{
+        const rows=qa('.run-steps .row.tool')
+        return rows.length===3&&rows.every(row=>!!row.querySelector('.tool-head'))
+      }))
+      await run(()=>qa('.run-steps .tool-head').forEach(b=>b.click()))
+      await waitFor(()=>run(()=>{
+        const rows=qa('.run-steps .row.tool')
+        return rows.length===3&&rows.every(row=>!!row.querySelector('.tool-body .file-change'))
+      }))
       await wait(300)
       assert.equal(await run(()=>q('.tool-head .change-count').textContent),'+2 −2')
       assert.ok(await run(()=>q('[data-call-id="write"] .file-change').textContent.includes('无原文')))

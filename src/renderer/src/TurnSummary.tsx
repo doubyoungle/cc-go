@@ -3,6 +3,7 @@ import type { ChatItem, TurnMetrics } from '../../shared/types'
 import { FileDiff, fileChange } from './FileDiff'
 import { T } from './i18n'
 import { CopyMessage } from './Reading'
+import './tool-details.css'
 
 type Tool = Extract<ChatItem, { kind: 'tool' }>
 type Result = Extract<ChatItem, { kind: 'result' }>
@@ -77,14 +78,24 @@ export function summarizeTools(tools: Tool[]) {
   }
 }
 
+function durationLabel(m: TurnMetrics): string | null {
+  if (m.durationMs === undefined) return null
+  const s = Math.round(m.durationMs / 1000)
+  const min = Math.floor(s / 60)
+  const time = min ? T('{m} 分 {s} 秒', { m: min, s: s % 60 }) : T('{s} 秒', { s })
+  return m.history ? T('约 {time}', { time }) : time
+}
+
+function compactTokens(n: number): string {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M'
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
+  return String(n)
+}
+
 function usage(m: TurnMetrics): string[] {
   const fields: string[] = []
-  if (m.durationMs !== undefined) {
-    const s = Math.round(m.durationMs / 1000)
-    const min = Math.floor(s / 60)
-    const time = min ? T('{m} 分 {s} 秒', { m: min, s: s % 60 }) : T('{s} 秒', { s })
-    fields.push(m.history ? T('约 {time}', { time }) : time)
-  }
+  const time = durationLabel(m)
+  if (time) fields.push(time)
   if (m.inputTokens !== undefined) fields.push(T('输入（含缓存）{n} tokens', { n: m.inputTokens.toLocaleString() }))
   if (m.outputTokens !== undefined) fields.push(T('输出 {n} tokens', { n: m.outputTokens.toLocaleString() }))
   if (m.costUsd !== undefined) fields.push(T('SDK 报告费用 ${cost}', { cost: m.costUsd.toFixed(4) }))
@@ -108,7 +119,7 @@ function FileDetails({file}: {file:FileEntry}): React.JSX.Element {
       const change = fileChange(t.name, t.input as Record<string, unknown>, t.patch)
       return change && <details key={t.callId} open={file.tools.length===1}>
         <summary>{T('第 {n} 次 · {tool}', { n: i+1, tool: t.name })}</summary>
-        <FileDiff file={file.path} change={change} />
+        <FileDiff file={file.path} change={change} limit={160} />
       </details>
     })}
   </div>
@@ -120,6 +131,8 @@ export function TurnSummary({ item, tools }: { item:Result; tools:Tool[] }): Rea
   const data = useMemo(() => summarizeTools(tools),[tools])
   const {files,failures,checks,unknown,missing} = data
   const metrics = usage(item.metrics ?? {})
+  const m = item.metrics
+  const duration = durationLabel(item.metrics ?? {})
   const status = item.metrics?.interrupted ? T('已中断') : item.isError ? item.text : T('本轮摘要')
   const totals = files.length ? T('{n} 个文件', { n: files.length }) : ''
   const hasStats = files.some(f => f.tools.length > f.unknown)
@@ -129,15 +142,18 @@ export function TurnSummary({ item, tools }: { item:Result; tools:Tool[] }): Rea
     unknown && T('{n} 次缺少补丁，未计入行数', { n: unknown }),...checks,...failures.map(t => T('{name} 失败', { name: t.name }))].filter(Boolean).join('\n')
   return <div className="turn-summary">
     <div className="turn-heading">
-      <button aria-expanded={open} className="turn-toggle" onClick={() => setOpen(!open)}>
-        <span>{open ? '▾' : '▸'}</span>
+      <button type="button" aria-expanded={open} className="turn-toggle" onClick={() => setOpen(!open)}>
+        <span className="turn-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
         <strong className={item.isError ? 'bad' : ''}>{status}</strong>
-        {totals && <span>{totals}</span>}
+        {totals && <span className="turn-chip">{totals}</span>}
         {hasStats && <Counts {...data} />}
-        <span>{T('{n} 次工具调用', { n: tools.length })}</span>
-        {failures.length > 0 && <span className="bad">{T('{n} 次失败', { n: failures.length })}</span>}
-        {missing > 0 && <span>{T('{n} 次无结果', { n: missing })}</span>}
-        {item.metrics?.durationMs !== undefined && <span className="turn-time">{metrics[0]}</span>}
+        {tools.length > 0 && <span className="turn-chip">{T('{n} 次工具调用', { n: tools.length })}</span>}
+        {failures.length > 0 && <span className="turn-chip bad">{T('{n} 次失败', { n: failures.length })}</span>}
+        {missing > 0 && <span className="turn-chip">{T('{n} 次无结果', { n: missing })}</span>}
+        {duration && <span className="turn-time" title={T('本轮耗时')}>{duration}</span>}
+        {m?.inputTokens !== undefined && <span className="turn-usage-chip" title={T('输入（含缓存）{n} tokens', { n: m.inputTokens.toLocaleString() })}>{T('输入')} <b>{compactTokens(m.inputTokens)}</b></span>}
+        {m?.outputTokens !== undefined && <span className="turn-usage-chip" title={T('输出 {n} tokens', { n: m.outputTokens.toLocaleString() })}>{T('输出')} <b>{compactTokens(m.outputTokens)}</b></span>}
+        {m?.costUsd !== undefined && <span className="turn-usage-chip" title={T('SDK 报告费用 ${cost}', { cost: m.costUsd.toFixed(4) })}>{T('费用')} <b>${m.costUsd.toFixed(4)}</b></span>}
       </button>
       <CopyMessage text={copy} />
     </div>
@@ -145,7 +161,7 @@ export function TurnSummary({ item, tools }: { item:Result; tools:Tool[] }): Rea
       {files.length > 0 && <>
         <div className="summary-label">{T('文件变更 · 按成功补丁累计，非净差异')}
           {unknown > 0 && T('（{n} 次无补丁）', { n: unknown })}
-          {files.length > 5 && <button onClick={() => setShowAll(!showAll)}>{showAll ? T('收起') : T('查看全部 {n} 个文件', { n: files.length })}</button>}
+          {files.length > 5 && <button type="button" onClick={() => setShowAll(!showAll)}>{showAll ? T('收起') : T('查看全部 {n} 个文件', { n: files.length })}</button>}
         </div>
         {files.slice(0,showAll ? undefined : 5).map(f => <FileDetails key={f.path} file={f} />)}
       </>}

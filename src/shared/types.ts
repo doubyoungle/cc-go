@@ -143,7 +143,7 @@ export interface TurnMetrics {
 
 export type ChatItem =
   | { kind: 'user'; id: number; text: string; uuid?: string; before?: string; hasFiles?: boolean }
-  | { kind: 'assistant'; id: number; text: string; thinking: string; open?: boolean }
+  | { kind: 'assistant'; id: number; text: string; thinking: string; uuid?: string; open?: boolean }
   | { kind: 'tool'; patch?: FilePatch; id: number; callId: string; name: string; input: unknown; result?: string; ok?: boolean; children?: ChatItem[]; subagentLoaded?: boolean; subagentIds?: string[] }
   | { kind: 'notice'; id: number; level: 'info' | 'warn' | 'error'; text: string }
   | { kind: 'result'; metrics?: TurnMetrics; id: number; text: string; isError: boolean }
@@ -466,6 +466,30 @@ export interface SessionSearchHit {
   snippet: string
   /** 命中的消息条数 */
   count: number
+  /** 命中的原生消息 uuid（用于打开会话后定位到对应消息） */
+  messageUuid?: string
+  /** 命中消息的角色 */
+  role?: 'user' | 'assistant'
+  /** 命中消息的时间戳（转录里的原始值） */
+  timestamp?: string
+  /** 相关度分数（可选，越大越相关） */
+  score?: number
+}
+
+/** 当前打开会话的外部文件同步事件（主进程读 jsonl 追加内容后推送） */
+export interface SessionSyncEvent {
+  sessionId: string
+  /** 监听令牌：渲染层用来丢弃切换会话后迟到的旧事件 */
+  token?: number
+  /** append = 只包含新增/更新的条目；snapshot = 完整条目列表（首次或安全回退） */
+  mode: 'append' | 'snapshot'
+  items: ChatItem[]
+  /** true = 仅增量读取了文件追加部分；false = 首次读取或全量回退 */
+  incremental: boolean
+  /** 文件被截断/替换/解析失败后触发的全量回退 */
+  fallback?: boolean
+  /** 本次同步后的文件字节数 */
+  fileSize?: number
 }
 
 export interface CcApi {
@@ -479,6 +503,9 @@ export interface CcApi {
   openSource: (file: string, editor: 'default' | 'vscode') => Promise<MutationResult>
   saveConversation: (title: string, html: string) => Promise<string | null>
   loadMessages: (ref: SessionRef) => Promise<ChatItem[]>
+  /** 监听当前打开会话的转录文件（外部 CLI 追加内容时推送增量同步事件；传 null 取消） */
+  watchSession: (ref: (SessionRef & { token?: number }) | null) => Promise<void>
+  onSessionSynced: (cb: (event: SessionSyncEvent) => void) => () => void
   /** 历史会话上一次用量状态（从会话转录推导；没有数据时返回空对象） */
   loadUsage: (ref: SessionRef) => Promise<SessionUsage>
   /** 历史会话的三档用量统计（最近请求 / 本轮 / 全会话，从会话转录推导；读整条转录，按需调用） */

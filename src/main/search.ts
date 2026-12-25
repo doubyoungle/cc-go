@@ -1,157 +1,164 @@
 /**
- * Ctrl+K 正文搜索的主进程索引。
+ * Ctrl+K 正文搜索的主进程入口。
  *
- * 旧做法是渲染层对每个会话各调一次 `sessions:search`，每次还把整份历史全量加载一遍，
- * 会话上百个时每敲一个字就是一轮全盘重读。这里改成：
- *   1. 主进程直接扫 `~/.claude/projects/<项目>/<sessionId>.jsonl`；
- *   2. 每个文件只抽出「可搜索的正文」（用户 / 助手的 text 块，不含思考、工具入参、工具结果）；
- *   3. 抽好的正文按 (mtimeMs, size) 缓存，文件没变就直接复用；
- *   4. 一次 IPC 返回所有会话的命中（sessionId + 首处片段 + 命中消息数）。
+ * 优先使用 node:sqlite 持久化增量索引（见 src/main/searchIndex.ts）：
+ *   - 主进程扫 `~/.claude/projects/<项目>/<sessionId>.jsonl`；
+ *   - 只索引用户 / 助手的 text 正文，不含思考、工具入参、工具结果；
+ *   - 按「文件 + 字节偏移 + mtime/size/前缀指纹」增量更新，删除 / 截断会清理旧记录；
+ *   - 索引库按当前用户目录隔离；搜索前会补齐最新变更，返回会话汇总与最佳命中消息字段。
+ * 运行时没有 node:sqlite 时，退回旧的内存 (mtime, size) 缓存实现。
  */
-import { createReadStream } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
-import { createInterface } from 'node:readline'
-import type { Dirent } from 'node:fs'
-import os from 'node:os'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { SessionSearchHit } from '../shared/types'
+import {
+  aggregateSearchHits,
+  listSessionFiles,
+  querySqliteSearchIndex,
+  readMessagesFromFile,
+  refreshSqliteSearchIndex,
+  resetSqliteSearchIndex,
+  sqliteSearchAvailable,
+  sqliteSearchIndexSize,
+  type ParsedSearchMessage,
+  type SearchHit,
+  type SearchMatch
+} from './searchIndex'
+
+export type { SearchHit }
 
 interface CacheEntry {
   mtimeMs: number
   size: number
-  texts: string[]
+  messages: ParsedSearchMessage[]
 }
 
 const cache = new Map<string, CacheEntry>()
 
-/** 片段窗口：命中点前后各取多少字符 */
-const BEFORE = 35
-const AFTER = 70
-/** 并发读取的文件数 */
+/** 降级路径并发读取的文件数 */
 const CONCURRENCY = 2
 
-/** 从一行 JSONL 里取出可搜索的正文 */
-function textsFromLine(line: string): string[] {
-  let j: Record<string, unknown>
-  try {
-    j = JSON.parse(line) as Record<string, unknown>
-  } catch {
-    return []
-  }
-  if (!j || (j.type !== 'user' && j.type !== 'assistant')) return []
-  const message = j.message as { content?: unknown } | undefined
-  const content = message?.content
-  const out: string[] = []
-  if (typeof content === 'string') {
-    if (content.trim()) out.push(content)
-  } else if (Array.isArray(content)) {
-    for (const block of content) {
-      const b = block as { type?: string; text?: unknown }
-      if (b?.type === 'text' && typeof b.text === 'string' && b.text.trim()) out.push(b.text)
-    }
-  }
-  return out
-}
+let refreshInFlight: Promise<void> | null = null
+let refreshAgain = false
+let lastRefreshBackend: 'sqlite' | 'legacy' = 'legacy'
 
-/** 取一个文件的正文（带 (mtime, size) 缓存；文件没了就从缓存里删掉） */
-async function textsForFile(file: string): Promise<string[]> {
-  const st = await stat(file).catch(() => null)
-  if (!st) {
-    cache.delete(file)
-    return []
-  }
-  const hit = cache.get(file)
-  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.texts
-  const texts: string[] = []
-  // 流式逐行读，避免把整份 jsonl（单文件可到 MB 级）读进内存；
-  // 读中断（aborted）时不写缓存，避免把半截正文按当前文件指纹长期缓存。
-  const rl = createInterface({ input: createReadStream(file), crlfDelay: Infinity })
-  let aborted = false
-  try {
-    for await (const line of rl) {
-      const trimmed = line.trim()
-      if (!trimmed) continue
-      // 解析前先做字符串预过滤，省掉巨型工具结果 / 无关行的 JSON.parse：
-      // 1) 跳过纯工具结果行（与 sessions.ts 的 loadSessionUsageScopes 判据一致）；
-      // 2) 跳过既不含 user 也不含 assistant 的行（用户提问行也要能被搜到）。
-      if (
-        trimmed.includes('"tool_result"') &&
-        !trimmed.includes('"type":"text"') &&
-        !trimmed.includes('"type":"image"') &&
-        !trimmed.includes('"type":"document"')
-      ) {
-        continue
-      }
-      if (!trimmed.includes('"user"') && !trimmed.includes('"assistant"')) continue
-      texts.push(...textsFromLine(trimmed))
-    }
-  } catch {
-    // 读取中断（文件被并发写入、句柄异常等）：不更新缓存，也不删已有缓存；
-    // 与旧 readFile 出错时一致，本次按空正文返回，下次再重试读取。
-    aborted = true
-  } finally {
-    rl.close()
-  }
-  if (aborted) return []
-  cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, texts })
-  return texts
-}
-
-/** 列出所有会话记录文件 */
-async function sessionFiles(): Promise<string[]> {
-  const root = path.join(os.homedir(), '.claude', 'projects')
-  const dirs: Dirent[] = await readdir(root, { withFileTypes: true }).catch(() => [] as Dirent[])
-  const files: string[] = []
-  for (const d of dirs) {
-    if (!d.isDirectory()) continue
-    const full = path.join(root, d.name)
-    for (const f of await readdir(full).catch(() => [] as string[])) {
-      if (f.endsWith('.jsonl')) files.push(path.join(full, f))
-    }
-  }
-  return files
-}
-
-/** 搜索所有会话正文，返回命中的会话（sessionId / 片段 / 命中消息数） */
-export async function searchAllSessions(query: string): Promise<SessionSearchHit[]> {
-  const needle = query.trim().toLowerCase()
-  if (!needle) return []
-  const files = await sessionFiles()
+/** 无 SQLite 降级路径：用 (mtime, size) 缓存扫描所有会话正文 */
+async function refreshLegacyIndex(): Promise<void> {
+  const files = await listSessionFiles()
   const alive = new Set(files)
   for (const key of [...cache.keys()]) if (!alive.has(key)) cache.delete(key)
 
-  const hits: SessionSearchHit[] = []
   for (let i = 0; i < files.length; i += CONCURRENCY) {
-    const batch = await Promise.all(
-      files.slice(i, i + CONCURRENCY).map(async (file): Promise<SessionSearchHit | null> => {
-        const texts = await textsForFile(file)
-        let count = 0
-        let snippet = ''
-        for (const text of texts) {
-          const at = text.toLowerCase().indexOf(needle)
-          if (at < 0) continue
-          count++
-          if (!snippet) {
-            snippet =
-              (at > BEFORE ? '…' : '') +
-              text.slice(Math.max(0, at - BEFORE), at + needle.length + AFTER)
-          }
+    await Promise.all(
+      files.slice(i, i + CONCURRENCY).map(async (file) => {
+        const st = await stat(file).catch(() => null)
+        if (!st || !st.isFile()) {
+          cache.delete(file)
+          return
         }
-        if (!count) return null
-        return { sessionId: path.basename(file, '.jsonl'), snippet, count }
+        const hit = cache.get(file)
+        if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return
+        try {
+          const messages = await readMessagesFromFile(file)
+          cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, messages })
+        } catch {
+          // 读取中断：不把半截正文写进缓存，下次刷新重读。
+          cache.delete(file)
+        }
       })
     )
-    for (const h of batch) if (h) hits.push(h)
   }
-  return hits
 }
 
-/** 测试用：当前索引里缓存了多少个会话文件 */
+function searchLegacy(query: string): SearchHit[] {
+  const needleLower = query.toLowerCase()
+  const matches: SearchMatch[] = []
+  const entries = [...cache.entries()].sort(([a], [b]) => a.localeCompare(b))
+  for (const [file, entry] of entries) {
+    const sessionId = path.basename(file, '.jsonl')
+    for (const message of entry.messages) {
+      if (message.body.toLowerCase().includes(needleLower)) matches.push({ sessionId, message })
+    }
+  }
+  return aggregateSearchHits(matches, query)
+}
+
+async function refreshOnce(): Promise<void> {
+  if (sqliteSearchAvailable()) {
+    try {
+      await refreshSqliteSearchIndex()
+      lastRefreshBackend = 'sqlite'
+      return
+    } catch {
+      // SQLite 打开 / 写入失败时降级到内存索引。
+    }
+  }
+  lastRefreshBackend = 'legacy'
+  await refreshLegacyIndex()
+}
+
+/**
+ * 后台 / 启动同步索引用：增量扫描并返回一个合并后的刷新 Promise。
+ * 刷新进行中再次调用会复用同一个 Promise，并在本轮结束后补跑一次以拿到最新变更。
+ */
+export function refreshSearchIndex(): Promise<void> {
+  if (refreshInFlight) {
+    refreshAgain = true
+    return refreshInFlight
+  }
+  const p = (async () => {
+    try {
+      do {
+        refreshAgain = false
+        await refreshOnce()
+      } while (refreshAgain)
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  refreshInFlight = p
+  return p
+}
+
+/** 搜索所有会话正文，返回命中的会话（sessionId / 片段 / 命中消息数 / 最佳命中的消息字段） */
+export async function searchAllSessions(query: string): Promise<SessionSearchHit[]> {
+  const trimmed = query.trim()
+  if (!trimmed) return []
+
+  const sqliteAvailable = sqliteSearchAvailable()
+  // 搜索前保证新鲜：与后台刷新合并，增量补齐；避免调用方自己先手动 refresh。
+  await refreshSearchIndex()
+
+  if (sqliteAvailable && lastRefreshBackend === 'sqlite') {
+    try {
+      return querySqliteSearchIndex(trimmed)
+    } catch {
+      // 查询失败时退回内存索引；此时 refresh 可能走的是 SQLite，补刷一次内存缓存。
+      await refreshLegacyIndex()
+      return searchLegacy(trimmed)
+    }
+  }
+  return searchLegacy(trimmed)
+}
+
+/** 测试用：当前索引里缓存 / 持久化了多少个会话文件 */
 export function searchIndexSize(): number {
+  if (sqliteSearchAvailable()) {
+    try {
+      return sqliteSearchIndexSize()
+    } catch {
+      // 探测失败按降级路径返回
+    }
+  }
   return cache.size
 }
 
-/** 测试用：清空索引 */
+/** 测试用：清空索引（同时删除当前用户的持久化索引库） */
 export function resetSearchIndex(): void {
   cache.clear()
+  try {
+    resetSqliteSearchIndex()
+  } catch {
+    // ignore reset error
+  }
 }

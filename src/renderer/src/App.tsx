@@ -14,6 +14,7 @@ import type {
   PreflightSnapshot,
   ProjectGroup,
   SessionListResult,
+  SessionSyncEvent,
   SessionSummary,
   SessionUsageScopes,
   SessionCapabilities,
@@ -38,6 +39,7 @@ import { ThreadSearch, QuestionRail } from './ThreadSearch'
 import { ExportDialog } from './ExportDialog'
 import { useDraft, discardDraft } from './useDraft'
 import './library.css'
+import './conversation.css'
 import { ToolCard, ToolPreview } from './ToolCard'
 import { TitleBar, THEME_LABEL } from './TitleBar'
 import { SessionToolbar } from './SessionToolbar'
@@ -80,8 +82,17 @@ import { clearContextUsage, mergeUsage, resetTurnUsage } from './usageState'
 import { turnUsageBreakdown } from './turnUsage'
 import type { UsageSnapshot } from './ComposerControls'
 import { normalizeEffort, resolveEffortPlan } from '../../shared/effort'
+import {
+  applySessionSyncItems,
+  coalesceSessionSyncEvents,
+  decideSessionSync,
+  findExternalUserTurnIndex
+} from '../../shared/sessionSync'
 
 type Item = ChatItem
+
+/** 旧回合没有工具时复用同一个空数组，避免 memo 行因新数组引用失效 */
+const EMPTY_TOOLS: Extract<ChatItem, { kind: 'tool' }>[] = []
 
 let seq = 0
 const nextId = (): number => ++seq
@@ -133,7 +144,7 @@ export function App(): React.JSX.Element {
   const draftKey = sessionId || activeSessionId || 'project:' + cwd.toLowerCase()
   const { input, setInput, attachments, setAttachments, clearSent } = useDraft(draftKey)
   const [library, setLibrary] = useState<'search' | 'recent' | null>(null)
-  const [find, setFind] = useState<string | null>(null)
+  const [find, setFind] = useState<{ query: string; messageUuid?: string; nonce: number } | null>(null)
   const [exportSession, setExportSession] = useState<SessionSummary | null>(null)
   const [openedSummary, setOpenedSummary] = useState<SessionSummary | null>(null)
   const [initModel, setInitModel] = useState<string>('')
@@ -147,6 +158,12 @@ export function App(): React.JSX.Element {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  /** 窄屏（<=700px）：侧栏自动收起，点开时以浮层覆盖正文；宽屏偏好 sidebarOpen 原样保留 */
+  const [narrow, setNarrow] = useState<boolean>(() =>
+    typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 700px)').matches : false
+  )
+  const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false)
+  const sidebarVisible = narrow ? narrowSidebarOpen : sidebarOpen
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null)
   const [update, setUpdate] = useState<UpdateState | null>(null)
@@ -205,6 +222,22 @@ export function App(): React.JSX.Element {
   const historyRequest = useRef(0)
   const [switching, setSwitching] = useState(false)
   const rows = useMemo(() => readingRows(items), [items])
+  // 问题导航只关心用户消息：流式 delta 不改用户消息时复用同一个数组，避免侧边导航跟着逐字重渲染
+  const questionItemsRef = useRef<ChatItem[]>([])
+  const questionItems = useMemo(() => {
+    const prev = questionItemsRef.current
+    let count = 0
+    let same = true
+    for (const item of items) {
+      if (item.kind !== 'user') continue
+      if (prev[count] !== item) { same = false; break }
+      count++
+    }
+    if (same && count === prev.length) return prev
+    const next = items.filter((i): i is Extract<ChatItem, { kind: 'user' }> => i.kind === 'user')
+    questionItemsRef.current = next
+    return next
+  }, [items])
   /**
    * 每条助手回复 → 本轮整轮用量（挂在回复下面的胶囊用）。
    * 只有「本轮最后一个非空助手回复 + 紧跟着 result 行」才挂：中途的思考 / 工具段不挂，
@@ -257,6 +290,111 @@ export function App(): React.JSX.Element {
 
   const busy = !!queue.active
   const occupied = busy || queue.waiting.length > 0
+
+  /* ----------------------------- 外部 CLI 会话增量同步 ----------------------------- */
+  const itemsRef = useRef<Item[]>(items)
+  itemsRef.current = items
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  const switchingRef = useRef(switching)
+  switchingRef.current = switching
+  const syncTokenRef = useRef(0)
+  const syncViewRef = useRef<{ sessionId: string; token: number }>({ sessionId: '', token: 0 })
+  syncViewRef.current = { sessionId: sessionId || activeSessionId, token: syncTokenRef.current }
+  const pendingSyncRef = useRef<SessionSyncEvent[]>([])
+  const applySyncRef = useRef<(event: SessionSyncEvent) => void>(() => undefined)
+
+  function applySessionSync(event: SessionSyncEvent): void {
+    const view = syncViewRef.current
+    if (!view.sessionId || event.sessionId !== view.sessionId) return
+    if (event.token !== undefined && event.token !== view.token) return
+    const prev = itemsRef.current
+    let effective = event
+    let resetSdk = false
+    if (startedRef.current) {
+      // SDK 长驻且自己刚写过盘：只有出现真正外部的新用户轮次才同步；
+      // 且只取外部轮次起的增量，绝不用自身写盘覆盖当前实时轮次。
+      const externalIndex = findExternalUserTurnIndex(prev, event.items)
+      if (externalIndex < 0) return
+      resetSdk = true
+      effective = {
+        ...event,
+        mode: 'append',
+        items: event.items.slice(externalIndex),
+        incremental: true
+      }
+    }
+    const next = applySessionSyncItems(prev, effective)
+    if (next !== prev) {
+      // 保留阅读位置与草稿：只替换消息条目；滚动锚点交给 useReadingPosition 恢复，输入草稿按会话 key 不动
+      if (prev.length) reading.remember(view.sessionId)
+      reading.prepare(view.sessionId, true)
+      itemsRef.current = next
+      // 用函数式更新基于最新 state 合并，避免与 openSession 的 startTransition 历史写入互相覆盖
+      setItems((current) => applySessionSyncItems(current, effective))
+    }
+    if (resetSdk) {
+      // 外部新用户轮次已进入会话：长驻 SDK 的上下文已过期。
+      // 只清 startedRef，让下一次发送用 resume 重新启动；绝不在这里强行停止正在执行的任务。
+      startedRef.current = false
+    }
+  }
+  applySyncRef.current = applySessionSync
+
+  // 切换当前会话时重新挂监听：token 递增，旧会话迟到的事件会被丢弃
+  useEffect(() => {
+    const id = sessionId || activeSessionId
+    const token = ++syncTokenRef.current
+    syncViewRef.current = { sessionId: id, token }
+    pendingSyncRef.current = []
+    // 兼容旧版 preload / 测试 mock：没有 watchSession 时跳过挂监听
+    if (typeof window.cc.watchSession !== 'function') return
+    if (!id) {
+      void window.cc.watchSession(null).catch(() => undefined)
+      return
+    }
+    void window.cc.watchSession({ sessionId: id, dir: cwd || undefined, token }).catch(() => undefined)
+  }, [sessionId, activeSessionId, cwd])
+
+  // 监听主进程推送的同步事件：切换 / 忙时暂存，SDK 长驻时仅放行外部新用户轮次
+  useEffect(() => {
+    if (typeof window.cc.onSessionSynced !== 'function') return
+    const off = window.cc.onSessionSynced((event) => {
+      const hasExternalUserTurn = findExternalUserTurnIndex(itemsRef.current, event.items) >= 0
+      const decision = decideSessionSync(event, syncViewRef.current, {
+        busy: busyRef.current,
+        switching: switchingRef.current,
+        sdkActive: startedRef.current,
+        hasExternalUserTurn
+      })
+      if (decision === 'ignore') return
+      if (decision === 'defer') {
+        // 忙时防重：按快照覆盖 / 同 uuid 合并压缩暂存队列，避免重复事件越积越多
+        pendingSyncRef.current = coalesceSessionSyncEvents([...pendingSyncRef.current, event])
+        return
+      }
+      applySyncRef.current(event)
+    })
+    return off
+  }, [])
+
+  // 空闲后合并暂存的同步事件（按原生 uuid / callId 去重，避免重复条目）
+  useEffect(() => {
+    if (busy || switching) return
+    if (!pendingSyncRef.current.length) return
+    const queued = coalesceSessionSyncEvents(pendingSyncRef.current)
+    pendingSyncRef.current = []
+    for (const event of queued) {
+      const hasExternalUserTurn = findExternalUserTurnIndex(itemsRef.current, event.items) >= 0
+      const decision = decideSessionSync(event, syncViewRef.current, {
+        busy: busyRef.current,
+        switching: switchingRef.current,
+        sdkActive: startedRef.current,
+        hasExternalUserTurn
+      })
+      if (decision === 'apply') applySyncRef.current(event)
+    }
+  }, [busy, switching])
 
   // 运行中每秒重算一次 TTFT / TPS（输入框 placeholder 用，参考 PI-Desktop）
   useEffect(() => {
@@ -313,6 +451,29 @@ export function App(): React.JSX.Element {
     document.documentElement.dataset.theme = resolvedTheme
   }, [resolvedTheme])
 
+  // 窄屏断点：进入窄屏自动收起侧栏浮层；不改 sidebarOpen，回到宽屏即恢复原偏好
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 700px)')
+    const sync = (): void => {
+      setNarrow(mq.matches)
+      if (mq.matches) setNarrowSidebarOpen(false)
+    }
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  const toggleSidebar = useCallback((): void => {
+    if (narrow) setNarrowSidebarOpen((v) => !v)
+    else setSidebarOpen((v) => !v)
+  }, [narrow])
+
+  /** 窄屏切换会话 / 新建会话后收起浮层（宽屏不处理） */
+  const closeNarrowSidebar = useCallback((): void => {
+    if (narrow) setNarrowSidebarOpen(false)
+  }, [narrow])
+
   const cycleTheme = useCallback(async (): Promise<void> => {
     const order: ThemeMode[] = ['auto', 'dark', 'light']
     const next = order[(order.indexOf(settingsRef.current.theme) + 1) % order.length]
@@ -340,6 +501,11 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.isComposing || document.querySelector('dialog[open], .modal-backdrop, .settings-dialog')) return
+      if (e.key === 'Escape' && narrow && narrowSidebarOpen) {
+        e.preventDefault()
+        setNarrowSidebarOpen(false)
+        return
+      }
       const mod = e.ctrlKey || e.metaKey
       if (!mod || e.altKey || e.shiftKey) return
       const k = e.key.toLowerCase()
@@ -348,13 +514,13 @@ export function App(): React.JSX.Element {
         void startFreshSession(cwd || undefined)
       } else if (k === 'b') {
         e.preventDefault()
-        setSidebarOpen((v) => !v)
+        toggleSidebar()
       } else if (k === 'k' || k === 'p') {
         e.preventDefault()
         setLibrary(k === 'k' ? 'search' : 'recent')
       } else if (k === 'f') {
         e.preventDefault()
-        setFind(prev => prev ?? '')
+        setFind(prev => prev ?? { query: '', nonce: Date.now() })
         document.querySelector<HTMLInputElement>('.thread-find input')?.select()
       } else if (k === 'l') {
         e.preventDefault()
@@ -397,14 +563,23 @@ export function App(): React.JSX.Element {
 
   /* ----------------------------- 会话列表 ----------------------------- */
 
+  const listRef = useRef<SessionListResult | null>(null)
+  const loadedCountRef = useRef(0)
+
   const loadSessions = useCallback(
     async (append = false) => {
       try {
-        const offset = append && list ? list.projects.reduce((n, p) => n + p.sessions.length, 0) : 0
-        const res = await window.cc.listSessions({ limit: PAGE_SIZE, offset })
+        // 后台刷新（append=false）按已加载数量拉取同样多的页，避免文件变化刷新把「加载更多」的分页丢掉
+        const prev = listRef.current
+        const loaded = loadedCountRef.current
+        const offset = append && prev ? loaded : 0
+        const limit = append ? PAGE_SIZE : Math.max(PAGE_SIZE, loaded)
+        const res = await window.cc.listSessions({ limit, offset })
         setListError(null)
-        setList((prev) => {
-          if (!append || !prev) return res
+        let next: SessionListResult
+        if (!append || !prev) {
+          next = res
+        } else {
           const merged = new Map<string, ProjectGroup>()
           for (const p of prev.projects) merged.set(p.cwd.toLowerCase(), { ...p, sessions: [...p.sessions] })
           for (const p of res.projects) {
@@ -420,13 +595,16 @@ export function App(): React.JSX.Element {
             exist.sessions.sort((a, b) => b.lastModified - a.lastModified)
           }
           const projects = [...merged.values()].sort((a, b) => b.lastModified - a.lastModified)
-          return { ...res, projects }
-        })
+          next = { ...res, projects }
+        }
+        listRef.current = next
+        loadedCountRef.current = next.projects.reduce((n, p) => n + p.sessions.length, 0)
+        setList(next)
       } catch (err) {
         setListError((err as Error).message)
       }
     },
-    [list]
+    []
   )
 
   const applyEvent = useCallback(
@@ -808,6 +986,7 @@ export function App(): React.JSX.Element {
   // 更新顺序：后续交互产生的 setItems(prev => …) 属于默认 lane，React 会把低优先级更新 rebase 到它之前，
   // 所以 prev 仍能看到 history，不存在丢失风险的竞态。
   const openSession = async (s: SessionSummary): Promise<void> => {
+    closeNarrowSidebar()
     if (s.sessionId === (sessionId || activeSessionId)) return
     if (!delivery.leave()) return
     visited(s.sessionId)
@@ -857,6 +1036,7 @@ export function App(): React.JSX.Element {
   }
 
   const startFreshSession = async (dirOverride?: string): Promise<void> => {
+    closeNarrowSidebar()
     const dir = dirOverride ?? cwd
     if (!dir) {
       pushNotice('warn', T('先在左侧选一个项目目录，或点「选择目录」。'))
@@ -1391,25 +1571,34 @@ export function App(): React.JSX.Element {
     (openedSummary?.sessionId === activeSessionId ? openedSummary : undefined)
 
   const [branchEdit,setBranchEdit]=useState<{prompt:Prompt;retry:boolean}|null>(null)
+  const openBranchEdit = useCallback((prompt: Prompt, retry: boolean): void => {
+    setBranchEdit({ prompt, retry })
+  }, [])
   const firstBranch=useRef<SessionSummary|null>(null)
   const currentId=sessionId||activeSessionId
-  const storedLinks=readLinks()
+  const storedLinks=useMemo(() => readLinks(), [list, openedSummary, currentId])
   // 顶部分支导航：合并转录派生的分叉关系与 localStorage 的本地导航记录（补足首轮分支等无 forkedFrom 的情况）
-  const links=mergeBranchLinks(
+  const links=useMemo(() => mergeBranchLinks(
     [...(list?.projects.flatMap(p=>p.sessions)??[]), ...(openedSummary?[openedSummary]:[])],
     storedLinks
-  ).filter(l=>l.child.sessionId===currentId||l.parent.sessionId===currentId)
-  const targets=new Map<number,Prompt>()
-  let question:Prompt|undefined
-  let answer:number|undefined
-  for(const row of items){
-    if(row.kind==='user'){question=row;answer=undefined}
-    if(row.kind==='assistant' && row.text.trim() && question){
-      if(answer!==undefined) targets.delete(answer)
-      answer=row.id
-      targets.set(answer,question)
+  ).filter(l=>l.child.sessionId===currentId||l.parent.sessionId===currentId), [list, openedSummary, storedLinks, currentId])
+  const canBranch = Boolean(currentId && !occupied && !switching)
+  // 分支入口只在空闲时可用：流式输出期间跳过整段 O(n) 扫描，历史行也不会拿到变化的回调 prop。
+  const branchTargets=useMemo(() => {
+    const targets=new Map<number,Prompt>()
+    if(!canBranch) return targets
+    let question:Prompt|undefined
+    let answer:number|undefined
+    for(const row of items){
+      if(row.kind==='user'){question=row;answer=undefined}
+      if(row.kind==='assistant' && row.text.trim() && question){
+        if(answer!==undefined) targets.delete(answer)
+        answer=row.id
+        targets.set(answer,question)
+      }
     }
-  }
+    return targets
+  }, [items, canBranch])
   async function branchSend(text:string){
     if(!branchEdit||occupied||switching||!currentId) throw Error(T('请等待当前任务结束'))
     const parent=activeSummary??{sessionId:currentId,cwd,title:T('原会话'),lastModified:Date.now()}
@@ -1617,22 +1806,31 @@ export function App(): React.JSX.Element {
 
   return (
     <div
-      className={sidebarOpen ? 'app' : 'app sidebar-collapsed'}
+      className={sidebarVisible ? 'app' : 'app sidebar-collapsed'}
       style={{ '--sidebar-width': settings.sidebarWidth + 'px' } as React.CSSProperties}
     >
       <TitleBar
         title={activeSummary?.title ?? 'CC Go'}
-        sidebarOpen={sidebarOpen}
+        sidebarOpen={sidebarVisible}
         theme={settings.theme}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleSidebar={toggleSidebar}
         onNewSession={() => void startFreshSession(cwd || undefined)}
         onCycleTheme={() => void cycleTheme()}
-        onFind={() => setFind('')}
+        onFind={() => setFind({ query: '', nonce: Date.now() })}
         onOpenDiagnostics={() => setDiagOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main style={{ '--sidebar-width': settings.sidebarWidth + 'px' } as React.CSSProperties} className={`layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
+      <main style={{ '--sidebar-width': settings.sidebarWidth + 'px' } as React.CSSProperties} className={`layout ${sidebarVisible ? '' : 'sidebar-collapsed'}`}>
+        {narrow && narrowSidebarOpen && (
+          <button
+            type="button"
+            className="sidebar-scrim"
+            aria-label={T('关闭侧栏')}
+            title={T('关闭侧栏')}
+            onClick={() => setNarrowSidebarOpen(false)}
+          />
+        )}
         <aside className={settings.compactSessions ? 'sidebar compact' : 'sidebar'}>
           <SidebarGrip width={settings.sidebarWidth} save={(sidebarWidth) => void changeSetting({ sidebarWidth })} />
           <div className="library-buttons">
@@ -1849,7 +2047,7 @@ export function App(): React.JSX.Element {
             <button onClick={()=>foldMessages(false)}>{T('全部折叠')}</button>
             <button onClick={()=>foldMessages(true)}>{T('全部展开')}</button>
           </div>}
-          {find !== null && <ThreadSearch initial={find} key={find} items={items} close={() => setFind(null)} />}
+          {find !== null && <ThreadSearch initial={find.query} messageUuid={find.messageUuid} key={find.nonce} items={items} close={() => setFind(null)} />}
           <div
             className="messages"
             ref={reading.scrollRef}
@@ -1875,28 +2073,47 @@ export function App(): React.JSX.Element {
                   </p>
                 </div>
               )}
-              {rows.map((it) => it.kind === 'result' ? (
-                <TurnSummary key={it.id} item={it} tools={toolsByTurn.get(it.id) ?? []} />
-              ) : it.kind === 'run' ? (
-                <ExecutionRun key={it.callId} run={it} live={busy}>
-                  {it.parts.map((part) => (
-                    <MessageRow key={part.id} item={part} showThinking={settings.showThinking} onLoadSubagents={loadSubagentsFor} />
-                  ))}
-                </ExecutionRun>
-              ) : (
-                <MessageRow key={it.id} item={it} usage={usageByReply.get(it.id)} showThinking={settings.showThinking} branch={currentId&&!occupied&&!switching&&(it.kind==='user'||targets.has(it.id))?
-                  ()=>setBranchEdit({prompt:it.kind==='user'?it:targets.get(it.id)!,retry:it.kind!=='user'}):undefined} onLoadSubagents={loadSubagentsFor} />
-              ))}
+              {rows.map((it) => {
+                if (it.kind === 'result') {
+                  return <TimelineSummary key={it.id} item={it} tools={toolsByTurn.get(it.id) ?? EMPTY_TOOLS} />
+                }
+                if (it.kind === 'run') {
+                  return (
+                    <TimelineRun key={it.callId} run={it} live={busy}
+                      showThinking={settings.showThinking} onLoadSubagents={loadSubagentsFor} />
+                  )
+                }
+                if (it.kind === 'user' || it.kind === 'assistant') {
+                  const prompt = canBranch ? (it.kind === 'user' ? it : branchTargets.get(it.id)) : undefined
+                  return (
+                    <MessageRow key={it.id} item={it}
+                      usage={it.kind === 'assistant' ? usageByReply.get(it.id) : undefined}
+                      showThinking={settings.showThinking}
+                      branchPrompt={prompt} branchRetry={it.kind === 'assistant'} onBranch={openBranchEdit}
+                      onLoadSubagents={loadSubagentsFor} />
+                  )
+                }
+                return (
+                  <MessageRow key={it.id} item={it} showThinking={settings.showThinking} onLoadSubagents={loadSubagentsFor} />
+                )
+              })}
             </div>
           </div>
 
-          <QuestionRail items={items} />
+          <TimelineQuestionRail items={questionItems} />
           {reading.away && (
             <div className="jump-anchor">
-              <button className="jump-bottom" aria-label={T('回到底部')} title={T('回到底部')} onClick={reading.scrollBottom}>
+              <button
+                className="jump-bottom"
+                data-fresh={reading.fresh || undefined}
+                aria-label={reading.fresh ? T('有新内容') : T('回到底部')}
+                title={reading.fresh ? T('有新内容') : T('回到底部')}
+                onClick={reading.scrollBottom}
+              >
                 <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d="M8 2v12m-5-5 5 5 5-5" />
                 </svg>
+                {reading.fresh && <span className="jump-fresh-label">{T('有新内容')}</span>}
               </button>
             </div>
           )}
@@ -2271,12 +2488,13 @@ export function App(): React.JSX.Element {
       )}
 
       {library && <Library currentId={sessionId || activeSessionId} aliases={aliasMap} recentOnly={library === 'recent'} onClose={() => setLibrary(null)}
-        onChoose={async ({ session, cwd: dir }, query) => {
+        onChoose={async ({ session, cwd: dir, messageUuid }, query) => {
           setLibrary(null)
-          setSidebarOpen(true)
+          if (narrow) setNarrowSidebarOpen(false)
+          else setSidebarOpen(true)
           if (session) {
             await openSession(session)
-            if (query) setFind(query)
+            if (query || messageUuid) setFind({ query, messageUuid, nonce: Date.now() })
           } else {
             setExpanded(prev => ({ ...prev, [dir.toLowerCase()]: true }))
             await startFreshSession(dir)
@@ -2433,14 +2651,16 @@ function BranchEditor({prompt, retry, submit, close}:{
   )
 }
 
-/** 用户消息行：超长正文默认只挂载前 N 个字符 + 「展开全文 / 收起」（对齐 PI-Desktop #3162） */
-function UserRow({ item, branch }: { item: Extract<Item, { kind: 'user' }>; branch?: () => void }): React.JSX.Element {
+/** 用户消息行：右侧气泡 + 低干扰操作；超长正文默认只挂载前 N 个字符 + 「展开全文 / 收起」（对齐 PI-Desktop #3162） */
+export function UserRow({ item, branch }: { item: Extract<Item, { kind: 'user' }>; branch?: () => void }): React.JSX.Element {
   const [expanded, setExpanded] = useState(false)
   const preview = userTextPreview(item.text)
   return (
-    <div className="row user">
-      {branch && <button className="branch-action" onClick={branch}>{T('编辑')}</button>}
-      <CopyMessage text={item.text} />
+    <div className="row user is-history" data-message-uuid={item.uuid} data-timeline-state="history">
+      <div className="message-actions user-actions">
+        {branch && <button className="branch-action" onClick={branch}>{T('编辑')}</button>}
+        <CopyMessage text={item.text} />
+      </div>
       <div className="user-stack">
         <div className="bubble">{expanded ? item.text : preview.text}</div>
         {preview.truncated && (
@@ -2458,21 +2678,27 @@ function UserRow({ item, branch }: { item: Extract<Item, { kind: 'user' }>; bran
   )
 }
 
-const MessageRow = memo(function MessageRow({
-  branch,
+export const MessageRow = memo(function MessageRow({
   item,
   usage,
   showThinking,
-  onLoadSubagents
+  onLoadSubagents,
+  branchPrompt,
+  branchRetry,
+  onBranch
 }: {
-  branch?:()=>void
   item: Item
   /** 本轮整轮用量（挂在这条回复下面的胶囊）：只有回合末尾的助手回复才有 */
   usage?: TurnMetrics
   /** 设置里的「显示思考过程」：关闭后已完成的思考隐藏，只在生成时保留一条实时摘录 */
   showThinking: boolean
   onLoadSubagents?: (callId: string) => void
+  /** 分支入口由稳定回调 + 原始提问组成：流式更新时历史行不会拿到新的内联函数 */
+  branchPrompt?: Prompt
+  branchRetry?: boolean
+  onBranch?: (prompt: Prompt, retry: boolean) => void
 }): React.JSX.Element | null {
+  const branch = branchPrompt && onBranch ? () => onBranch(branchPrompt, Boolean(branchRetry)) : undefined
   switch (item.kind) {
     case 'user':
       return <UserRow item={item} branch={branch} />
@@ -2483,16 +2709,30 @@ const MessageRow = memo(function MessageRow({
       // 关闭「显示思考过程」时，已完成的思考行整块不渲染（流式期间仍保留一条紧凑摘录）
       const thinkingVisible = hasThinking && (showThinking || streaming)
       if (!hasText && !thinkingVisible && !streaming) return null
+      const uuid = (item as { uuid?: string }).uuid
+      const className = ['row assistant', streaming ? 'is-streaming' : 'is-history', !hasText && 'thinking-only']
+        .filter(Boolean)
+        .join(' ')
       return (
-        <div className={hasText ? 'row assistant' : 'row assistant thinking-only'}>
+        <div className={className} data-message-uuid={uuid} data-timeline-state={streaming ? 'streaming' : 'history'}>
           <div className="content">
             {thinkingVisible && (
               <ThinkingRow text={item.thinking} streaming={streaming} showThinking={showThinking} />
             )}
-            {hasText ? <Markdown text={item.text} /> : item.open && <div className="text">…</div>}
-            {branch && <button className="branch-action" onClick={branch}>{T('重新生成')}</button>}
-            {hasText && !item.open && <CopyMessage text={item.text} />}
-            {hasText && !item.open && usage && (
+            {hasText ? <Markdown text={item.text} streaming={streaming} /> : item.open && <div className="text">…</div>}
+            {streaming && (
+              <div className="streaming-status" role="status" aria-live="polite">
+                <span className="streaming-dot" aria-hidden="true" />
+                {T('生成中…')}
+              </div>
+            )}
+            {!streaming && (hasText || branch) && (
+              <div className="message-actions assistant-actions">
+                {branch && <button className="branch-action" onClick={branch}>{T('重新生成')}</button>}
+                {hasText && <CopyMessage text={item.text} />}
+              </div>
+            )}
+            {hasText && !streaming && usage && (
               <div className="message-meta">
                 <TurnUsageCapsule metrics={usage} />
               </div>
@@ -2516,6 +2756,56 @@ const MessageRow = memo(function MessageRow({
     case 'result': return null
   }
 })
+
+function sameItemRefs(a: readonly ChatItem[], b: readonly ChatItem[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+type TimelineRunData = Extract<ReturnType<typeof readingRows>[number], { kind: 'run' }>
+
+/**
+ * 执行组同样是纯展示：comparator 按 parts 引用与派生计数比较，
+ * 流式 token 到达时只让末尾正在变化的助手行重渲染，历史 run / 历史行直接跳过。
+ */
+const TimelineRun = memo(function TimelineRun({
+  run,
+  live,
+  showThinking,
+  onLoadSubagents
+}: {
+  run: TimelineRunData
+  live: boolean
+  showThinking: boolean
+  onLoadSubagents: (callId: string) => void
+}): React.JSX.Element {
+  return (
+    <ExecutionRun run={run} live={live}>
+      {run.parts.map((part) => (
+        <MessageRow key={part.id} item={part} showThinking={showThinking} onLoadSubagents={onLoadSubagents} />
+      ))}
+    </ExecutionRun>
+  )
+}, (prev, next) =>
+  prev.live === next.live &&
+  prev.showThinking === next.showThinking &&
+  prev.onLoadSubagents === next.onLoadSubagents &&
+  prev.run.id === next.run.id &&
+  prev.run.callId === next.run.callId &&
+  prev.run.tools === next.run.tools &&
+  prev.run.thoughts === next.run.thoughts &&
+  prev.run.failed === next.run.failed &&
+  prev.run.pending === next.run.pending &&
+  sameItemRefs(prev.run.parts, next.run.parts)
+)
+
+const TimelineSummary = memo(TurnSummary, (prev, next) =>
+  prev.item === next.item && sameItemRefs(prev.tools, next.tools)
+)
+
+const TimelineQuestionRail = memo(QuestionRail)
 
 /* ----------------------------- 工具函数 ----------------------------- */
 

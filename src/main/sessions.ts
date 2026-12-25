@@ -295,8 +295,8 @@ function previewOf(content: unknown): string {
  *  - 助手 text / thinking → 合并进同一条 assistant（同一 message.id 连续片段合并）
  *  - tool_use → tool 卡片；tool_result 回填到对应 callId
  */
-/** 把 SDK 会话消息映射成 ChatItem[]（主会话与子代理共用） */
-function mapSessionMessages(messages: SessionMessage[], summaries = false): ChatItem[] {
+/** 把 SDK 会话消息映射成 ChatItem[]（主会话与子代理共用；外部文件同步也复用） */
+export function mapSessionMessages(messages: SessionMessage[], summaries = false): ChatItem[] {
 
   const items: ChatItem[] = []
   let seq = 0
@@ -476,7 +476,8 @@ function mapSessionMessages(messages: SessionMessage[], summaries = false): Chat
           kind: 'assistant',
           id: nextId(),
           text: '',
-          thinking: ''
+          thinking: '',
+          ...(m.uuid ? { uuid: m.uuid } : {})
         }
         items.push(created)
         assistant = created
@@ -958,7 +959,7 @@ async function pruneBackups(
  *   <项目目录>/<sessionId>.jsonl（对话正文）+ <项目目录>/<sessionId>/（工具产物、子代理）
  * 先看 ref.dir 编码出的目录，找不到再扫其余项目目录；只认 projects 之内的路径。
  */
-async function findSessionFiles(
+export async function findSessionFiles(
   sessionId: string,
   dir?: string
 ): Promise<{ jsonl?: string; subdir?: string; projectDir?: string }> {
