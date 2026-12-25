@@ -64,6 +64,30 @@ const sC = 'cccc3333-0000-4000-8000-000000000001'
 const fileC = path.join(projDir, `${sC}.jsonl`)
 fs.writeFileSync(fileC, line({ type: 'user', message: { content: 'nothing relevant' } }))
 
+// 会话 D：唯一一行是纯 tool_result（内容含搜索词）→ 预过滤应跳过，不命中
+const sD = 'dddd4444-0000-4000-8000-000000000001'
+const fileD = path.join(projDir, `${sD}.jsonl`)
+fs.writeFileSync(
+  fileD,
+  line({ type: 'user', message: { content: [{ type: 'tool_result', content: 'PREFILTER inside tool result' }] } })
+)
+
+// 会话 E：同一行除 tool_result 外还含 text 块 → 预过滤不能跳过，仍能命中
+const sE = 'eeee5555-0000-4000-8000-000000000001'
+const fileE = path.join(projDir, `${sE}.jsonl`)
+fs.writeFileSync(
+  fileE,
+  line({
+    type: 'user',
+    message: {
+      content: [
+        { type: 'tool_result', content: 'plain tool payload' },
+        { type: 'text', text: 'BOUNDARY in text block' }
+      ]
+    }
+  })
+)
+
 // 非 jsonl 文件：不应被当成会话
 fs.writeFileSync(path.join(projDir, 'notes.txt'), 'NEEDLE in a text file\n')
 
@@ -105,6 +129,10 @@ const hits5 = await searchAllSessions('NEEDLE')
 // 空查询
 const hitsEmpty = await searchAllSessions('   ')
 
+// 预过滤边界：纯 tool_result 行不命中；带 text 块的同一行仍命中
+const hitsToolOnly = await searchAllSessions('PREFILTER')
+const hitE = (await searchAllSessions('BOUNDARY')).find((h) => h.sessionId === sE)
+
 // 重置索引
 resetSearchIndex()
 
@@ -119,7 +147,9 @@ const checks = [
   ['文件删除后不再命中', hits4.length === 0, JSON.stringify(hits4)],
   ['会话全部删除后命中为空', hits5.length === 0, JSON.stringify(hits5)],
   ['空查询返回空数组', Array.isArray(hitsEmpty) && hitsEmpty.length === 0, JSON.stringify(hitsEmpty)],
-  ['resetSearchIndex 清空缓存', searchIndexSize() === 0, `${searchIndexSize()}`]
+  ['resetSearchIndex 清空缓存', searchIndexSize() === 0, `${searchIndexSize()}`],
+  ['纯 tool_result 行即使含搜索词也不命中', hitsToolOnly.length === 0, JSON.stringify(hitsToolOnly)],
+  ['tool_result 行附带 text 块时仍能命中', !!hitE && hitE.count === 1, JSON.stringify(hitE)]
 ]
 
 let failed = 0

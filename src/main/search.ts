@@ -8,7 +8,9 @@
  *   3. 抽好的正文按 (mtimeMs, size) 缓存，文件没变就直接复用；
  *   4. 一次 IPC 返回所有会话的命中（sessionId + 首处片段 + 命中消息数）。
  */
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
+import { createInterface } from 'node:readline'
 import type { Dirent } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,7 +28,7 @@ const cache = new Map<string, CacheEntry>()
 const BEFORE = 35
 const AFTER = 70
 /** 并发读取的文件数 */
-const CONCURRENCY = 4
+const CONCURRENCY = 2
 
 /** 从一行 JSONL 里取出可搜索的正文 */
 function textsFromLine(line: string): string[] {
@@ -60,11 +62,37 @@ async function textsForFile(file: string): Promise<string[]> {
   }
   const hit = cache.get(file)
   if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.texts
-  const raw = await readFile(file, 'utf8').catch(() => '')
   const texts: string[] = []
-  for (const line of raw.split('\n')) {
-    if (line.trim()) texts.push(...textsFromLine(line))
+  // 流式逐行读，避免把整份 jsonl（单文件可到 MB 级）读进内存；
+  // 读中断（aborted）时不写缓存，避免把半截正文按当前文件指纹长期缓存。
+  const rl = createInterface({ input: createReadStream(file), crlfDelay: Infinity })
+  let aborted = false
+  try {
+    for await (const line of rl) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      // 解析前先做字符串预过滤，省掉巨型工具结果 / 无关行的 JSON.parse：
+      // 1) 跳过纯工具结果行（与 sessions.ts 的 loadSessionUsageScopes 判据一致）；
+      // 2) 跳过既不含 user 也不含 assistant 的行（用户提问行也要能被搜到）。
+      if (
+        trimmed.includes('"tool_result"') &&
+        !trimmed.includes('"type":"text"') &&
+        !trimmed.includes('"type":"image"') &&
+        !trimmed.includes('"type":"document"')
+      ) {
+        continue
+      }
+      if (!trimmed.includes('"user"') && !trimmed.includes('"assistant"')) continue
+      texts.push(...textsFromLine(trimmed))
+    }
+  } catch {
+    // 读取中断（文件被并发写入、句柄异常等）：不更新缓存，也不删已有缓存；
+    // 与旧 readFile 出错时一致，本次按空正文返回，下次再重试读取。
+    aborted = true
+  } finally {
+    rl.close()
   }
+  if (aborted) return []
   cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, texts })
   return texts
 }

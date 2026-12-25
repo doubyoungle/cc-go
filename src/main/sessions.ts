@@ -469,12 +469,23 @@ export async function loadSessionUsage(
   }
 }
 
+/** 三档用量统计的进程内缓存：jsonl 绝对路径 → {mtimeMs, size, scopes} */
+const sessionUsageScopesCache = new Map<
+  string,
+  { mtimeMs: number; size: number; scopes: SessionUsageScopes }
+>()
+
 /**
  * 会话级三档用量统计（「最近请求 / 本轮 / 全会话」，对齐 PI-Desktop PR #2949）。
  *
  * 与 loadSessionUsage（只读转录末尾、只要「上一次回合」）不同，这里**顺序读完整条转录**：
- * 全会话累计必须看到所有回合。只解析带 "assistant" 的行，跳过其余（占绝大多数工具结果行），
- * 末尾截断的半行解析失败直接忽略。只读，不改任何文件。
+ * 全会话累计必须看到所有回合。只跳过「纯工具结果」行（含 "tool_result" 且不含 text/image/document 块）；
+ * 带正文的 user 行必须保留（那是回合边界）。末尾截断的半行解析失败直接忽略。只读，不改任何文件。
+ *
+ * 缓存：以转录绝对路径为 key、文件指纹（mtimeMs + size）校验，未变则直接返回上次结果。
+ * 注：modelWindows 只影响 lastTurnUsageFromTranscript 的 contextWindow / model 字段，
+ * 而 sessionUsageScopes 只把用量数值折进 UsageScope（不拷 contextWindow / model），
+ * 因此 modelWindows 不影响本函数返回值，缓存 key 无需包含它。
  */
 export async function loadSessionUsageScopes(
   ref: SessionRef,
@@ -482,7 +493,27 @@ export async function loadSessionUsageScopes(
 ): Promise<SessionUsageScopes> {
   try {
     const found = await findSessionFiles(ref.sessionId, ref.dir)
-    if (!found.jsonl) return {}
+    if (!found.jsonl) {
+      // 找不到转录：清掉该会话可能残留的缓存（按文件名后缀匹配）
+      const suffix = `${ref.sessionId}.jsonl`
+      for (const k of sessionUsageScopesCache.keys()) {
+        if (path.basename(k) === suffix) sessionUsageScopesCache.delete(k)
+      }
+      return {}
+    }
+    const cacheKey = path.resolve(found.jsonl)
+    let info: Awaited<ReturnType<typeof stat>>
+    try {
+      info = await stat(found.jsonl)
+    } catch {
+      // stat 失败：该 key 的旧缓存已不可信，清掉后按读取失败返回 {}
+      sessionUsageScopesCache.delete(cacheKey)
+      return {}
+    }
+    const cached = sessionUsageScopesCache.get(cacheKey)
+    if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+      return cached.scopes
+    }
     const entries: TranscriptEntry[] = []
     const rl = createInterface({ input: createReadStream(found.jsonl), crlfDelay: Infinity })
     try {
@@ -508,7 +539,9 @@ export async function loadSessionUsageScopes(
     } finally {
       rl.close()
     }
-    return sessionUsageScopes(entries, modelWindows)
+    const scopes = sessionUsageScopes(entries, modelWindows)
+    sessionUsageScopesCache.set(cacheKey, { mtimeMs: info.mtimeMs, size: info.size, scopes })
+    return scopes
   } catch {
     return {}
   }

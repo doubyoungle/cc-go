@@ -76,6 +76,49 @@ export function composerRuntimeMetrics(input: ComposerMetricsInput): ComposerRun
 }
 
 /**
+ * 运行中占位符要显示的结构化数据（不含任何 i18n 文案）。
+ * 对齐 PI-Desktop #3119：不再有「正在测量…」过渡态 —— 没测到 TTFT 就固定 `'0.0'`，
+ * 没有 TPS 就返回 `null`（UI 显示 `—`）。纯函数：不读时钟，`now` 只能来自入参。
+ */
+export interface RuntimeHintParts {
+  /** 秒数文本；没有 TTFT 时是 '0.0'（不再让 UI 显示「正在测量…」） */
+  ttftSeconds: string
+  /** TPS 数字文本（已取整）；没有 TPS 时为 null（UI 显示 —） */
+  tpsText: string | null
+  /** TPS 是否来自字符估算 */
+  estimated: boolean
+  /** 是否在运行中（false 时 UI 不显示这条提示） */
+  running: boolean
+}
+
+/**
+ * 把当前指标折算成占位符要显示的几个字段（纯函数，不读时钟）。
+ * `metrics` 必须由调用方传入（通常就是 composerRuntimeMetrics 的结果），
+ * 这样同样入参永远得到同样输出，上层才能安全地跳过未变化的状态更新。
+ * @param input 只用到 busy（决定是否在运行中）；传完整的 ComposerMetricsInput 也兼容
+ * @param metrics 已算好的指标；未运行 / 没开始计时时传 undefined
+ */
+export function runtimeHintParts(
+  input: Pick<ComposerMetricsInput, 'busy'>,
+  metrics: ComposerRuntimeMetrics | undefined
+): RuntimeHintParts {
+  if (!input.busy) return { ttftSeconds: '0.0', tpsText: null, estimated: false, running: false }
+  const ttftSeconds = metrics?.ttftMs === undefined ? '0.0' : (metrics.ttftMs / 1000).toFixed(1)
+  const tpsText = metrics?.tps === undefined ? null : String(Math.max(1, Math.round(metrics.tps)))
+  return { ttftSeconds, tpsText, estimated: metrics?.estimated ?? false, running: true }
+}
+
+/** 两次占位符结果是否完全一致（UI 用它跳过未变化的状态更新） */
+export function sameRuntimeHint(a: RuntimeHintParts, b: RuntimeHintParts): boolean {
+  return (
+    a.ttftSeconds === b.ttftSeconds &&
+    a.tpsText === b.tpsText &&
+    a.estimated === b.estimated &&
+    a.running === b.running
+  )
+}
+
+/**
  * 一次模型响应的「流式片段」：从第一个 delta 开始累计字符，响应结束（收到 assistant 消息）后冻结。
  * 生成速度按片段算，而不是按整轮算 —— 一整轮里夹着工具执行 / 等授权的时间（几十秒到几分钟），
  * 拿整轮墙钟去除只会得到 1 tokens/s 这种假数字。

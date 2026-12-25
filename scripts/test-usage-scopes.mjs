@@ -143,16 +143,63 @@ const prevHome = process.env.HOME
 const prevProfile = process.env.USERPROFILE
 process.env.HOME = fakeHome
 process.env.USERPROFILE = fakeHome
+const transcriptFile = path.join(projDir, `${sessionId}.jsonl`)
 const fileScopes = await sessionsMod.loadSessionUsageScopes({ sessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
 const missingScopes = await sessionsMod.loadSessionUsageScopes({ sessionId: '77777777-7777-4777-8777-777777777777' }, {})
-process.env.HOME = prevHome
-process.env.USERPROFILE = prevProfile
-fs.rmSync(fakeHome, { recursive: true, force: true })
 
 check('读文件：三档与纯函数结果一致', !!fileScopes.session && fileScopes.session.totalTokens === 3700 && fileScopes.session.requests === 3, JSON.stringify(fileScopes.session))
 check('读文件：最近请求 / 本轮也在', !!fileScopes.lastRequest && fileScopes.lastRequest.totalTokens === 1600 && !!fileScopes.lastTurn && fileScopes.lastTurn.durationMs === 4000, JSON.stringify(fileScopes.lastTurn))
 check('读文件：末尾半行被忽略，不影响结果', fileScopes.session.requests === 3)
 check('读文件：找不到会话 → 空对象', Object.keys(missingScopes).length === 0, JSON.stringify(missingScopes))
+
+// ---------------- 指纹缓存 ----------------
+const againScopes = await sessionsMod.loadSessionUsageScopes({ sessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
+check(
+  '缓存：同一会话连续两次调用结果一致',
+  JSON.stringify(againScopes) === JSON.stringify(fileScopes),
+  JSON.stringify(againScopes)
+)
+
+// 追加一条新的 assistant 记录（末尾半行前补换行，保持半行仍是无效行）
+const extraEntry = {
+  type: 'assistant',
+  timestamp: '2026-12-21T10:02:00.000Z',
+  isSidechain: false,
+  message: { id: 'm4', model: 'deepseek-flash', usage: { input_tokens: 10, cache_read_input_tokens: 100, cache_creation_input_tokens: 0, output_tokens: 20 } }
+}
+fs.appendFileSync(transcriptFile, `\n${JSON.stringify(extraEntry)}\n`, 'utf8')
+const appendedScopes = await sessionsMod.loadSessionUsageScopes({ sessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
+check(
+  '缓存：追加记录后指纹变化会重算（requests / totalTokens 变大）',
+  !!appendedScopes.session &&
+    appendedScopes.session.requests > fileScopes.session.requests &&
+    appendedScopes.session.totalTokens > fileScopes.session.totalTokens,
+  JSON.stringify(appendedScopes.session)
+)
+
+// 只重写相同内容（强制改 mtime，size 不变）后调用：结果应保持一致
+const rewritten = fs.readFileSync(transcriptFile, 'utf8')
+fs.writeFileSync(transcriptFile, rewritten, 'utf8')
+const bumped = new Date(Date.now() + 5000)
+fs.utimesSync(transcriptFile, bumped, bumped)
+const rewrittenScopes = await sessionsMod.loadSessionUsageScopes({ sessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
+check(
+  '缓存：只重写相同内容（mtime 变）后结果仍一致',
+  JSON.stringify(rewrittenScopes) === JSON.stringify(appendedScopes),
+  JSON.stringify(rewrittenScopes.session)
+)
+
+const missingAgain = await sessionsMod.loadSessionUsageScopes({ sessionId: '77777777-7777-4777-8777-777777777777' }, {})
+const cachedStill = await sessionsMod.loadSessionUsageScopes({ sessionId, dir: projCwd }, { 'deepseek-flash': 1000000 })
+check(
+  '缓存：找不到的会话返回空对象且不影响已缓存会话',
+  Object.keys(missingAgain).length === 0 && JSON.stringify(cachedStill) === JSON.stringify(rewrittenScopes),
+  JSON.stringify(missingAgain)
+)
+
+process.env.HOME = prevHome
+process.env.USERPROFILE = prevProfile
+fs.rmSync(fakeHome, { recursive: true, force: true })
 
 fs.rmSync(usageFile, { force: true })
 fs.rmSync(turnUsageFile, { force: true })

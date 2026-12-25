@@ -37,6 +37,8 @@ const {
   growStreamSegment,
   endStreamSegment,
   streamingTps,
+  runtimeHintParts,
+  sameRuntimeHint,
   COMPOSER_METRICS_REFRESH_MS,
   CHARS_PER_TOKEN
 } = mod
@@ -102,6 +104,35 @@ const segTooShort = streamingTps(growStreamSegment(null, 40, 1100), 1100) // 100
 const segRestart = growStreamSegment(segEnded, 20, 5000) // 结束后的新输出 → 另起一段
 // 回归：长任务（整轮 300s、本段 4s 内 800 字符）→ 200 tokens / 4s = 50 tokens/s（不是 1）
 const longTurn = streamingTps({ startedAt: 1000, updatedAt: 5000, chars: 800, ended: true }, 301000)
+
+// ---------------- 运行中占位符（runtimeHintParts / sameRuntimeHint）----------------
+// 注：runtimeHintParts 不读时钟，metrics 必传（这里显式用同输入 + 固定 now 算出）
+// 未运行：running=false，不给 TTFT / TPS（UI 不显示这条提示）
+const hintIdleInput = { busy: false, startedAt: 1000, firstTokenAt: 1500, streamedChars: 100, now: 2000 }
+const hintIdle = runtimeHintParts(hintIdleInput, composerRuntimeMetrics(hintIdleInput))
+// 运行中还没首个输出：无「正在测量…」过渡态，直接 0.0 / 无 TPS
+const hintWaitingInput = { busy: true, startedAt: 1000, firstTokenAt: null, streamedChars: 0, now: 5000 }
+const hintWaiting = runtimeHintParts(hintWaitingInput, composerRuntimeMetrics(hintWaitingInput))
+// 有 TTFT 无 TPS（没有输出字符，测不出速度）
+const hintNoTpsInput = { busy: true, startedAt: 1000, firstTokenAt: 2200, streamedChars: 0, now: 9000 }
+const hintNoTps = runtimeHintParts(hintNoTpsInput, composerRuntimeMetrics(hintNoTpsInput))
+// 有 TTFT + TPS（估算）：ttft 500ms → '0.5'，tps 400 → '400'
+const hintFullInput = { busy: true, startedAt: 1000, firstTokenAt: 1500, streamedChars: 800, now: 2000 }
+const hintFullMetrics = composerRuntimeMetrics(hintFullInput)
+const hintFull = runtimeHintParts(hintFullInput, hintFullMetrics)
+// 有 CLI 报告 tokens：estimated=false 透传
+const hintReportedInput = {
+  busy: true,
+  startedAt: 1000,
+  firstTokenAt: 1500,
+  streamedChars: 800,
+  reportedOutputTokens: 300,
+  now: 2000
+}
+const hintReported = runtimeHintParts(hintReportedInput, composerRuntimeMetrics(hintReportedInput))
+// 同一输入重复调用 → 完全一致（metrics 同值）；只有字段变了才 false
+const hintFullAgainInput = { busy: true, startedAt: 1000, firstTokenAt: 1500, streamedChars: 800, now: 2000 }
+const hintFullAgain = runtimeHintParts(hintFullAgainInput, { ...hintFullMetrics })
 
 // ---------------- usage 事件合并（usageState）----------------
 // 实测数据：assistant 单次请求 13450 context；result 整轮累加 input 13817 + cache_read 27264 = 41081
@@ -271,6 +302,13 @@ const checks = [
   ['没有输出字符也没有报告：有 ttft 无 tps', empty?.ttftMs === 500 && empty?.tps === undefined, JSON.stringify(empty)],
   ['firstTokenAt 早于 startedAt：当作还没收到输出', odd?.ttftMs === undefined && odd?.tps === undefined && odd?.estimated === true, JSON.stringify(odd)],
   ['节流：首次刷新直接通过，1s 内不重复，超过 1s 再刷新', nextMetricsRefresh(1000, undefined) === 1000 && nextMetricsRefresh(1500, 1000) === undefined && nextMetricsRefresh(1000 + COMPOSER_METRICS_REFRESH_MS, 1000) === 2000],
+
+  ['运行中占位：未运行 → running=false / ttftSeconds=0.0 / tpsText=null', hintIdle.running === false && hintIdle.ttftSeconds === '0.0' && hintIdle.tpsText === null, JSON.stringify(hintIdle)],
+  ['运行中占位：还没首个输出 → running=true / ttftSeconds=0.0 / tpsText=null（无过渡态）', hintWaiting.running === true && hintWaiting.ttftSeconds === '0.0' && hintWaiting.tpsText === null, JSON.stringify(hintWaiting)],
+  ['运行中占位：有 TTFT 无 TPS → ttftSeconds 保留 1 位小数（1.2），tpsText=null', hintNoTps.running === true && hintNoTps.ttftSeconds === '1.2' && hintNoTps.tpsText === null, JSON.stringify(hintNoTps)],
+  ['运行中占位：有 TTFT + TPS → tpsText 为整数字符串，取整规则与 streamingTps 一致（400）', hintFull.ttftSeconds === '0.5' && hintFull.tpsText === '400' && hintFull.tpsText === String(Math.max(1, Math.round(estimated.tps))), JSON.stringify(hintFull)],
+  ['运行中占位：estimated 透传（估算 true / 有报告 tokens false）', hintFull.estimated === true && hintReported.estimated === false && hintReported.tpsText === '600', `${JSON.stringify(hintFull)} ${JSON.stringify(hintReported)}`],
+  ['运行中占位：同一输入重复调用结果相同，sameRuntimeHint 判等正确（不同则 false）', sameRuntimeHint(hintFull, hintFullAgain) && sameRuntimeHint(hintFull, { ...hintFull }) && !sameRuntimeHint(hintFull, hintReported) && !sameRuntimeHint(hintIdle, hintWaiting) && !sameRuntimeHint(hintFull, { ...hintFull, ttftSeconds: '0.6' }) && !sameRuntimeHint(hintFull, { ...hintFull, tpsText: null }) && !sameRuntimeHint(hintFull, { ...hintFull, estimated: false }) && !sameRuntimeHint(hintFull, { ...hintFull, running: false }), `${JSON.stringify(hintFull)} ${JSON.stringify(hintFullAgain)}`],
 
   ['流式片段：null → undefined', streamingTps(null, 1000) === undefined && streamingTps(undefined, 1000) === undefined],
   ['流式片段：400 字符 / 0.5s = 200 tokens/s', segLive === 200, JSON.stringify(segLive)],

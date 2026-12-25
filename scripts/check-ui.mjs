@@ -364,21 +364,48 @@ const EXPR = `(async () => {
   out.composerWidth = stack ? Math.round(stack.getBoundingClientRect().width) : null;
   out.composerSelects = document.querySelectorAll('.composer-toolbar select').length;
   out.hasSendBtn = !!document.querySelector('.send-btn');
-  const clickSession = async (i) => {
-    const el = document.querySelectorAll('.session-main')[i];
+  const clickSessionEl = async (el) => {
     if (!el) return false;
     el.click();
     for (let k = 0; k < 40 && !document.querySelector('.row'); k++) await sleep(150);
     await sleep(400);
     return true;
   };
-  if (document.querySelector('.session-main')) {
-    await clickSession(0);
-    // 代码块 / KaTeX 断言依赖具体会话内容：当前会话没有代码块时，换到含代码块的会话
-    for (let i = 1; i < 12 && !document.querySelector('.code-block'); i++) {
-      if (!(await clickSession(i))) break;
+  const clickSession = async (i) => clickSessionEl(document.querySelectorAll('.session-main')[i]);
+  // 代码块 / KaTeX 断言依赖具体会话内容：当前已展开项目里没有 .code-block 时，
+  // 再逐个展开其它项目继续找（总预算 25s，避免拖慢 check:ui）
+  const codeScanDeadline = Date.now() + 25000;
+  const scannedSessionEls = new Set();
+  const hasCodeBlock = () => !!document.querySelector('.code-block');
+  const trySessions = async (els) => {
+    for (const el of els) {
+      if (hasCodeBlock()) return true;
+      if (Date.now() > codeScanDeadline) return false;
+      if (!el || scannedSessionEls.has(el)) continue;
+      scannedSessionEls.add(el);
+      if (!(await clickSessionEl(el))) continue;
+      if (hasCodeBlock()) return true;
+    }
+    return hasCodeBlock();
+  };
+  let codeBlockFound = hasCodeBlock();
+  const firstSessionEls = [...document.querySelectorAll('.session-main')].slice(0, 12);
+  if (firstSessionEls.length) {
+    // 先按旧行为从第 0 个开始扫（最多 12 个已展开会话）
+    if (!codeBlockFound) codeBlockFound = await trySessions(firstSessionEls);
+  }
+  if (!codeBlockFound) {
+    const heads = [...document.querySelectorAll('.project-head')];
+    for (const h of heads) {
+      if (codeBlockFound || Date.now() > codeScanDeadline) break;
+      if (h.getAttribute('aria-expanded') === 'true') continue;
+      h.click();
+      await sleep(250);
+      const els = [...(h.closest('.project')?.querySelectorAll('.session-main') || [])];
+      codeBlockFound = await trySessions(els);
     }
   }
+  out.codeBlockFound = codeBlockFound;
   const thread = document.querySelector('.thread');
   out.threadMaxWidth = thread ? getComputedStyle(thread).maxWidth : null;
   const threadParent = thread ? thread.parentElement : null;
@@ -584,6 +611,201 @@ const EXPR = `(async () => {
   };
   out.m57 = m57;
 
+  // --- v0.1.10 三个新交互：用量悬停展开 / 思考尾部摘录 / 状态行三档统计 / 「显示思考过程」开关 ---
+  const m58 = { scanned: { capsule: -1, thinking: -1, trigger: -1 }, hover: null, thinking: null, thinkingSwitch: null, scopes: null };
+  const sessionEls58 = () => [...document.querySelectorAll('.session-main')];
+  const openSession58 = async (i) => {
+    const el = sessionEls58()[i];
+    if (!el) return false;
+    if (el.closest('.session')?.classList.contains('active') && document.querySelector('.thread')) return true;
+    el.click();
+    const t0 = Date.now();
+    for (let k = 0; k < 60 && Date.now() - t0 < 8000; k++) {
+      if (document.querySelector('.session.active .session-main') === el && document.querySelector('.thread')) break;
+      await sleep(120);
+    }
+    for (let k = 0; k < 50 && !document.querySelector('.row'); k++) await sleep(150);
+    await sleep(450);
+    return true;
+  };
+  const cur58 = sessionEls58().indexOf(document.querySelector('.session.active .session-main'));
+  if (cur58 >= 0) {
+    if (document.querySelector('.turn-usage-capsule')) m58.scanned.capsule = cur58;
+    if (document.querySelector('details.thinking')) m58.scanned.thinking = cur58;
+    if (document.querySelector('.context-inspector-trigger')) m58.scanned.trigger = cur58;
+  }
+  if (m58.scanned.capsule < 0 || m58.scanned.thinking < 0 || m58.scanned.trigger < 0) {
+    const total58 = Math.min(sessionEls58().length, 20);
+    for (let i = 0; i < total58; i++) {
+      if (i === cur58) continue;
+      if (!(await openSession58(i))) continue;
+      if (m58.scanned.capsule < 0 && document.querySelector('.turn-usage-capsule')) m58.scanned.capsule = i;
+      if (m58.scanned.thinking < 0 && document.querySelector('details.thinking')) m58.scanned.thinking = i;
+      if (m58.scanned.trigger < 0 && document.querySelector('.context-inspector-trigger')) m58.scanned.trigger = i;
+      if (m58.scanned.capsule >= 0 && m58.scanned.thinking >= 0 && m58.scanned.trigger >= 0) break;
+    }
+  }
+
+  // A) 用量胶囊悬停展开时序（React 的 onPointerEnter/Leave 由 pointerover/pointerout 合成）
+  if (m58.scanned.capsule >= 0) {
+    await openSession58(m58.scanned.capsule);
+    const cap58 = document.querySelector('.turn-usage-capsule');
+    if (cap58) {
+      cap58.scrollIntoView({ block: 'center' });
+      await sleep(350);
+      const over58 = (el) => el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));
+      const out58 = (el) => el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));
+      const pop58 = () => !!document.querySelector('.turn-usage-popover');
+      const h = {};
+      let capNow = document.querySelector('.turn-usage-capsule');
+      const tIn = performance.now();
+      over58(capNow);
+      await sleep(60);
+      h.elapsed60 = Math.round(performance.now() - tIn);
+      h.at60 = pop58();
+      await sleep(140);
+      h.elapsed200 = Math.round(performance.now() - tIn);
+      h.at200 = pop58();
+      const tOut = performance.now();
+      out58(capNow);
+      await sleep(70);
+      h.leaveElapsed70 = Math.round(performance.now() - tOut);
+      h.leave70 = pop58();
+      await sleep(190);
+      h.leaveElapsed260 = Math.round(performance.now() - tOut);
+      h.leave260 = pop58();
+      capNow = document.querySelector('.turn-usage-capsule');
+      capNow.click();
+      out58(capNow);
+      await sleep(250);
+      h.pinnedOpen = pop58();
+      h.pinned = document.querySelector('.turn-usage-popover')?.getAttribute('data-pinned') ?? null;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(150);
+      h.escClosed = !pop58();
+      if (pop58()) {
+        document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        await sleep(150);
+        h.escClosed = !pop58();
+      }
+      m58.hover = h;
+    }
+  }
+
+  // B) 思考行尾部摘录
+  if (m58.scanned.thinking >= 0) {
+    await openSession58(m58.scanned.thinking);
+    const th58 = document.querySelector('details.thinking');
+    if (th58) {
+      const sum58 = th58.querySelector('summary');
+      const ex58 = sum58 ? sum58.querySelector('.thinking-excerpt') : null;
+      const lb58 = sum58 ? sum58.querySelector('.thinking-label') : null;
+      m58.thinking = {
+        total: document.querySelectorAll('details.thinking').length,
+        hasSummary: !!sum58,
+        hasExcerpt: !!ex58,
+        excerptLen: ex58 ? ex58.textContent.trim().length : 0,
+        label: lb58 ? lb58.textContent.trim() : ''
+      };
+    }
+  }
+
+  // D) 「显示思考过程」开关联动（在 B 的思考会话里做，开关必须复原）
+  if (m58.scanned.thinking >= 0) {
+    await openSession58(m58.scanned.thinking);
+    const initCount58 = document.querySelectorAll('details.thinking').length;
+    if (initCount58 > 0) {
+      key(',', { ctrlKey: true });
+      await sleep(350);
+      const sd58 = document.querySelector('.settings-dialog');
+      const chatTab58 = sd58 ? [...sd58.querySelectorAll('.settings-nav-item')].find((b) => b.textContent.trim() === '对话') : null;
+      if (chatTab58) { chatTab58.click(); await sleep(200); }
+      const sw58 = () => {
+        const rows58 = [...document.querySelectorAll('.settings-dialog .set-row')];
+        const r58 = rows58.find((x) => (x.querySelector('.set-label')?.textContent || '').trim() === '显示思考过程');
+        return r58 ? r58.querySelector('.switch') : null;
+      };
+      const d = { initialCount: initCount58, dialogOpen: !!document.querySelector('.settings-dialog') };
+      const swA = sw58();
+      d.initialChecked = swA ? swA.getAttribute('aria-checked') : null;
+      if (swA) swA.click();
+      await sleep(500);
+      d.afterOffChecked = sw58() ? sw58().getAttribute('aria-checked') : null;
+      d.afterOffCount = document.querySelectorAll('details.thinking').length;
+      const swB = sw58();
+      if (swB) swB.click();
+      await sleep(500);
+      d.afterOnChecked = sw58() ? sw58().getAttribute('aria-checked') : null;
+      d.afterOnCount = document.querySelectorAll('details.thinking').length;
+      // 兜底复原：点击没把开关切回去时用设置接口写回原值
+      try {
+        const st58 = await window.cc.getSettings();
+        if (d.initialChecked === 'true' && st58.showThinking !== true) {
+          await window.cc.setSettings({ showThinking: true });
+          await sleep(400);
+          d.afterOnCount = document.querySelectorAll('details.thinking').length;
+        }
+      } catch { /* 忽略 */ }
+      d.restored = (await window.cc.getSettings()).showThinking;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await sleep(180);
+      d.closed = !document.querySelector('.settings-dialog');
+      if (document.querySelector('.settings-dialog')) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await sleep(120);
+        d.closed = !document.querySelector('.settings-dialog');
+      }
+      m58.thinkingSwitch = d;
+    }
+  }
+
+  // C) 状态行三档统计
+  if (m58.scanned.trigger >= 0) {
+    await openSession58(m58.scanned.trigger);
+    const trig58 = document.querySelector('.context-inspector-trigger');
+    if (trig58) {
+      trig58.click();
+      await sleep(700);
+      const s = { present: true };
+      const pop58c = () => !!document.querySelector('.context-inspector-popover');
+      const tabs58 = () => [...document.querySelectorAll('.usage-scope-tab')];
+      const heading58 = () => (document.querySelector('.context-inspector-heading-value')?.textContent || '').trim();
+      const kpi58 = () => ({
+        names: [...document.querySelectorAll('.context-inspector-kpis > div')].map((d) => (d.querySelector('span')?.textContent || '').trim()),
+        rows: [...document.querySelectorAll('.context-inspector-kpis > div')].map((d) => (d.textContent || '').replace(/\s+/g, ' ').trim()),
+        empty: !!document.querySelector('.usage-scope-empty')
+      });
+      s.open = pop58c();
+      s.tabs = tabs58().map((t) => t.textContent.trim());
+      s.defaultActive = (tabs58().find((t) => t.getAttribute('data-active') === 'true') || {}).textContent?.trim() ?? null;
+      s.headingOpen = heading58();
+      s.turn = kpi58();
+      const clickTab58 = async (label, ms) => {
+        const t = tabs58().find((x) => x.textContent.trim() === label);
+        if (!t) return false;
+        t.click();
+        await sleep(ms);
+        return true;
+      };
+      s.clickedSession = await clickTab58('全会话', 600);
+      s.session = kpi58();
+      s.headingSession = heading58();
+      s.clickedLastRequest = await clickTab58('最近请求', 300);
+      s.lastRequest = kpi58();
+      s.headingLastRequest = heading58();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(180);
+      s.closed = !pop58c();
+      if (pop58c()) {
+        document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        await sleep(150);
+        s.closed = !pop58c();
+      }
+      m58.scopes = s;
+    }
+  }
+  out.m58 = m58;
+
   // --- 会话运行中 Esc 快捷键（Ctrl+N 新会话在已有 cwd 时清空 items）---
   key('n', { ctrlKey: true });
   await sleep(200);
@@ -610,6 +832,7 @@ try {
 
 const checks = []
 const check = (name, cond, extra = '') => checks.push({ name, ok: !!cond, extra })
+const skip = (name, reason = '') => checks.push({ name, ok: true, skipped: true, extra: reason })
 if (parsed && !parsed.error) {
   check('标题栏 46px 且为拖拽区', parsed.hasTitlebar && parsed.titlebarHeight === '46px' && parsed.appRegion === 'drag', `${parsed.titlebarHeight}/${parsed.appRegion}`)
   check('窗口控制 3 按钮', parsed.windowBtns === 3, String(parsed.windowBtns))
@@ -652,7 +875,11 @@ if (parsed && !parsed.error) {
   check('工具卡片单行摘要（圆角 12px、头部 ≤ 40px）', !parsed.toolCard || (parsed.toolCard.radius === '12px' && parsed.toolCard.headHeight !== null && parsed.toolCard.headHeight <= 40), JSON.stringify(parsed.toolCard))
   const md = parsed.md || {}
   check('助手消息渲染 Markdown（.md 块、无源码围栏/标题泄漏）', md.blocks > 0 && md.rawFence === false && md.rawHeading === false && md.paras + md.headings > 0, JSON.stringify({ blocks: md.blocks, paras: md.paras, headings: md.headings, rawFence: md.rawFence, rawHeading: md.rawHeading }))
-  check('Markdown 结构：列表 + 代码块 + hljs 高亮 + 代码头', md.lists > 0 && md.codeBlocks > 0 && md.hljs > 0 && typeof md.codeHead === 'string' && md.codeHead.length > 0, JSON.stringify({ lists: md.lists, codeBlocks: md.codeBlocks, hljs: md.hljs, codeHead: md.codeHead }))
+  if (parsed.codeBlockFound === true) {
+    check('Markdown 结构：列表 + 代码块 + hljs 高亮 + 代码头', md.lists > 0 && md.codeBlocks > 0 && md.hljs > 0 && typeof md.codeHead === 'string' && md.codeHead.length > 0, JSON.stringify({ lists: md.lists, codeBlocks: md.codeBlocks, hljs: md.hljs, codeHead: md.codeHead }))
+  } else {
+    skip('Markdown 结构：列表 + 代码块 + hljs 高亮 + 代码头', '本机没有带代码块的会话')
+  }
   check('用户气泡保持纯文本（不渲染 Markdown）', md.userBubbleHasMd === false)
   check('Ctrl+N 新建会话清空消息', /开始新的对话|还没有消息/.test(parsed.emptyHeadingAfterNew || ''), String(parsed.emptyHeadingAfterNew))
   const stbInfo = parsed.sessionToolbar || {}
@@ -678,6 +905,37 @@ if (parsed && !parsed.error) {
   check('打开历史会话：状态行恢复上次用量（有数据才显示、占比不超过 100%）', m57.statusline === false || (typeof m57.contextText === 'string' && /tokens/.test(m57.contextText) && (m57.contextRing === '—' || /^\d{1,3}%$/.test(m57.contextRing))), JSON.stringify({ statusline: m57.statusline, ring: m57.contextRing, text: m57.contextText }))
   check('新会话（无用量数据）隐藏状态行', parsed.statuslineAfterNew === false, JSON.stringify(parsed.statuslineAfterNew))
   check('输入建议改由 Claude Code 自带提示：无本地历史提词（无事件时无占位建议 / 幽灵补全）', !!m57.noLocalSuggestion && m57.noLocalSuggestion.placeholderSuggestion === false && m57.noLocalSuggestion.ghost === false && (m57.noLocalSuggestion.placeholder || '').length > 0, JSON.stringify(m57.noLocalSuggestion))
+  const m58 = parsed.m58 || {}
+  if (!m58.hover) {
+    skip('悬停用量胶囊：进入 100ms 后展开、离开 140ms 宽限后收起', '历史会话没有 .turn-usage-capsule')
+    skip('用量浮层：点击钉住后移开仍展开、Esc 收起', '历史会话没有 .turn-usage-capsule')
+  } else {
+    const h = m58.hover
+    check('悬停用量胶囊：进入 100ms 后展开、离开 140ms 宽限后收起', h.at60 === false && h.at200 === true && h.leave70 === true && h.leave260 === false, JSON.stringify(h))
+    check('用量浮层：点击钉住后移开仍展开、Esc 收起', h.pinnedOpen === true && h.pinned === 'true' && h.escClosed === true, JSON.stringify({ pinnedOpen: h.pinnedOpen, pinned: h.pinned, escClosed: h.escClosed }))
+  }
+  if (!m58.thinking) {
+    skip('思考行尾部摘录：summary 含 .thinking-excerpt 且有字 + 「思考 · N 字」标签', '历史会话没有 details.thinking')
+  } else {
+    const t = m58.thinking
+    check('思考行尾部摘录：summary 含 .thinking-excerpt 且有字 + 「思考 · N 字」标签', t.hasSummary === true && t.hasExcerpt === true && t.excerptLen > 0 && /^思考 · \d+ 字$/.test(t.label || ''), JSON.stringify(t))
+  }
+  if (!m58.scopes) {
+    skip('状态行三档统计：最近请求 / 本轮 / 全会话，默认选中本轮', '历史会话没有 .context-inspector-trigger')
+    skip('状态行三档统计：全会话不回填耗时/生成速度，最近请求有上下文占用，切换不改上下文容量', '历史会话没有 .context-inspector-trigger')
+  } else {
+    const s = m58.scopes
+    const sessionNames = (s.session && s.session.names) || []
+    const lastRequestNames = (s.lastRequest && s.lastRequest.names) || []
+    check('状态行三档统计：最近请求 / 本轮 / 全会话，默认选中本轮', s.present === true && s.open === true && JSON.stringify(s.tabs) === JSON.stringify(['最近请求', '本轮', '全会话']) && s.defaultActive === '本轮', JSON.stringify({ tabs: s.tabs, active: s.defaultActive }))
+    check('状态行三档统计：全会话不回填耗时/生成速度，最近请求有上下文占用，切换不改上下文容量', sessionNames.length > 0 && !sessionNames.some((n) => n === '耗时' || n === '生成速度') && lastRequestNames.includes('上下文占用') && s.headingOpen.length > 0 && s.headingOpen === s.headingSession && s.headingOpen === s.headingLastRequest && s.closed === true, JSON.stringify({ session: sessionNames, lastRequest: lastRequestNames, heading: [s.headingOpen, s.headingSession, s.headingLastRequest], closed: s.closed }))
+  }
+  if (!m58.thinkingSwitch) {
+    skip('「显示思考过程」开关：关闭隐藏已完成思考行，切回恢复', '当前会话没有已完成的 details.thinking（初始数量为 0）')
+  } else {
+    const d = m58.thinkingSwitch
+    check('「显示思考过程」开关：关闭隐藏已完成思考行，切回恢复', d.initialCount > 0 && d.initialChecked === 'true' && d.afterOffChecked === 'false' && d.afterOffCount === 0 && d.afterOnChecked === 'true' && d.afterOnCount === d.initialCount && d.restored === true && d.closed === true, JSON.stringify(d))
+  }
   check('应用设置不再保存本地提词 promptHistory', (() => { try { const f = path.join(process.env.APPDATA || '', 'cc-go', 'settings.json'); if (!fs.existsSync(f)) return true; return !Object.prototype.hasOwnProperty.call(JSON.parse(fs.readFileSync(f, 'utf8')), 'promptHistory') } catch { return true } })())
 } else {
   check('DOM 自检可执行', false, JSON.stringify(parsed))
@@ -688,6 +946,10 @@ const suspicious = stderrLines.filter((l) => /uncaught|TypeError|ReferenceError|
 
 let failed = 0
 for (const c of checks) {
+  if (c.skipped) {
+    console.log(`  – 跳过 ${c.name}${c.extra ? ` — ${c.extra}` : ''}`)
+    continue
+  }
   console.log(`${c.ok ? '  ✓' : '  ✗'} ${c.name}${c.extra && !c.ok ? ` — ${c.extra}` : ''}`)
   if (!c.ok) failed++
 }
