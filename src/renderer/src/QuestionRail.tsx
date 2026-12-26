@@ -85,7 +85,7 @@ export function QuestionRail({ items }: { items: ChatItem[] }): React.JSX.Elemen
     <nav ref={rail} className="question-rail" aria-label={T('按提问跳转')}
       onMouseEnter={reveal} onMouseLeave={leave}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) hide() }}>
-      <div className="mm-track" onPointerDown={e => {
+      <div className="mm-track" onMouseEnter={reveal} onPointerDown={e => {
         if (e.button !== 0) return
         if (e.pointerType === 'touch') reveal()
         e.currentTarget.setPointerCapture(e.pointerId)

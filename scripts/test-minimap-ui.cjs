@@ -62,6 +62,42 @@ async function main() {
     const rect = s => run(q(s) + '.getBoundingClientRect().toJSON()')
     const r = await rect(rail)
     assert.ok(r.width > 0 && r.width <= 48 && r.right > (await run('innerWidth')) - 60)
+    // DOM click() bypasses :active and misses displacement between press and release.
+    const probes = []
+    for (const location of ['center', 'left edge']) {
+      const lock = await rect('.mm-lock')
+      const pos = { x: Math.round(lock.left + (location === 'center' ? lock.width / 2 : 3)),
+        y: Math.round(lock.top + lock.height / 2) }
+      const measure = () => run(`(() => {
+        const coords = selector => {
+          const {x,y,width,height} = document.querySelector(selector).getBoundingClientRect()
+          return [x,y,width,height]
+        }
+        const button = document.querySelector('.mm-lock')
+        return {lock: coords('.mm-lock'), chat: coords('.messages'), version: coords('.sidebar-version'),
+          width: document.body.scrollWidth, hit: button.contains(document.elementFromPoint(${pos.x}, ${pos.y})),
+          state: button.dataset.minimapLock, active:button.matches(':active')}
+      })()`)
+      wc.sendInputEvent({type:'mouseMove', ...pos})
+      await wait(250)
+      const before = await measure()
+      wc.sendInputEvent({type:'mouseDown', button:'left', clickCount:1, ...pos})
+      await wait(180)
+      const down = await measure()
+      wc.sendInputEvent({type:'mouseUp', button:'left', clickCount:1, ...pos})
+      await wait(250)
+      const after = await measure()
+      console.log(location, JSON.stringify({before,down,after}))
+      probes.push({before,down,after})
+    }
+    for (const {before,down,after} of probes) {
+      assert.ok(before.hit && down.active && down.hit && after.hit)
+      for (const key of ['lock','chat','version','width']) {
+        assert.deepEqual(down[key],before[key],key + ' moved during press')
+        assert.deepEqual(after[key],before[key],key + ' moved after release')
+      }
+      assert.equal(after.state,before.state === 'off' ? 'on' : 'off')
+    }
     await hover(node)
     await until(q(preview))
     await until(q(third + ' .mm-user'))
