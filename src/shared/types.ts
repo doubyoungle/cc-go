@@ -562,6 +562,8 @@ export interface CcApi {
 
   // M4：应用自身设置 / 通知 / 诊断中心
   getSettings: () => Promise<AppSettings>
+  resolveNewPermission: () => Promise<PermissionModeName>
+  onPermissionPreferencesChanged: (cb: (settings: AppSettings) => void) => () => void
   setSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
   notify: (payload: { title: string; body: string }) => Promise<void>
   getDiagnostics: () => Promise<DiagnosticsSnapshot>
@@ -611,6 +613,10 @@ export interface UpdateState {
 
 /** 应用自身设置（%APPDATA%/cc-go/settings.json；不写 ~/.claude） */
 export interface AppSettings {
+  /** 新对话权限，旧版未设置时维持固定 default。 */
+  permissionStrategy?: 'global' | 'fixed' | 'remember'
+  fixedPermissionMode?: PermissionModeName
+  lastPermissionMode?: PermissionModeName
   /** 主题：auto 跟随系统 / light / dark */
   theme: ThemeMode
   /** 回合结束且窗口未聚焦时发系统通知 */

@@ -135,6 +135,12 @@ const api: CcApi = {
 
   // M4：应用设置 / 通知 / 诊断中心
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+  resolveNewPermission: () => ipcRenderer.invoke('settings:resolveNewPermission'),
+  onPermissionPreferencesChanged: cb => {
+    const listen = (_event: Electron.IpcRendererEvent, settings: AppSettings) => cb(settings)
+    ipcRenderer.on('settings:permissionPreferencesChanged', listen)
+    return () => ipcRenderer.removeListener('settings:permissionPreferencesChanged', listen)
+  },
   setSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('settings:set', patch),
   notify: (payload: { title: string; body: string }): Promise<void> => ipcRenderer.invoke('notify', payload),
   getDiagnostics: (): Promise<DiagnosticsSnapshot> => ipcRenderer.invoke('diagnostics:get'),

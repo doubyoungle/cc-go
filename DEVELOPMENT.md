@@ -685,3 +685,10 @@ pm run build 通过、check:ui 全过；CDP 探针在打包渲染里打开历史
 - 上下文趋势按单次请求输入展示，包含压缩节点、已知缓存构成及窗口上限来源。当前 SDK 声明支持的 /context、/compact 可在空闲且输入区无内容时预填，仍由用户发送。分支树支持跨分页汇集、根节点和当前分支定位、键盘切换，缺失和循环关系显式标记。
 - 无界面回归入口为 npm run test:phase3。先运行 npm run build，再用 npm run test:phase3:ui 执行三个独立 Electron 界面脚本。分支树与上下文测试仅挂载组件和合成数据。多窗口脚本复用第一阶段回环服务器与合成历史，只接通窗口相关的真实 IPC，预检、模型与历史数据通过 mock 提供。三个脚本均使用临时 userData。
 - 本次已核验 node scripts/test-parallel.mjs、node scripts/test-sync-wiring.mjs、node scripts/test-i18n.mjs、两套 TypeScript 检查及 electron-vite build。electron scripts/test-parallel-ui.cjs 通过，两扇隐藏窗口分别保留草稿、指定会话自动打开、可查询窗口状态、关闭副窗后主窗仍可读写。并发启动、消息路由、权限隔离、停止及删除保护使用合成 AgentHost 验证，未对真实 Claude 进程或账户执行联调。
+
+## 新对话默认权限
+
+- 入口为「设置 → 对话 → 新对话默认权限」。应用偏好 permissionStrategy 支持 global、fixed、remember。旧配置保持 fixed + default。全局模式只读 Claude 用户设置中的 permissions.defaultMode，仅向渲染层返回校验过的模式。缺失、损坏、未知值和无记忆记录均回退到 default。
+- fixedPermissionMode 与 lastPermissionMode 分开保存。仅会话顶栏或输入区成功的手动选择更新记忆值。SDK 状态回报不参与记忆。跨窗口广播仅在权限偏好变化时发出，其他窗口已有草稿、附件、会话或手动选择时保留当前模式。恢复历史先回到 default。设置页提示绕过权限确认的风险。
+- 已验证 node scripts/test-permission-defaults.mjs、node scripts/test-parallel.mjs 和主进程 TypeScript 检查。仅使用临时配置和模拟窗口，未连接真实 Claude。权限专项脚本为 npm run test:permission-defaults。界面验收需先 npm run build，再运行 npm run test:permission-ui。
+- 合成 Electron 界面验收和渲染层异步权限测试均已通过。test:permission-defaults 串联存储与异步测试，覆盖过期响应、手动选择优先、非法模式和 IPC 失败回退。

@@ -15,6 +15,20 @@ CC Go 是一个面向 Windows 的 Claude Code 桌面客户端。你可以从终�
 
 模型列表来自 `~/.claude/settings.json` 中的 `modelPicker.options`、`model` 和 `env` 模型配置。CC Go 不请求供应商的模型列表。模型缺失时，请先检查这份文件。
 
+## 新对话默认权限
+
+按 `Ctrl+,`，进入「设置 → 对话 → 新对话默认权限」。首次使用或从旧版升级时，CC Go 选择「指定权限模式」中的「默认（逐次询问）」。
+
+| 策略 | 新对话采用的模式 |
+|---|---|
+| 跟随 Claude Code 全局配置 | 新建时只读 `~/.claude/settings.json` 的 `permissions.defaultMode`。文件缺失、解析失败或模式不受支持时回退到 `default`。 |
+| 指定权限模式 | 使用下方选择的模式。你仍可在当前对话里临时切换。 |
+| 记住上次选择 | 使用最近一次在会话顶栏或输入框下方手动切换成功的模式，跨窗口和重启保留。尚无记录时使用 `default`。 |
+
+三种策略都记录成功的手动选择。SDK 自动切换和失败的操作不会改写这条记录。修改偏好不会更改已启动会话或覆盖手动选择。打开历史会话时先使用 `default`，可在续聊前另选。其他窗口有草稿或附件时，不会因偏好广播改变其当前权限。
+
+选择「跳过全部权限」或通过全局配置、上次选择沿用该模式时，文件修改和命令可能未经确认直接执行。发送前请核对输入框下方的权限模式。CC Go 只保存自己的偏好，不修改 Claude Code 的配置文件。
+
 ## 第三阶段功能（本地开发版）
 
 - **同时处理多条会话**。点侧栏搜索旁的「⧉」打开新窗口，或用会话行「⋯ → 在新窗口打开」载入历史。两个窗口可以分别执行任务。窗口独立保存草稿，权限请求回到发起操作的窗口。关闭副窗口会结束该窗口的任务，主窗口仍沿用托盘设置。
@@ -104,6 +118,8 @@ npm run dev
 | `npm run test:phase1:ui` | 第一阶段界面验收（需先 `npm run build`；隐藏 Electron + 合成数据 + mock IPC，不读真实会话） |
 | `npm run test:phase3` | 分支关系、上下文趋势和多窗口 IPC 隔离的合成测试 |
 | `npm run test:phase3:ui` | 先运行 `npm run build`。用隔离的 Electron 窗口验证分支树、上下文面板与双窗口行为，不连接真实模型 |
+| `npm run test:permission-defaults` | 用临时配置验证新对话权限策略、持久化、异常回退、跨窗口通知和异步读取顺序 |
+| `npm run test:permission-ui` | 先运行 `npm run build`，再用模拟配置和会话验证 Electron 权限界面 |
 | `npm run test:phase2` | 第二阶段无 GUI 测试：阅读位置与滚轮、活动摘要、时间线与流式渲染约束、工具详情 / 轮次摘要 / 差异 / Markdown |
 | `npm run test:phase2:ui` | 第二阶段界面验收（需先 `npm run build`；隐藏 Electron + 合成数据 + mock IPC，不读真实会话；当前只提供验收方法，结果待补充） |
 | `npm run test:preview-user` | 验证超长用户消息的预览截断（含 surrogate pair 边界） |

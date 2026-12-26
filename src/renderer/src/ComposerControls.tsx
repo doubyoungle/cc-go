@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EffortLevelName, ModelOption, PermissionModeName, SessionUsageScopes } from '../../shared/types'
+import { permissionLabels as PERM_LABEL } from './newPermission'
 import { T } from './i18n'
 import { streamingTps, type StreamSegment } from './composerMetrics'
 import type { UsageSnapshot } from './usageState'
@@ -35,14 +36,6 @@ const SOURCE_LABEL: Record<ModelOption['source'], string> = {
 }
 const SOURCE_ORDER: Array<ModelOption['source']> = ['current', 'modelPicker', 'env']
 
-const PERM_LABEL: Record<PermissionModeName, string> = {
-  default: '默认（逐次询问）',
-  acceptEdits: '自动接受编辑',
-  plan: '计划模式',
-  auto: '自动（分类器判定）',
-  dontAsk: '不询问（拒绝未授权）',
-  bypassPermissions: '跳过全部权限'
-}
 const PERM_SHORT: Record<PermissionModeName, string> = {
   default: '默认',
   acceptEdits: '自动接受编辑',

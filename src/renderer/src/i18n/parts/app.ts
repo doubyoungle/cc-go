@@ -2,6 +2,14 @@
  * 英文文案：App.tsx（key = 中文原文，与源码里 T('…') 的文案逐字一致）。
  */
 export const EN: Record<string, string> = {
+  '新对话默认权限': 'Default permissions for new chats',
+  '跟随 Claude Code 全局配置': 'Use Claude Code global settings',
+  '指定权限模式': 'Fixed permission mode',
+  '记住上次选择': 'Remember last selection',
+  '上次手动选择：{mode}': 'Last manual selection: {mode}',
+  '新建时只读 Claude Code 全局 settings.json 的 permissions.defaultMode。缺失或无效时逐次询问。': 'Reads permissions.defaultMode from Claude Code’s global settings.json on new chats. Falls back to asking if missing or invalid.',
+  '每次新建使用指定模式，仍可在输入框下方临时切换。': 'Use this mode for each new chat. Change it for one chat below the composer.',
+  '若使用跳过全部权限，文件修改和命令可能未经确认直接执行。': 'Bypassing permissions can allow file changes and commands without confirmation.',
   '上下文趋势': 'Context trend',
   '上下文压缩': 'Context compaction',
   '请求 #{n}': 'Request #{n}',

@@ -145,6 +145,10 @@
 .set-row:last-of-type {
   border-bottom: 0;
 }
+.set-permission { flex-wrap: wrap; gap: 8px 16px; }
+.set-permission > :first-child { flex-basis: 160px; }
+.set-permission select { max-width: 100%; }
+.permission-warning { color: var(--ds-warning); }
 
 .set-label {
   font-size: var(--text-md-plus);

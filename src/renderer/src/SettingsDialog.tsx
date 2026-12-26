@@ -17,6 +17,7 @@ import type {
 } from '../../shared/types'
 import { T } from './i18n'
 import { THEME_LABEL } from './TitleBar'
+import { permissionLabels, validPermission } from './newPermission'
 import './settings.css'
 
 type TabId = 'general' | 'chat' | 'sidebar' | 'shortcuts' | 'provider' | 'data' | 'about'
@@ -115,6 +116,9 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
   }
 
   const theme: ThemeMode = settings.theme
+  const strategy = settings.permissionStrategy ?? 'fixed'
+  const fixed = settings.fixedPermissionMode ?? 'default'
+  const last = settings.lastPermissionMode ?? 'default'
 
   return (
     <div
@@ -233,6 +237,32 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element | 
 
             {tab === 'chat' && (
               <>
+                <div className="set-row set-permission">
+                  <div>
+                    <div className="set-label">{T('新对话默认权限')}</div>
+                    <div className="set-desc">
+                      {strategy === 'global' ? T('新建时只读 Claude Code 全局 settings.json 的 permissions.defaultMode。缺失或无效时逐次询问。')
+                        : strategy === 'remember' ? T('上次手动选择：{mode}', { mode: T(permissionLabels[last]) })
+                        : T('每次新建使用指定模式，仍可在输入框下方临时切换。')}
+                    </div>
+                  </div>
+                  <select data-testid="permission-strategy" aria-label={T('新对话默认权限')} value={strategy}
+                    onChange={e => set({ permissionStrategy: e.target.value as AppSettings['permissionStrategy'] })}>
+                    <option value="global">{T('跟随 Claude Code 全局配置')}</option>
+                    <option value="fixed">{T('指定权限模式')}</option>
+                    <option value="remember">{T('记住上次选择')}</option>
+                  </select>
+                </div>
+                {strategy === 'fixed' && <div className="set-row set-permission">
+                  <div className="set-label">{T('指定权限模式')}</div>
+                  <select data-testid="fixed-permission-mode" aria-label={T('指定权限模式')} value={fixed}
+                    onChange={e => { if (validPermission(e.target.value)) set({ fixedPermissionMode: e.target.value }) }}>
+                    {Object.entries(permissionLabels).map(([value, label]) =>
+                      <option key={value} value={value}>{T(label)}</option>)}
+                  </select>
+                </div>}
+                {(strategy === 'global' || (strategy === 'fixed' ? fixed : last) === 'bypassPermissions') &&
+                  <p className="set-desc permission-warning">{T('若使用跳过全部权限，文件修改和命令可能未经确认直接执行。')}</p>}
                 <div className="set-row">
                   <div>
                     <div className="set-label">{T('发送键')}</div>

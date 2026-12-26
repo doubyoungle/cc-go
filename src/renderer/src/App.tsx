@@ -1,4 +1,5 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { newPermissionState, validPermission } from './newPermission'
 import type {
   AppSettings,
   AgentEvent,
@@ -117,15 +118,6 @@ type PaletteState = { kind: 'slash' | 'file'; items: string[]; index: number } |
 const PAGE_SIZE = 300
 const projectNames = new Intl.Collator('zh-CN-u-co-pinyin', { numeric: true, sensitivity: 'base' })
 const MENTION_RE = /(?:^|\s)@([^\s@]*)$/
-const PERMISSION_MODES: Array<{ value: PermissionModeName; label: string }> = [
-  { value: 'default', label: '默认（逐次询问）' },
-  { value: 'acceptEdits', label: '自动接受编辑' },
-  { value: 'plan', label: '计划模式' },
-  { value: 'auto', label: '自动（分类器判定）' },
-  { value: 'dontAsk', label: '不询问（拒绝未授权）' },
-  { value: 'bypassPermissions', label: '跳过全部权限' }
-]
-
 export function App(): React.JSX.Element {
   const [preflight, setPreflight] = useState<PreflightSnapshot | null>(null)
   const [preflightError, setPreflightError] = useState<string | null>(null)
@@ -137,6 +129,9 @@ export function App(): React.JSX.Element {
   const [model, setModel] = useState<string>('')
   const [effort, setEffort] = useState<EffortLevelName>('high')
   const [permissionMode, setPermissionMode] = useState<PermissionModeName>('default')
+  const [permissionChoice] = useState(() => newPermissionState(setPermissionMode))
+  const changingPermission = useRef(false)
+  const startingAgent = useRef(false)
   const [slashCommands, setSlashCommands] = useState<string[]>([])
   const [capabilities, setCapabilities] = useState<SessionCapabilities | null>(null)
   const [items, setItems] = useState<Item[]>([])
@@ -146,6 +141,8 @@ export function App(): React.JSX.Element {
   const [sessionId, setSessionId] = useState<string>('')
   const draftKey = sessionId || activeSessionId || 'project:' + cwd.toLowerCase()
   const { input, setInput, attachments, setAttachments, clearSent } = useDraft(draftKey)
+  const hasDraft = useRef(false)
+  hasDraft.current = Boolean(input || attachments.length)
   const [library, setLibrary] = useState<'search' | 'recent' | null>(null)
   const [find, setFind] = useState<{ query: string; messageUuid?: string; nonce: number } | null>(null)
   const [exportSession, setExportSession] = useState<SessionSummary | null>(null)
@@ -507,7 +504,8 @@ export function App(): React.JSX.Element {
 
   const changeSetting = useCallback(async (patch: Partial<AppSettings>): Promise<void> => {
     setSettings(await window.cc.setSettings(patch))
-  }, [])
+    if ('permissionStrategy' in patch || 'fixedPermissionMode' in patch) permissionChoice.refresh()
+  }, [permissionChoice])
 
   // 打开设置时拉一次诊断快照（版本号 / 设置路径 / claude 目录 / Electron 版本）
   useEffect(() => {
@@ -671,7 +669,7 @@ export function App(): React.JSX.Element {
             const terminal = new Set(ev.terminalSlashCommands ?? [])
             setSlashCommands((ev.slashCommands ?? []).filter((c) => !terminal.has(c)))
             const m = ev.permissionMode as PermissionModeName | undefined
-            if (m && PERMISSION_MODES.some((p) => p.value === m)) setPermissionMode(m)
+            if (validPermission(m)) permissionChoice.select(m)
             setCapabilities({
               mcpServers: ev.mcpServers ?? [],
               agents: ev.agents ?? [],
@@ -732,7 +730,7 @@ export function App(): React.JSX.Element {
           if (ev.text.trim()) setStderrCount((n) => n + 1)
           return
         case 'mode-changed':
-          setPermissionMode(ev.permissionMode as PermissionModeName)
+          if (validPermission(ev.permissionMode)) permissionChoice.select(ev.permissionMode)
           pushNotice('info', T('权限模式已切换为 {mode}', { mode: ev.permissionMode }))
           return
         case 'model-changed':
@@ -934,6 +932,11 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     void loadPreflight()
     void loadSessions(false)
+    permissionChoice.refresh()
+    const offPreferences = window.cc.onPermissionPreferencesChanged?.(next => {
+      setSettings(next)
+      if (!hasDraft.current && !busyRef.current) permissionChoice.refresh()
+    })
     void window.cc.getSettings().then((s) => {
       settingsRef.current = s
       setSettings(s)
@@ -951,6 +954,7 @@ export function App(): React.JSX.Element {
     void window.cc.getUpdateState().then((s) => setUpdate(s))
     return () => {
       offEvent()
+      if (typeof offPreferences === 'function') offPreferences()
       offPermission()
       offSessions()
       offMenu()
@@ -1045,6 +1049,7 @@ export function App(): React.JSX.Element {
     if (request !== historyRequest.current) return
     startedRef.current = false
     setPermission(null)
+    permissionChoice.select('default')
     setPalette(null)
     reading.prepare('')
     setItems([])
@@ -1096,6 +1101,7 @@ export function App(): React.JSX.Element {
     if (request !== historyRequest.current) return
     startedRef.current = false
     reading.prepare('')
+    permissionChoice.fresh()
     setUsage({})
     setUsageScopes({})
     setStreamSegment(null)
@@ -1149,10 +1155,13 @@ export function App(): React.JSX.Element {
     async function dispatch(): Promise<void> {
       if (!startedRef.current) {
         setSlashCommands([])
+        const mode = await permissionChoice.forStart()
+        if (!delivery.owns(id)) return
+        startingAgent.current = true
         const res = await window.cc.startAgent({
-          cwd: directory, model: model || undefined, effort, permissionMode,
+          cwd: directory, model: model || undefined, effort, permissionMode: mode,
           resume: message!.branchTarget === null ? undefined : message!.branchTarget || sessionId || activeSessionId || undefined
-        })
+        }).finally(() => { startingAgent.current = false })
         if (!delivery.owns(id)) return
         if (!res.ok) throw new Error(res.error || T('启动会话失败'))
         startedRef.current = true
@@ -1238,10 +1247,24 @@ export function App(): React.JSX.Element {
   )
 
   const changeMode = async (next: PermissionModeName): Promise<void> => {
-    setPermissionMode(next)
-    if (startedRef.current) {
-      const res = await window.cc.setPermissionMode(next)
-      if (!res.ok) pushNotice('warn', res.error ?? T('切换权限模式失败'))
+    if (switchingRef.current || changingPermission.current || startingAgent.current) return
+    changingPermission.current = true
+    const request = historyRequest.current
+    try {
+      if (startedRef.current) {
+        const res = await window.cc.setPermissionMode(next)
+        if (request !== historyRequest.current) return
+        if (!res.ok) {
+          pushNotice('warn', res.error ?? T('切换权限模式失败'))
+          return
+        }
+      }
+      permissionChoice.select(next)
+      setSettings(await window.cc.setSettings({ lastPermissionMode: next }))
+    } catch {
+      pushNotice('warn', T('切换权限模式失败'))
+    } finally {
+      changingPermission.current = false
     }
   }
 
@@ -1321,6 +1344,7 @@ export function App(): React.JSX.Element {
     )
     discardDraft(target.sessionId)
     if (target.sessionId === (sessionId || activeSessionId)) {
+      permissionChoice.fresh()
       setActiveSessionId('')
       setSessionId('')
       setItems([])
@@ -1422,6 +1446,7 @@ export function App(): React.JSX.Element {
         })
       )
       if (cwd.toLowerCase() === key) {
+        permissionChoice.fresh()
         setActiveSessionId('')
         setSessionId('')
         setItems([])
@@ -1524,6 +1549,7 @@ export function App(): React.JSX.Element {
       const activeId = sessionId || activeSessionId
       for (const r of sessions) discardDraft(r.sessionId)
       if (sessions.some((r) => r.sessionId === activeId)) {
+        permissionChoice.fresh()
         setActiveSessionId('')
         setSessionId('')
         setItems([])
@@ -1556,6 +1582,7 @@ export function App(): React.JSX.Element {
           })
         )
         if (cwd && keys.has(cwd.toLowerCase())) {
+          permissionChoice.fresh()
           setActiveSessionId('')
           setSessionId('')
           setItems([])

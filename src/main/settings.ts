@@ -6,9 +6,32 @@
 import { app, nativeTheme } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AppSettings, ThemeMode } from '../shared/types'
+import type { AppSettings, PermissionModeName, ThemeMode } from '../shared/types'
+
+const modes: readonly PermissionModeName[] = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']
+function permissionMode(value: unknown): PermissionModeName {
+  return modes.find(mode => mode === value) ?? 'default'
+}
+
+/** 仅返回白名单模式，不传递 Claude 配置，也不缓存文件内容。 */
+export async function resolveNewPermission(home: string): Promise<PermissionModeName> {
+  const settings = getSettings()
+  if (settings.permissionStrategy === 'remember') return permissionMode(settings.lastPermissionMode)
+  if (settings.permissionStrategy !== 'global') return permissionMode(settings.fixedPermissionMode)
+  if (!home) return 'default'
+  try {
+    const raw = await fs.promises.readFile(path.join(home, 'settings.json'), 'utf8')
+    const config = JSON.parse(raw.replace(/^\uFEFF/, ''))
+    return permissionMode(config?.permissions?.defaultMode)
+  } catch {
+    return 'default'
+  }
+}
 
 const DEFAULTS: AppSettings = {
+  permissionStrategy: 'fixed',
+  fixedPermissionMode: 'default',
+  lastPermissionMode: 'default',
   theme: 'auto',
   notifications: true,
   minimizeToTray: false,
@@ -61,6 +84,10 @@ function coerce(raw: unknown): AppSettings {
   const theme: ThemeMode = o.theme === 'light' || o.theme === 'dark' || o.theme === 'auto' ? o.theme : DEFAULTS.theme
   return {
     theme,
+    permissionStrategy: o.permissionStrategy === 'remember' || o.permissionStrategy === 'global' ? o.permissionStrategy : 'fixed',
+    fixedPermissionMode: o.permissionStrategy === 'fixed' || o.permissionStrategy === 'remember' || o.permissionStrategy === 'global'
+      ? permissionMode(o.fixedPermissionMode) : 'default',
+    lastPermissionMode: permissionMode(o.lastPermissionMode),
     notifications: typeof o.notifications === 'boolean' ? o.notifications : DEFAULTS.notifications,
     minimizeToTray: typeof o.minimizeToTray === 'boolean' ? o.minimizeToTray : DEFAULTS.minimizeToTray,
     pinnedProjects: stringList(o.pinnedProjects),

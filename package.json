@@ -49,6 +49,8 @@
     "test:phase2:ui": "electron scripts/test-phase2-ui.cjs",
     "test:phase3": "node scripts/test-branch-tree.mjs && node scripts/test-context-visual.mjs && node scripts/test-parallel.mjs",
     "test:phase3:ui": "node scripts/test-branch-tree-ui.mjs && electron scripts/test-context-ui.cjs && electron scripts/test-parallel-ui.cjs",
+    "test:permission-defaults": "node scripts/test-permission-defaults.mjs && node scripts/test-new-permission.mjs",
+    "test:permission-ui": "electron scripts/test-permission-ui.cjs",
     "test:loadfallback": "node scripts/test-session-load-fallback.mjs",
     "test:capabilities": "node scripts/test-capabilities.mjs",
     "test:updater": "node scripts/test-update-state.mjs",

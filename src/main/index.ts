@@ -36,7 +36,7 @@ import type {
   MenuAction
 } from '../shared/types'
 import { resolveClaudeHome } from './config'
-import { appSettingsPath, applyThemeSource, getSettings, updateSettings } from './settings'
+import { appSettingsPath, applyThemeSource, getSettings, resolveNewPermission, updateSettings } from './settings'
 import { buildDiagnostics, clearDiagnostics, recordEvent } from './diagnostics'
 import { resolveClaudeExecutable } from './binary'
 import { ATTACHMENT_EXTS, readAttachment, searchFiles } from './files'
@@ -357,7 +357,17 @@ function registerIpc(): void {
 
   // ---------- M4：应用设置 / 通知 / 诊断中心 ----------
   ipcMain.handle('settings:get', () => getSettings())
-  ipcMain.handle('settings:set', (_event, patch: Partial<AppSettings>) => updateSettings(patch))
+  ipcMain.handle('settings:resolveNewPermission', async () => resolveNewPermission(await getClaudeHome()))
+  ipcMain.handle('settings:set', (_event, patch: Partial<AppSettings>) => {
+    const prev = getSettings()
+    const next = updateSettings(patch)
+    if (prev.permissionStrategy !== next.permissionStrategy ||
+        prev.fixedPermissionMode !== next.fixedPermissionMode ||
+        prev.lastPermissionMode !== next.lastPermissionMode) {
+      broadcast('settings:permissionPreferencesChanged', next)
+    }
+    return next
+  })
 
   // 自动更新（electron-updater）：状态由主进程广播 'updater:state'
   ipcMain.handle('updater:state', () => getUpdateState())
