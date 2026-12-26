@@ -1,6 +1,6 @@
 {
   "name": "cc-go",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "CC Go — Claude Code CLI 宿主桌面应用（复用 ~/.claude 配置与会话）",
   "type": "module",
