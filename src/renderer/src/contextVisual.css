@@ -1,0 +1,24 @@
+.ctx-open, .ctx-panel button { display:inline-flex; align-items:center; justify-content:center; gap:5px; background:var(--ds-bg-chip); border:none; border-radius:7px; padding:5px 9px; font:inherit; color:var(--ds-text-secondary); cursor:pointer }
+.ctx-open:hover, .ctx-panel button:not(:disabled):hover { background:var(--ds-bg-active); color:var(--ds-text-primary) }
+.ctx-panel button:disabled { opacity:.45; cursor:default }
+.ctx-dialog { margin:auto; padding:0; width:min(500px,94vw); max-height:88vh; overflow:auto; background:var(--ds-bg-primary); color:var(--ds-text-primary); border:1px solid var(--ds-border-strong); border-radius:18px; text-align:left; white-space:normal }
+.ctx-dialog::backdrop { background:rgb(0 0 0 / .44) }
+.ctx-panel { font-size:13px; font-variant-numeric:tabular-nums; line-height:1.55; padding:clamp(12px,4vw,22px); display:grid; gap:10px; overflow-wrap:anywhere; --ctx-blue:light-dark(#2469af,#77b8f2) }
+.ctx-panel header, .ctx-between, .ctx-legend { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px }
+.ctx-panel header { font-size:16px }
+.ctx-panel b { font-size:28px; font-weight:600 }
+.ctx-panel small { font-size:12px; color:var(--ds-text-secondary) }
+.ctx-panel section { display:grid; gap:10px; padding-block:12px; border-block:1px solid var(--ds-border-default) }
+.ctx-panel footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.ctx-panel button + button { margin-left:4px }
+.ctx-meter { height:8px; display:flex; border-radius:5px; overflow:hidden; background:var(--ds-bg-active) }
+.ctx-meter i, .ctx-chart i, .ctx-legend span::before { background:var(--ctx-blue) }
+.ctx-chart { display:grid; gap:3px; height:110px; align-items:stretch }
+.ctx-panel .ctx-chart button { background:var(--ds-tile); margin:0; padding:4px 1px; min-width:0; border-radius:4px; display:flex; flex-direction:column; justify-content:flex-end }
+.ctx-chart button[aria-pressed=true] { outline:1px solid var(--ds-text-secondary) }
+.ctx-chart i { width:min(100%,24px); border-radius:3px 3px 0 0 }
+.ctx-legend { font-size:12px }
+.ctx-legend span::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px }
+.ctx-meter i:nth-child(2), .ctx-legend span:nth-child(2)::before { background:var(--ds-success) }
+.ctx-meter i:nth-child(3), .ctx-legend span:nth-child(3)::before, .ctx-compact i { background:var(--ds-warning) }
+.ctx-chart .ctx-compact { color:var(--ds-warning) }

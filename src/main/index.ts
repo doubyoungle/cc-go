@@ -26,6 +26,7 @@ import type {
   SessionListResult,
   SessionDeleteResult,
   SessionRef,
+  SessionSummary,
   SessionRestoreResult,
   SessionUsage,
   SessionUsageScopes,
@@ -72,13 +73,63 @@ import { bulkDelete, bulkSetSessionArchived } from './bulkOps'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
-let host: AgentHost | null = null
+
 let quitting = false
 let claudeHomeCache = ''
-const pendingPermissions = new Map<string, (result: PermissionDecisionResult) => void>()
 
 let projectsWatcher: { dispose: () => void } | null = null
-let sessionSync: SessionSyncService | null = null
+interface WindowState {
+  win: BrowserWindow
+  slot: number
+  host: AgentHost | null
+  starting: boolean
+  revision: number
+  sessionId: string
+  cwd: string
+  busy: boolean
+  initial?: SessionSummary
+  pendingPermissions: Map<string, (result: PermissionDecisionResult) => void>
+  sessionSync: SessionSyncService
+}
+const windows = new Map<number, WindowState>()
+function stateFor(event: Electron.IpcMainInvokeEvent): WindowState {
+  const state = windows.get(event.sender.id)
+  if (!state) throw new Error('窗口已关闭')
+  return state
+}
+function broadcast(channel: string, value?: unknown): void {
+  for (const {win} of windows.values()) if (!win.isDestroyed()) win.webContents.send(channel, value)
+}
+function owner(id: string) {
+  return id ? [...windows.values()].find(w => w.sessionId === id) : undefined
+}
+function focusWindow(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
+  if (!win.isVisible()) win.show()
+  if (win.isMinimized()) win.restore()
+  win.focus()
+}
+function activity(self: WindowState) {
+  return [...windows.values()].filter(w => w !== self && w.sessionId).map(w => ({
+    id: w.sessionId, busy: w.busy, waiting: w.pendingPermissions.size > 0
+  }))
+}
+function publishActivity(): void {
+  for (const w of windows.values()) if (!w.win.isDestroyed()) w.win.webContents.send('windows:activity', activity(w))
+}
+const deleting = new Set<string>()
+const projectKey = (cwd: string) => 'dir:' + path.resolve(cwd).toLowerCase()
+function conflicts(ids: string[], projects: string[]) {
+  const dirs = projects.map(projectKey)
+  return [...windows.values()].some(w => (w.busy || w.starting || w.host) &&
+    ((w.sessionId && ids.includes(w.sessionId)) || (w.cwd && dirs.includes(projectKey(w.cwd)))))
+}
+async function guardedDelete<T>(ids: string[], dirs: string[], run: () => Promise<T>, denied: T): Promise<T> {
+  const keys = [...ids, ...dirs.map(projectKey)]
+  if (conflicts(ids, dirs) || keys.some(key => deleting.has(key))) return denied
+  keys.forEach(key => deleting.add(key))
+  try { return await run() } finally { keys.forEach(key => deleting.delete(key)) }
+}
 let searchRefreshRunner: DebouncedRunner | null = null
 
 /** 后台刷新正文搜索索引：启动与文件变化时防抖调用 search.ts 导出的 refreshSearchIndex() */
@@ -97,12 +148,12 @@ function scheduleSearchIndexRefresh(delayOverride?: number): void {
 
 function onProjectsChanged(): void {
   notifySessionsChanged()
-  sessionSync?.notifyFileChange()
+  for (const {sessionSync} of windows.values()) sessionSync?.notifyFileChange()
   scheduleSearchIndexRefresh()
 }
 
 function notifySessionsChanged(): void {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('sessions:changed')
+  broadcast('sessions:changed')
 }
 
 function showMainWindow(): void {
@@ -177,7 +228,7 @@ async function getClaudeHome(): Promise<string> {
   return claudeHomeCache
 }
 
-function createWindow(): void {
+function createWindow(initial?: SessionSummary): void {
   // 高 DPI（如 125% = 5/4）下，Chromium 把客户区物理像素换算成 CSS 像素时会取整：
   // 内容尺寸（DIP）× 缩放比不是整数时，视口会比客户区多出 1 个物理像素，
   // 最外圈的 1px 窗口边框被裁掉 → 只看得见左、上有边线。
@@ -191,7 +242,9 @@ function createWindow(): void {
     }
   }
   const alignDip = (dip: number): number => Math.ceil(dip / denom) * denom
-  mainWindow = new BrowserWindow({
+  let slot = 0
+  while ([...windows.values()].some(w => w.slot === slot)) slot++
+  const win = new BrowserWindow({
     width: alignDip(1180),
     height: alignDip(820),
     minWidth: alignDip(920),
@@ -209,6 +262,7 @@ function createWindow(): void {
     hasShadow: true,
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.mjs'),
+      additionalArguments: ['--cc-window-slot=' + slot],
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false
@@ -217,48 +271,88 @@ function createWindow(): void {
 
   // 创建后按真实内容尺寸再校一次（Windows 会按窗口边框微调请求值）；拖边缩放结束时也校一次
   const alignContent = (): void => {
-    if (!mainWindow || mainWindow.isDestroyed()) return
-    if (denom === 1 || mainWindow.isMaximized() || mainWindow.isFullScreen()) return
-    const [w, h] = mainWindow.getContentSize()
+    if (!win || win.isDestroyed()) return
+    if (denom === 1 || win.isMaximized() || win.isFullScreen()) return
+    const [w, h] = win.getContentSize()
     const nw = alignDip(w)
     const nh = alignDip(h)
-    if (nw !== w || nh !== h) mainWindow.setContentSize(nw, nh)
+    if (nw !== w || nh !== h) win.setContentSize(nw, nh)
   }
 
-  mainWindow.once('ready-to-show', () => {
-    alignContent()
-    mainWindow?.show()
+  const id = win.webContents.id
+  const state: WindowState = {
+    win, slot, initial, pendingPermissions: new Map(), host: null, revision: 0,
+    sessionId: '', cwd: '', busy: false, starting: false,
+    sessionSync: new SessionSyncService({
+      onEvent: event => { if (!win.isDestroyed()) win.webContents.send('sessions:synced', event) }
+    })
+  }
+  windows.set(id, state)
+  mainWindow ??= win
+  win.webContents.on('render-process-gone', () => { void stopAgent(state) })
+  win.webContents.on('did-start-navigation', (_e, _url, inPlace, main) => {
+    if (main && !inPlace && (state.host || state.starting)) void stopAgent(state)
   })
-  mainWindow.on('resized', alignContent)
-  mainWindow.on('maximize', () => mainWindow?.webContents.send('window:maximized', { maximized: true }))
-  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window:maximized', { maximized: false }))
-  mainWindow.on('close', (e) => {
-    if (quitting) return
+  win.once('ready-to-show', () => {
+    alignContent()
+    win?.show()
+  })
+  win.on('resized', alignContent)
+  win.on('maximize', () => win?.webContents.send('window:maximized', { maximized: true }))
+  win.on('unmaximize', () => win?.webContents.send('window:maximized', { maximized: false }))
+  win.on('close', (e) => {
+    if (quitting || win !== mainWindow) return
     if (!getSettings().minimizeToTray) return
     e.preventDefault()
-    mainWindow?.hide()
+    win?.hide()
   })
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (devUrl) void mainWindow.loadURL(devUrl)
-  else void mainWindow.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
+  if (devUrl) void win.loadURL(devUrl)
+  else void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
 
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  win.on('closed', () => {
+    windows.delete(id)
+    state.sessionSync.dispose()
+    if (win === mainWindow) mainWindow = windows.values().next().value?.win ?? null
+    void stopAgent(state)
   })
 }
 
-async function stopAgent(): Promise<void> {
-  const current = host
-  host = null
+async function stopAgent(state: WindowState): Promise<void> {
+  const {host: current, pendingPermissions} = state
+  const revision = ++state.revision
+  state.host = null
+  state.starting = false
+  if (current) state.busy = true
   for (const [id, resolve] of pendingPermissions) {
     pendingPermissions.delete(id)
     resolve({ decision: 'deny' })
   }
-  if (current) await current.dispose()
+  try { if (current) await current.dispose() } finally {
+    if (revision === state.revision) {
+      state.sessionId = ''
+      state.cwd = ''
+      state.busy = false
+      publishActivity()
+    }
+  }
 }
 
 function registerIpc(): void {
+  ipcMain.handle('windows:open', (_event, initial?: SessionSummary) => {
+    stateFor(_event)
+    const current = initial && owner(initial.sessionId)
+    if (current) focusWindow(current.win)
+    else createWindow(initial)
+  })
+  ipcMain.handle('windows:initial', event => {
+    const state = stateFor(event)
+    const initial = state.initial
+    state.initial = undefined
+    return initial
+  })
+  ipcMain.handle('windows:list', event => activity(stateFor(event)))
   ipcMain.handle('preflight:get', () => buildPreflight())
 
   // ---------- M4：应用设置 / 通知 / 诊断中心 ----------
@@ -274,7 +368,8 @@ function registerIpc(): void {
     if (!getSettings().notifications) return
     if (!Notification.isSupported()) return
     const n = new Notification({ title: payload.title, body: payload.body })
-    n.on('click', () => showMainWindow())
+    const {win} = stateFor(_event)
+    n.on('click', () => focusWindow(win))
     n.show()
   })
   ipcMain.handle('diagnostics:get', async (): Promise<DiagnosticsSnapshot> =>
@@ -291,7 +386,7 @@ function registerIpc(): void {
 
   // 自绘标题栏的窗口控制（与 PI-Desktop 相同的 action 命名）
   ipcMain.handle('window:control', (_event, action: WindowControlAction) => {
-    const win = mainWindow
+    const win = stateFor(_event).win
     if (!win || win.isDestroyed()) return { maximized: false }
     switch (action) {
       case 'getState':
@@ -312,8 +407,8 @@ function registerIpc(): void {
     return { maximized: win.isMaximized() }
   })
 
-  ipcMain.handle('dialog:pickDirectory', async () => {
-    const win = mainWindow
+  ipcMain.handle('dialog:pickDirectory', async (_event) => {
+    const win = stateFor(_event).win
     const result = win
       ? await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择项目目录' })
       : await dialog.showOpenDialog({ properties: ['openDirectory'], title: '选择项目目录' })
@@ -334,7 +429,7 @@ function registerIpc(): void {
   ipcMain.handle(
     'sessions:watch',
     async (_event, ref: (SessionRef & { token?: number }) | null): Promise<void> => {
-      if (!sessionSync) return
+      const {sessionSync} = stateFor(_event)
       await sessionSync.setActive(ref ?? null)
     }
   )
@@ -407,9 +502,9 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('sessions:delete', async (_event, ref: SessionRef): Promise<SessionDeleteResult> => {
-    const res = await deleteSessionById(ref, {
+    const res = await guardedDelete<SessionDeleteResult>([ref.sessionId], [], () => deleteSessionById(ref, {
       backupDir: path.join(app.getPath('userData'), 'backups')
-    })
+    }), { ok: false, error: '会话已被窗口占用，请先停止并切走' })
     if (res.ok) notifySessionsChanged()
     return res
   })
@@ -428,9 +523,9 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('sessions:deleteProject', async (_event, ref: { cwd: string }) => {
-    const res = await deleteProjectByCwd(ref?.cwd ?? '', {
+    const res = await guardedDelete([], [ref.cwd], () => deleteProjectByCwd(ref?.cwd ?? '', {
       backupDir: path.join(app.getPath('userData'), 'backups')
-    })
+    }), { ok: false, error: '会话已被窗口占用，请先停止并切走' })
     if (res.ok) notifySessionsChanged()
     return res
   })
@@ -447,10 +542,12 @@ function registerIpc(): void {
   ipcMain.handle(
     'sessions:bulkDelete',
     async (_event, payload: { sessions: SessionRef[]; projects: string[] }): Promise<BulkDeleteResult> => {
-      const res = await bulkDelete(
+      const ids = (payload?.sessions ?? []).map(s => s.sessionId)
+      const dirs = payload?.projects ?? []
+      const res = await guardedDelete<BulkDeleteResult>(ids, dirs, () => bulkDelete(
         { sessions: payload?.sessions ?? [], projects: payload?.projects ?? [] },
         { backupDir: path.join(app.getPath('userData'), 'backups') }
-      )
+      ), { ok: false, done: 0, skipped: [], failed: [...ids,...dirs].map(id => ({id,ok:false,error:'存在窗口占用的会话，未删除'})) })
       if (res.done > 0) notifySessionsChanged()
       return res
     }
@@ -521,7 +618,21 @@ function registerIpc(): void {
 
   ipcMain.handle('agent:start', async (_event, input: StartAgentInput) => {
     try {
-      await stopAgent()
+      const state = stateFor(_event)
+      if (state.starting || state.busy) throw new Error('当前窗口仍在执行任务')
+      const revision = state.revision + 1
+      await stopAgent(state)
+      if (state.revision !== revision || state.win.isDestroyed()) throw new Error('窗口已切换')
+      const {pendingPermissions, win} = state
+      const existing = input.resume && owner(input.resume)
+      if (existing) {
+        focusWindow(existing.win)
+        throw new Error('会话已在其他窗口打开，请在原窗口继续')
+      }
+      if (deleting.has(input.resume || '') || deleting.has(projectKey(input.cwd))) throw new Error('会话正在删除')
+      state.starting = true
+      state.sessionId = input.resume || ''
+      state.cwd = input.cwd
       const next = new AgentHost({
         cwd: input.cwd,
         model: input.model,
@@ -531,12 +642,26 @@ function registerIpc(): void {
         appVersion: app.getVersion(),
         executablePath: resolveClaudeExecutable(app.getAppPath(), process.resourcesPath),
         onEvent: (event) => {
-          if (host !== next) return
+          if (state.host !== next) return
+          if (event.type === 'init' || event.type === 'conversation-reset') {
+            const id = event.type === 'init' ? event.sessionId : event.newSessionId
+            const existing = owner(id)
+            if (existing && existing !== state) {
+              void stopAgent(state)
+              win.webContents.send('agent:event', {type:'closed',reason:'error'})
+              return
+            }
+            state.sessionId = id
+            publishActivity()
+          }
+          if (event.type === 'result') { state.busy = false; publishActivity() }
           recordEvent(event)
-          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('agent:event', event)
+          if (!win.isDestroyed()) win.webContents.send('agent:event', event)
+          if (event.type === 'closed') void stopAgent(state)
         },
         requestPermission: (prompt) =>
           new Promise<PermissionDecisionResult>((resolve) => {
+            if (state.host !== next) return resolve({decision: 'deny'})
             const id = randomUUID()
             pendingPermissions.set(id, resolve)
             const suggestions = prompt.suggestions ?? []
@@ -571,26 +696,36 @@ function registerIpc(): void {
                 summary: v.summary
               }))
             }
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('permission:request', payload)
+            if (!win.isDestroyed()) {
+              publishActivity()
+              win.webContents.send('permission:request', payload)
             } else {
               pendingPermissions.delete(id)
               resolve({ decision: 'deny' })
             }
           })
       })
-      host = next
+      state.host = next
       next.start()
+      state.starting = false
+      publishActivity()
       return { ok: true }
     } catch (err) {
+      const state = windows.get(_event.sender.id)
+      if (state?.starting) void stopAgent(state)
       return { ok: false, error: (err as Error).message }
     }
   })
 
   ipcMain.handle('agent:send', (_event, input: OutgoingMessage) => {
     try {
+      const {host} = stateFor(_event)
       if (!host) throw new Error('尚未启动会话')
-      host.send(input)
+      const state = stateFor(_event)
+      const prior = state.busy
+      state.busy = true
+      try { host.send(input) } catch (error) { state.busy = prior; throw error }
+      publishActivity()
       return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
@@ -599,6 +734,7 @@ function registerIpc(): void {
 
   ipcMain.handle('agent:setPermissionMode', async (_event, mode: PermissionModeName): Promise<MutationResult> => {
     try {
+      const {host} = stateFor(_event)
       if (!host) throw new Error('尚未启动会话')
       await host.setPermissionMode(mode)
       return { ok: true }
@@ -609,6 +745,7 @@ function registerIpc(): void {
 
   ipcMain.handle('agent:setModel', async (_event, model: string): Promise<MutationResult> => {
     try {
+      const {host} = stateFor(_event)
       if (!host) throw new Error('尚未启动会话')
       await host.setModel(model)
       return { ok: true }
@@ -619,6 +756,7 @@ function registerIpc(): void {
 
   ipcMain.handle('agent:setEffort', async (_event, effort: EffortLevelName): Promise<MutationResult> => {
     try {
+      const {host} = stateFor(_event)
       if (!host) throw new Error('尚未启动会话')
       await host.setEffort(effort)
       return { ok: true }
@@ -635,8 +773,8 @@ function registerIpc(): void {
     }
   })
 
-  ipcMain.handle('dialog:pickAttachments', async (): Promise<AttachmentPayload[]> => {
-    const win = mainWindow
+  ipcMain.handle('dialog:pickAttachments', async (_event): Promise<AttachmentPayload[]> => {
+    const win = stateFor(_event).win
     const filters = [{ name: '图片 / PDF', extensions: ATTACHMENT_EXTS.map((e) => e.replace('.', '')) }]
     const result = win
       ? await dialog.showOpenDialog(win, {
@@ -658,20 +796,22 @@ function registerIpc(): void {
     return out
   })
 
-  ipcMain.handle('agent:interrupt', async () => {
-    await host?.interrupt()
+  ipcMain.handle('agent:interrupt', async event => {
+    await stateFor(event).host?.interrupt()
   })
 
-  ipcMain.handle('agent:stop', async () => {
-    await stopAgent()
+  ipcMain.handle('agent:stop', async event => {
+    await stopAgent(stateFor(event))
   })
 
   ipcMain.handle(
     'permission:answer',
     (_event, payload: { id: string; decision: PermissionDecision; destination?: string }) => {
+      const {pendingPermissions} = stateFor(_event)
       const resolve = pendingPermissions.get(payload.id)
       if (!resolve) return
       pendingPermissions.delete(payload.id)
+      publishActivity()
       resolve({
         decision: payload.decision,
         ...(payload.destination
@@ -706,11 +846,6 @@ if (!singleInstanceOk) {
 app.whenReady().then(async () => {
   if (!singleInstanceOk) return
   applyThemeSource(getSettings())
-  sessionSync = new SessionSyncService({
-    onEvent: (event) => {
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('sessions:synced', event)
-    }
-  })
   searchRefreshRunner = createSearchIndexRefresher()
   registerIpc()
   createWindow()
@@ -719,7 +854,7 @@ app.whenReady().then(async () => {
   scheduleSearchIndexRefresh(0)
   // 自动更新：状态变化广播给窗口；启动时按设置延迟自动检查
   onUpdateState((s) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updater:state', s)
+    broadcast('updater:state', s)
   })
   initUpdater({ autoCheck: getSettings().autoCheckUpdates })
   app.on('activate', () => {
@@ -741,11 +876,9 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   quitting = true
   projectsWatcher?.dispose()
-  sessionSync?.dispose()
-  sessionSync = null
+  for (const state of windows.values()) { state.sessionSync.dispose(); void stopAgent(state) }
   searchRefreshRunner?.cancel()
   searchRefreshRunner = null
   tray?.destroy()
   tray = null
-  void stopAgent()
 })

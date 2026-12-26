@@ -49,10 +49,10 @@ check('assistant 映射写入原生 uuid', /\.\.\.\(m\.uuid \? \{ uuid: m\.uuid 
 
 check('主进程启动时后台调用 refreshSearchIndex', /scheduleSearchIndexRefresh\(0\)/.test(mainIndex) && /import \{[^}]*refreshSearchIndex[^}]*\} from '\.\/search'/.test(mainIndex), '')
 check('文件变化防抖刷新搜索索引 + 会话同步 + 侧栏刷新',
-  /function onProjectsChanged\(\)[\s\S]*?notifySessionsChanged\(\)[\s\S]*?sessionSync\?\.notifyFileChange\(\)[\s\S]*?scheduleSearchIndexRefresh\(\)/.test(mainIndex) &&
+  /function onProjectsChanged\(\)[\s\S]*?notifySessionsChanged\(\)[\s\S]*?windows\.values\(\)[\s\S]*?sessionSync\?\.notifyFileChange\(\)[\s\S]*?scheduleSearchIndexRefresh\(\)/.test(mainIndex) &&
     /watchProjects\(path\.join\(home, 'projects'\), onProjectsChanged\)/.test(mainIndex), '')
 check('createDebouncedRunner 用于搜索索引刷新（防抖）', /createDebouncedRunner\(\(\) => refreshSearchIndex\(\), 600\)/.test(mainIndex), '')
-check('主进程注册 sessions:watch 并转给 SessionSyncService', /ipcMain\.handle\(\s*'sessions:watch'[\s\S]*?sessionSync\.setActive\(/.test(mainIndex), '')
+check('主进程注册 sessions:watch 并转给 SessionSyncService', /ipcMain\.handle\(\s*'sessions:watch'[\s\S]*?stateFor\(_event\)[\s\S]*?sessionSync\.setActive\(/.test(mainIndex), '')
 check('preload 暴露 watchSession / onSessionSynced',
   /watchSession:[\s\S]*?ipcRenderer\.invoke\('sessions:watch'/.test(preload) &&
     /onSessionSynced:[\s\S]*?ipcRenderer\.on\('sessions:synced'/.test(preload), '')

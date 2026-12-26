@@ -2,6 +2,20 @@
  * 英文文案：Library.tsx / Reading.tsx / Markdown.tsx / ThreadSearch.tsx / main.tsx（key = 中文原文，与源码里 T('…') 的文案逐字一致）。
  */
 export const EN: Record<string, string> = {
+  '会话分支树': 'Session branches',
+  '分支树': 'Branches',
+  '当前会话所在的分支树': 'Branches of the current conversation',
+  '定位当前会话': 'Locate current session',
+  '定位根节点': 'Locate root',
+  '原始会话': 'Original session',
+  '缺少会话记录': 'Session record unavailable',
+  '正在读取分支…': 'Loading branches…',
+  '分支读取不完整，请重试': 'Incomplete branch list. Please retry.',
+  '关系成环，已在此断开': 'Circular link cut here',
+  '当前分支': 'Current',
+  '暂无其他分支': 'No other branches yet',
+  '重新读取分支': 'Reload branches',
+  '↑ ↓ 移动 · ← 来源 · → 子分支 · Enter 打开': '↑ ↓ Move · ← Parent · → Child · Enter Open',
   // ---- Library.tsx：会话库 / 全局搜索 ----
   '搜索会话': 'Search sessions',
   '读取会话…': 'Loading sessions…',

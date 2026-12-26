@@ -2,6 +2,23 @@
  * 英文文案：App.tsx（key = 中文原文，与源码里 T('…') 的文案逐字一致）。
  */
 export const EN: Record<string, string> = {
+  '上下文趋势': 'Context trend',
+  '上下文压缩': 'Context compaction',
+  '请求 #{n}': 'Request #{n}',
+  '窗口来自本地缓存': 'Window from local cache',
+  '窗口来自 SDK': 'Window from SDK',
+  '窗口大小未知': 'Unknown window size',
+  '最近上下文快照': 'Latest context snapshot',
+  '请求与压缩记录': 'Requests and compactions',
+  '更早': 'Earlier',
+  '更新记录': 'Newer',
+  '每柱为一次请求输入或压缩后快照，按本页峰值缩放。橙色代表压缩，横线代表未知。': 'Each bar shows a request input or post-compaction snapshot, scaled to this page’s peak. Orange marks compactions, a dash means unknown.',
+  '未缓存输入': 'Uncached input',
+  '未记录完整缓存构成': 'Cache breakdown unavailable',
+  '暂无逐次请求或压缩记录': 'No individual requests or compactions recorded yet',
+  '当前 SDK 未提供可用的上下文命令': 'No context commands reported by the current SDK',
+  '保留现有草稿，请先清空输入和附件': 'Your draft is safe. Clear the input and attachments first.',
+  '仅填入命令，请在输入框确认发送': 'Prefill only. Confirm in the composer to send.',
   // ---- 权限模式标签（PERMISSION_MODES，仅作数据；渲染时按 value 取用）----
   '默认（逐次询问）': 'Default (ask each time)',
   '自动接受编辑': 'Accept edits',

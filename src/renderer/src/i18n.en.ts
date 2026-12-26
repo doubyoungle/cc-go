@@ -164,6 +164,15 @@ const BASE: Record<string, string> = {
 export const EN: Record<string, string> = Object.assign(
   {},
   BASE,
+  {
+    '新建并行窗口': 'New parallel window',
+    '其他窗口待审批': 'Approval in another window',
+    '其他窗口执行中': 'Running in another window',
+    '其他窗口已连接': 'Connected in another window',
+    '近期写入': 'Recently updated',
+    '切到执行窗口': 'Focus agent window',
+    '在新窗口打开': 'Open in new window'
+  },
   EN_APP,
   EN_COMPOSER,
   EN_DIAGNOSTICS,

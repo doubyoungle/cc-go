@@ -3,7 +3,7 @@ import type { AttachmentPayload } from '../../shared/types'
 
 export interface UiAttachment extends AttachmentPayload { key: string }
 
-const prefix = 'cc-go.draft:'
+const prefix = 'cc-go.draft:' + (typeof window !== 'undefined' && typeof window.cc?.windowSlot === 'number' && window.cc.windowSlot ? 'window:' + window.cc.windowSlot + ':' : '')
 export function discardDraft(key: string): void {
   try { localStorage.removeItem(prefix + key) } catch { /* storage unavailable */ }
 }

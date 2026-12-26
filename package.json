@@ -47,6 +47,8 @@
     "test:phase1:ui": "electron scripts/test-phase1-ui.cjs",
     "test:phase2": "node scripts/test-reading.mjs && node scripts/test-activity.mjs && node scripts/test-timeline.mjs && node scripts/test-tool-details.mjs",
     "test:phase2:ui": "electron scripts/test-phase2-ui.cjs",
+    "test:phase3": "node scripts/test-branch-tree.mjs && node scripts/test-context-visual.mjs && node scripts/test-parallel.mjs",
+    "test:phase3:ui": "node scripts/test-branch-tree-ui.mjs && electron scripts/test-context-ui.cjs && electron scripts/test-parallel-ui.cjs",
     "test:loadfallback": "node scripts/test-session-load-fallback.mjs",
     "test:capabilities": "node scripts/test-capabilities.mjs",
     "test:updater": "node scripts/test-update-state.mjs",

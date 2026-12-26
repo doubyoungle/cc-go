@@ -35,6 +35,7 @@ import './developer.css'
 import { useReadingPosition } from './useReadingPosition'
 import { Library, visited } from './Library'
 import { buildSessionTree, mergeBranchLinks, storedParentMap, storedParentTitles, type BranchLink } from './sessionTree'
+import { BranchTree } from './BranchTree'
 import { ThreadSearch, QuestionRail } from './ThreadSearch'
 import { ExportDialog } from './ExportDialog'
 import { useDraft, discardDraft } from './useDraft'
@@ -68,6 +69,8 @@ import { Diagnostics } from './Diagnostics'
 import { SettingsDialog } from './SettingsDialog'
 import { Markdown } from './Markdown'
 import { ContextStatusLine, ModelThinkingChip, PermissionChip } from './ComposerControls'
+import { ContextVisual } from './ContextVisual'
+import { createContextRefresh, livePromptTokens } from './contextRefresh'
 import { setLocale, T } from './i18n'
 import {
   COMPOSER_METRICS_REFRESH_MS,
@@ -190,6 +193,16 @@ export function App(): React.JSX.Element {
   setLocale(settings.language)
   const [systemDark, setSystemDark] = useState(true)
   const [diagOpen, setDiagOpen] = useState(false)
+  const [parallel, setParallel] = useState<import('../../shared/types').ParallelActivity[]>([])
+  const initialWindowRead = useRef(false)
+  useEffect(() => {
+    if (typeof window.cc.windowSlot !== 'number') return
+    if (!initialWindowRead.current) {
+      initialWindowRead.current = true
+      void window.cc.initialSession?.().then(s => { if (s) void openSession(s) })
+    }
+    return window.cc.onParallel?.(setParallel)
+  }, [])
   const [menuAction, setMenuAction] = useState<MenuAction | null>(null)
   const [usage, setUsage] = useState<UsageSnapshot>({})
   /** 会话级三档统计（最近请求 / 本轮 / 全会话）：展开状态行浮层时按需读取 */
@@ -303,6 +316,8 @@ export function App(): React.JSX.Element {
   syncViewRef.current = { sessionId: sessionId || activeSessionId, token: syncTokenRef.current }
   const pendingSyncRef = useRef<SessionSyncEvent[]>([])
   const applySyncRef = useRef<(event: SessionSyncEvent) => void>(() => undefined)
+  const contextRefresh = useMemo(() => createContextRefresh(), [])
+  useEffect(() => contextRefresh.cancel, [contextRefresh, sessionId, activeSessionId, cwd, occupied, switching])
 
   function applySessionSync(event: SessionSyncEvent): void {
     const view = syncViewRef.current
@@ -332,6 +347,12 @@ export function App(): React.JSX.Element {
       itemsRef.current = next
       // 用函数式更新基于最新 state 合并，避免与 openSession 的 startTransition 历史写入互相覆盖
       setItems((current) => applySessionSyncItems(current, effective))
+      contextRefresh.schedule(
+        () => !busyRef.current && !startedRef.current && !switchingRef.current &&
+          syncViewRef.current.sessionId === view.sessionId && syncViewRef.current.token === view.token,
+        () => window.cc.loadUsage({ sessionId: view.sessionId, dir: cwd }),
+        latest => { setUsage(latest); setUsageScopes({}) }
+      )
     }
     if (resetSdk) {
       // 外部新用户轮次已进入会话：长驻 SDK 的上下文已过期。
@@ -565,6 +586,16 @@ export function App(): React.JSX.Element {
 
   const listRef = useRef<SessionListResult | null>(null)
   const loadedCountRef = useRef(0)
+  const seenAt = useRef(0)
+  const [recentWrites, setRecentWrites] = useState<Map<string, number>>(new Map())
+  useEffect(() => {
+    if (!recentWrites.size) return
+    const timer = setTimeout(() => {
+      const now = Date.now()
+      setRecentWrites(prev => new Map([...prev].filter(([, until]) => until > now)))
+    }, Math.max(0, Math.min(...recentWrites.values()) - Date.now()))
+    return () => clearTimeout(timer)
+  }, [recentWrites])
 
   const loadSessions = useCallback(
     async (append = false) => {
@@ -574,7 +605,24 @@ export function App(): React.JSX.Element {
         const loaded = loadedCountRef.current
         const offset = append && prev ? loaded : 0
         const limit = append ? PAGE_SIZE : Math.max(PAGE_SIZE, loaded)
+        const began = Date.now()
         const res = await window.cc.listSessions({ limit, offset })
+        // A stale response must not replace a newer page or discard a just-appended page.
+        if (prev !== listRef.current) return
+        if (!append && prev) {
+          const before = new Map(prev.projects.flatMap(p => p.sessions.map(s => [s.sessionId, s.lastModified] as const)))
+          const changed = res.projects.flatMap(p => p.sessions).filter(s => {
+            const old = before.get(s.sessionId)
+            return old !== undefined ? s.lastModified > old :
+              s.lastModified >= Math.max(seenAt.current, began - 60000) && s.lastModified <= Date.now()
+          })
+          if (changed.length) setRecentWrites(prev => {
+            const next = new Map(prev)
+            for (const s of changed) next.set(s.sessionId, began + 60000)
+            return next
+          })
+        }
+        if (!append) seenAt.current = began
         setListError(null)
         let next: SessionListResult
         if (!append || !prev) {
@@ -747,10 +795,7 @@ export function App(): React.JSX.Element {
             const start = callStartRef.current ?? now
             const first = callFirstTokenRef.current
             const id = ev.messageId ?? ''
-            const input =
-              ev.inputTokens !== undefined || ev.cacheReadTokens !== undefined || ev.cacheWriteTokens !== undefined
-                ? (ev.inputTokens ?? 0) + (ev.cacheReadTokens ?? 0) + (ev.cacheWriteTokens ?? 0)
-                : undefined
+            const input = livePromptTokens(ev)
             const entry: ModelCallUsage = {
               durationMs: Math.max(0, now - start),
               firstTokenMs: first !== null && first >= start ? first - start : undefined,
@@ -1103,6 +1148,7 @@ export function App(): React.JSX.Element {
     const { id, text, cwd: directory, attachments: files = [] } = message
     async function dispatch(): Promise<void> {
       if (!startedRef.current) {
+        setSlashCommands([])
         const res = await window.cc.startAgent({
           cwd: directory, model: model || undefined, effort, permissionMode,
           resume: message!.branchTarget === null ? undefined : message!.branchTarget || sessionId || activeSessionId || undefined
@@ -1840,6 +1886,7 @@ export function App(): React.JSX.Element {
               </svg>
               {T('搜索会话')} <kbd>Ctrl K</kbd>
             </button>
+            {typeof window.cc.windowSlot === 'number' && window.cc.newWindow && <button type="button" aria-label={T('新建并行窗口')} title={T('新建并行窗口')} onClick={() => void window.cc.newWindow?.()}>⧉</button>}
             <button aria-label={T('最近会话')} title={T('最近会话 (Ctrl+P)')} onClick={() => setLibrary('recent')}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                 <circle cx="8" cy="8" r="6" /><path d="M8 4v4l3 1.5" />
@@ -1946,6 +1993,8 @@ export function App(): React.JSX.Element {
                           running={s.sessionId === (sessionId || activeSessionId) && occupied}
                           pinned={pinnedSessionSet.has(s.sessionId)}
                           onTogglePin={() => void togglePinnedSession(s)}
+                          recent={recentWrites.has(s.sessionId)}
+                          parallel={parallel.find(p => p.id === s.sessionId)}
                           onOpen={() => void openSession(s)}
                           onRename={() => {
                             setDialogValue(s.customTitle || s.title)
@@ -2043,9 +2092,13 @@ export function App(): React.JSX.Element {
             return <button key={dest.sessionId} title={target.title} onClick={()=>void openSession(target)}>
               {T(back ? '← 来源' : '↳ 分支')} · {target.title}</button>
           })}</nav>}
-          {!!items.length && <div className="message-fold">
+          {(!!items.length || !!currentId) && <div className="message-fold">
+            {!!currentId && <BranchTree key={currentId} current={currentId} links={storedLinks}
+              disabled={occupied || switching} onChoose={openSession} />}
+            {!!items.length && <>
             <button onClick={()=>foldMessages(false)}>{T('全部折叠')}</button>
             <button onClick={()=>foldMessages(true)}>{T('全部展开')}</button>
+            </>}
           </div>}
           {find !== null && <ThreadSearch initial={find.query} messageUuid={find.messageUuid} key={find.nonce} items={items} close={() => setFind(null)} />}
           <div
@@ -2335,6 +2388,17 @@ export function App(): React.JSX.Element {
                 </div>
               </div>
               <ContextStatusLine
+                visual={currentId || usageForLine.contextTokens !== undefined ? (
+                  <ContextVisual key={currentId} items={items} usage={usageForLine}
+                    model={modelKey} cached={usage.contextWindow === undefined || Boolean(usage.model)}
+                    commands={startedRef.current ? slashCommands : []}
+                    busy={occupied || switching} draft={Boolean(input || attachments.length)}
+                    prefill={(command) => {
+                      if (occupied || switching || input || attachments.length) return
+                      setInput(command + ' ')
+                      requestAnimationFrame(() => composerRef.current?.focus())
+                    }} />
+                ) : null}
                 usage={usageForLine}
                 busy={busy}
                 streamSegment={streamSegment}
@@ -2560,7 +2624,10 @@ type Prompt = Extract<Item,{kind:'user'}>
 type Link = BranchLink
 const branchKey = 'cc-go.branches.v1'
 function readLinks(): Link[] {
-  try { return JSON.parse(localStorage.getItem(branchKey) || '[]') } catch { return [] }
+  try {
+    const links = JSON.parse(localStorage.getItem(branchKey) || '[]')
+    return Array.isArray(links) ? links.filter(l => typeof l?.parent?.sessionId === 'string' && typeof l?.child?.sessionId === 'string') : []
+  } catch { return [] }
 }
 function rememberBranch(parent:SessionSummary, child:SessionSummary) {
   const minimal = ({sessionId,title,cwd,lastModified}:SessionSummary) => ({sessionId,title,cwd,lastModified})

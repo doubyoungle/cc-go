@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AppSettings,
+  ParallelActivity,
   AgentEvent,
   AttachmentPayload,
   BulkArchiveResult,
@@ -31,6 +32,16 @@ import type {
 } from '../shared/types'
 
 const api: CcApi = {
+  windowSlot: Number(process.argv.find(v => v.startsWith('--cc-window-slot='))?.split('=')[1]) || 0,
+  newWindow: ref => ipcRenderer.invoke('windows:open', ref),
+  initialSession: () => ipcRenderer.invoke('windows:initial'),
+  onParallel: cb => {
+    let fresh = true
+    const listen = (_event: Electron.IpcRendererEvent, next: ParallelActivity[]) => { fresh = false; cb(next) }
+    ipcRenderer.on('windows:activity', listen)
+    void ipcRenderer.invoke('windows:list').then(rows => { if (fresh) cb(rows) })
+    return () => { fresh = false; ipcRenderer.removeListener('windows:activity', listen) }
+  },
   getPreflight: () => ipcRenderer.invoke('preflight:get'),
   pickDirectory: () => ipcRenderer.invoke('dialog:pickDirectory'),
 

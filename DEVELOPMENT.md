@@ -677,3 +677,11 @@ pm run build 通过、check:ui 全过；CDP 探针在打包渲染里打开历史
 - 失败定位：第二阶段 `ExecutionRun` 完成态默认折叠且折叠时不挂载子条目，旧脚本在 `q('.run-toggle').click()` 同一 tick 立即 `qa('.tool-head')`，此时工具卡尚未挂载，列表为空，随后查询 `.tool-head .change-count` 命中 `null` 导致 `executeJavaScript` 抛出通用错误（`Script failed to execute...`）。属测试脚本对旧版「工具卡常驻 DOM」的假设过时，不是产品回归。
 - 修改 `scripts/check-developer.cjs`：新增 `waitFor` 轮询（50 ms，超时 3 s，保留最后错误），点击 `.run-toggle` 后先等待 `.run-steps .row.tool` 下 3 个 `.tool-head` 挂载，再点击 `.run-steps .tool-head` 展开，并等待 3 个 `.tool-body .file-change` 挂载后才继续原断言；等待选择器适配新的 `.run-steps .row.tool` 层级。原有断言、期望数值与后续点击顺序全部保留（58 行代码、`+2 −2`、`无原文`、`未应用`、290 行差异、2 个 `diff-pair .add`、文件未被改写）。
 - 验证：仅使用现有 `out` 构建与脚本自带合成 mock IPC，未重新安装依赖、未改锁文件、未读取真实会话或凭证；执行 `npm run check:developer`（PowerShell）实际输出 `Developer UI checks passed`，exit 0。
+
+## 第三阶段 · 多窗口、上下文趋势与分支树（本地开发版）
+
+- 主进程以 WebContents ID 区分窗口，隔离 AgentHost、审批回调、会话文件观察器、窗口控制和通知。会话行菜单可以在新窗口打开指定记录，侧栏也可直接新建窗口。独立窗口槽保留同项目、同会话的不同草稿。副窗关闭时释放连接并拒绝待处理审批，主窗保留托盘行为。
+- 同一进程内检查会话所有权，拦截重复启动和被占用的会话、项目删除，包含批量删除。SDK 初始化或重置会话后更新归属。状态提示区分其他窗口的执行、待审批与已连接。刷新列表时对比上次成功加载的记录，约一分钟内标示近期写入，排除首次加载和追加分页。无法据此认定外部进程身份，也不防止不同会话并行编辑相同磁盘文件。
+- 上下文趋势按单次请求输入展示，包含压缩节点、已知缓存构成及窗口上限来源。当前 SDK 声明支持的 /context、/compact 可在空闲且输入区无内容时预填，仍由用户发送。分支树支持跨分页汇集、根节点和当前分支定位、键盘切换，缺失和循环关系显式标记。
+- 无界面回归入口为 npm run test:phase3。先运行 npm run build，再用 npm run test:phase3:ui 执行三个独立 Electron 界面脚本。分支树与上下文测试仅挂载组件和合成数据。多窗口脚本复用第一阶段回环服务器与合成历史，只接通窗口相关的真实 IPC，预检、模型与历史数据通过 mock 提供。三个脚本均使用临时 userData。
+- 本次已核验 node scripts/test-parallel.mjs、node scripts/test-sync-wiring.mjs、node scripts/test-i18n.mjs、两套 TypeScript 检查及 electron-vite build。electron scripts/test-parallel-ui.cjs 通过，两扇隐藏窗口分别保留草稿、指定会话自动打开、可查询窗口状态、关闭副窗后主窗仍可读写。并发启动、消息路由、权限隔离、停止及删除保护使用合成 AgentHost 验证，未对真实 Claude 进程或账户执行联调。

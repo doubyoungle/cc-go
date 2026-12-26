@@ -492,7 +492,12 @@ export interface SessionSyncEvent {
   fileSize?: number
 }
 
+export interface ParallelActivity { id: string; busy: boolean; waiting: boolean }
 export interface CcApi {
+  windowSlot?: number
+  newWindow?: (ref?: SessionSummary) => Promise<void>
+  initialSession?: () => Promise<SessionSummary | undefined>
+  onParallel?: (cb: (activity: ParallelActivity[]) => void) => () => void
   getPreflight: () => Promise<PreflightSnapshot>
   pickDirectory: () => Promise<string | null>
 

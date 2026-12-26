@@ -407,6 +407,7 @@ const SCOPE_TABS: Array<{ key: UsageScopeKey; label: string }> = [
 ]
 
 export interface ContextStatusLineProps {
+  visual?: React.ReactNode
   usage: UsageSnapshot
   busy: boolean
   /** 当前 / 上一次模型响应的流式片段：实时生成速度按片段算，不按整轮墙钟 */
@@ -479,7 +480,7 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
         ? T('生成中…')
         : T('生成速度 —')
 
-  if (!busy && ctxTokens === undefined && !rate && !usage.costUsd) return null
+  if (!props.visual && !busy && ctxTokens === undefined && !rate && !usage.costUsd) return null
 
   const R = 9
   const C = 2 * Math.PI * R
@@ -526,6 +527,7 @@ export function ContextStatusLine(props: ContextStatusLineProps): React.JSX.Elem
         </button>
       </div>}
       {ctxTokens !== undefined && <span className="statusline-text">{ctxText}</span>}
+      {props.visual}
       {(rate > 0 || (busy && !phase && !thinkingTokens)) && <span className={`statusline-text statusline-rate ${rateEstimated ? 'estimated' : ''}`}>{rateText}</span>}
       {busy && phase && (
         <span className="statusline-text statusline-phase">{phase}</span>

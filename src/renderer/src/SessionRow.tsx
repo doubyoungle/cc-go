@@ -9,6 +9,8 @@ import { T } from './i18n'
 
 export interface SessionRowProps {
   s: SessionSummary
+  recent?: boolean
+  parallel?: import('../../shared/types').ParallelActivity
   active: boolean
   running: boolean
   onOpen: () => void
@@ -41,7 +43,9 @@ interface MenuPos {
 }
 
 export function SessionRow(props: SessionRowProps): React.JSX.Element {
-  const { s, active, running } = props
+  const { s, active, parallel } = props
+  const running = props.running || Boolean(parallel)
+  const activity = parallel ? parallel.waiting ? T('其他窗口待审批') : parallel.busy ? T('其他窗口执行中') : T('其他窗口已连接') : props.recent && !running ? T('近期写入') : ''
   const branch = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : ''
   const meta = [branch, s.tag && '#' + s.tag, props.pinned && T('已置顶'), s.archived && T('已归档')].filter(Boolean)
   const forkDepth = Math.max(0, Math.floor(Number(props.depth) || 0))
@@ -124,7 +128,7 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
           {s.title}
         </span>
         <span className="session-meta">
-          {[relTime(s.lastModified), ...meta].join(' · ')}
+          {[activity, relTime(s.lastModified), ...meta].filter(Boolean).join(' · ')}
         </span>
       </button>
 
@@ -153,6 +157,9 @@ export function SessionRow(props: SessionRowProps): React.JSX.Element {
           style={{ left: Math.max(8, menu.x), top: menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
+          {typeof window.cc.windowSlot === 'number' && window.cc.newWindow && <button role="menuitem" onClick={() => runAndClose(() => void window.cc.newWindow?.(s))}>
+            {parallel ? T('切到执行窗口') : T('在新窗口打开')}
+          </button>}
           <button role="menuitem" onClick={() => runAndClose(props.onRename)}>
             {T('重命名')}
           </button>
