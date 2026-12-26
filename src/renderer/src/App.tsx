@@ -232,19 +232,20 @@ export function App(): React.JSX.Element {
   const historyRequest = useRef(0)
   const [switching, setSwitching] = useState(false)
   const rows = useMemo(() => readingRows(items), [items])
-  // 问题导航只关心用户消息：流式 delta 不改用户消息时复用同一个数组，避免侧边导航跟着逐字重渲染
+  // 对话导航只收集提问、工具与已完成的回复，避免每个流式片段触发重绘
+  const inMap = (it: ChatItem) => it.kind === 'user' || it.kind === 'tool' || (it.kind === 'assistant' && !it.open && !!it.text.trim())
   const questionItemsRef = useRef<ChatItem[]>([])
   const questionItems = useMemo(() => {
     const prev = questionItemsRef.current
     let count = 0
     let same = true
     for (const item of items) {
-      if (item.kind !== 'user') continue
+      if (!inMap(item)) continue
       if (prev[count] !== item) { same = false; break }
       count++
     }
     if (same && count === prev.length) return prev
-    const next = items.filter((i): i is Extract<ChatItem, { kind: 'user' }> => i.kind === 'user')
+    const next = items.filter(inMap)
     questionItemsRef.current = next
     return next
   }, [items])
@@ -2128,6 +2129,7 @@ export function App(): React.JSX.Element {
             </>}
           </div>}
           {find !== null && <ThreadSearch initial={find.query} messageUuid={find.messageUuid} key={find.nonce} items={items} close={() => setFind(null)} />}
+          <div className="conversation-viewport">
           <div
             className="messages"
             ref={reading.scrollRef}
@@ -2180,7 +2182,8 @@ export function App(): React.JSX.Element {
             </div>
           </div>
 
-          <TimelineQuestionRail items={questionItems} />
+          <TimelineQuestionRail key={activeSessionId} items={questionItems} />
+          </div>
           {reading.away && (
             <div className="jump-anchor">
               <button
@@ -2808,7 +2811,7 @@ export const MessageRow = memo(function MessageRow({
         .filter(Boolean)
         .join(' ')
       return (
-        <div className={className} data-message-uuid={uuid} data-timeline-state={streaming ? 'streaming' : 'history'}>
+        <div className={className} data-minimap-id={item.id} data-message-uuid={uuid} data-timeline-state={streaming ? 'streaming' : 'history'}>
           <div className="content">
             {thinkingVisible && (
               <ThinkingRow text={item.thinking} streaming={streaming} showThinking={showThinking} />

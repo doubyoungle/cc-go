@@ -63,6 +63,8 @@
     "test:eventfilter": "node scripts/test-event-filter.mjs",
     "test:effort": "node scripts/test-effort.mjs",
     "test:preview": "node scripts/test-question-preview.mjs",
+    "test:minimap": "node scripts/test-minimap.mjs",
+    "test:minimap:ui": "electron scripts/test-minimap-ui.cjs",
     "test:toolbar": "node scripts/test-session-toolbar.mjs",
     "test:thinking": "node scripts/test-thinking-excerpt.mjs",
     "test:preview-user": "node scripts/test-user-text-preview.mjs",
@@ -92,7 +94,9 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
     "typescript": "5.9.3",
+    "unified": "^11.0.5",
     "vite": "8.4.4"
   }
 }

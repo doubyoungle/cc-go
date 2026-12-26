@@ -41,34 +41,6 @@
 .chat { position:relative }
 .thread-find { position:absolute; z-index:10; right:24px; top:10px; font-size:var(--text-md); background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-sm); padding:6px 8px; box-shadow:var(--ds-raised-shadow); gap:4px; max-width:92% }
 .thread-find span { font-size:var(--text-sm); color:var(--fg-dim); font-variant-numeric:tabular-nums }
-.question-rail { position:absolute; right:13px; top:40%; transform:translateY(-50%); max-height:46%; width:24px; overflow:auto; scrollbar-width:none; z-index:2 }
-.question-rail button { display:grid; justify-items:end; align-items:center; border:0; padding:0 4px; width:100%; height:16px; background:none }
-.question-rail span { height:2px; border-radius:2px; background:var(--fg-muted); width:9px; opacity:.6 }
-.question-rail button:is(:hover,[aria-current=true]) span { width:16px; background:var(--accent); opacity:1 }
-.question-preview {
-  position: fixed;
-  z-index: 60;
-  box-sizing: border-box;
-  padding: 9px 12px 10px;
-  border: 1px solid var(--ds-border-default);
-  border-radius: var(--radius-md);
-  background: var(--ds-bg-elevated-opaque);
-  color: var(--ds-text-primary);
-  box-shadow: var(--ds-shadow-dialog);
-  font-size: var(--text-md);
-  line-height: var(--leading-body);
-  pointer-events: none;
-  overflow: hidden;
-}
-.question-preview-index { margin-bottom: 4px; font-size: var(--text-xs-plus); color: var(--ds-text-muted); }
-.question-preview-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 8;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .thread .row.user { scroll-margin-top:56px }
 .export-dialog { width:min(440px,90vw); padding:24px; overflow-wrap:anywhere }
 .export-dialog h2 { margin:0; font-size:18px }

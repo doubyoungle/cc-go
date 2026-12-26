@@ -44,7 +44,8 @@ async function load(file) {
     write: false,
     bundle: true,
     platform: 'node',
-    packages: 'external',
+    // Bundle ESM-only remark plugins used by the minimap; share React with the SSR renderer.
+    external: ['react', 'react-dom'],
     format: 'cjs',
     jsx: 'automatic',
     loader: { '.css': 'empty' },

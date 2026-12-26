@@ -1,13 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatItem } from '../../shared/types'
 import { T } from './i18n'
-import {
-  QUESTION_PREVIEW_WIDTH,
-  placeQuestionPreview,
-  type PreviewAnchor,
-  type QuestionPreviewPlacement
-} from './questionPreview'
+export { QuestionRail } from './QuestionRail'
 
 function ranges(root: HTMLElement, term: string): Range[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -216,122 +210,5 @@ export function ThreadSearch({ initial, messageUuid, items, close }: {
       <button title={T('下一处 (Enter)')} disabled={!hits.length} onClick={() => step(1)}>↓</button>
       <button title={T('关闭查找 (Esc)')} onClick={close}>×</button>
     </div>
-  )
-}
-
-function previewText(q: Extract<ChatItem, { kind: 'user' }>): string {
-  return q.text.trim() || (q.hasFiles ? T('[附件]') : '…')
-}
-
-export function QuestionRail({ items }: { items: ChatItem[] }): React.JSX.Element | null {
-  const questions = useMemo(() => items.filter(i => i.kind === 'user'), [items])
-  const [current, setCurrent] = useState(0)
-  const [active, setActive] = useState<{ index: number; anchor: PreviewAnchor } | null>(null)
-  const [placement, setPlacement] = useState<QuestionPreviewPlacement | null>(null)
-  const previewRef = useRef<HTMLDivElement | null>(null)
-  const previewId = useId()
-  useEffect(() => {
-    const box = document.querySelector('.messages')
-    if (!box) return
-    const rows = Array.from(box.querySelectorAll('.row.user'))
-    const update = () => {
-      const top = box.getBoundingClientRect().top + 60
-      setCurrent(Math.max(0, rows.findLastIndex(row => row.getBoundingClientRect().top <= top)))
-    }
-    update()
-    box.addEventListener('scroll', update, { passive: true })
-    return () => box.removeEventListener('scroll', update)
-  }, [questions.length, questions[0]])
-  const activeQuestion = active ? questions[active.index] : undefined
-  // 悬停 / 聚焦时显示预览；滚动、窗口变化或 Esc 时收起
-  useEffect(() => {
-    if (!active) return
-    const hide = (): void => { setActive(null); setPlacement(null) }
-    const box = document.querySelector('.messages')
-    const rail = document.querySelector('.question-rail')
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') hide() }
-    box?.addEventListener('scroll', hide, { passive: true })
-    rail?.addEventListener('scroll', hide, { passive: true })
-    window.addEventListener('resize', hide)
-    window.addEventListener('blur', hide)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      box?.removeEventListener('scroll', hide)
-      rail?.removeEventListener('scroll', hide)
-      window.removeEventListener('resize', hide)
-      window.removeEventListener('blur', hide)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [active])
-  // 卡片挂在 body 上（导航栏本身 overflow:auto 会裁掉它），先量高度再夹进视口
-  useLayoutEffect(() => {
-    if (!active) return
-    if (!activeQuestion) {
-      setActive(null)
-      setPlacement(null)
-      return
-    }
-    const card = previewRef.current
-    if (!card) return
-    const pane = document.querySelector('.chat')?.getBoundingClientRect() ?? null
-    const next = placeQuestionPreview(
-      active.anchor,
-      pane ? { left: pane.left, right: pane.right } : null,
-      { width: window.innerWidth, height: window.innerHeight },
-      { width: QUESTION_PREVIEW_WIDTH, height: card.getBoundingClientRect().height }
-    )
-    if (!next) {
-      setActive(null)
-      setPlacement(null)
-      return
-    }
-    setPlacement(next)
-  }, [active, activeQuestion])
-  if (questions.length < 2) return null
-  const show = (index: number, el: HTMLElement): void => {
-    const rect = el.getBoundingClientRect()
-    setPlacement(null)
-    setActive({ index, anchor: { left: rect.left, top: rect.top, bottom: rect.bottom } })
-  }
-  const hide = (index: number): void => {
-    setActive(prev => (prev && prev.index === index ? null : prev))
-  }
-  const closePreview = (): void => {
-    setActive(null)
-    setPlacement(null)
-  }
-  const preview = active && activeQuestion ? createPortal(
-    <div
-      ref={previewRef}
-      id={previewId}
-      className="question-preview"
-      role="tooltip"
-      style={placement
-        ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight }
-        : { left: 0, top: 0, width: QUESTION_PREVIEW_WIDTH, visibility: 'hidden' }}
-    >
-      <div className="question-preview-index">{T('第 {n} 条提问', { n: active.index + 1 })}</div>
-      <div className="question-preview-text">{previewText(activeQuestion)}</div>
-    </div>,
-    document.body
-  ) : null
-  return (
-    <>
-      <nav className="question-rail" aria-label={T('按提问跳转')}>
-        {questions.map((q, i) => (
-          <button key={q.id} aria-current={i === current}
-            aria-label={T('第 {n} 条提问 {text}', { n: i + 1, text: q.text.slice(0, 64) })}
-            aria-describedby={active?.index === i ? previewId : undefined}
-            onPointerEnter={e => show(i, e.currentTarget)}
-            onPointerLeave={() => hide(i)}
-            onFocus={e => show(i, e.currentTarget)}
-            onBlur={() => hide(i)}
-            onClick={() => { closePreview(); document.querySelectorAll('.thread .row.user')[i]?.scrollIntoView({ block: 'start' }) }}>
-            <span />
-          </button>
-        ))}
-      </nav>
-      {preview}
-    </>
   )
 }

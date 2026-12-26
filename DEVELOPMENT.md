@@ -692,3 +692,9 @@ pm run build 通过、check:ui 全过；CDP 探针在打包渲染里打开历史
 - fixedPermissionMode 与 lastPermissionMode 分开保存。仅会话顶栏或输入区成功的手动选择更新记忆值。SDK 状态回报不参与记忆。跨窗口广播仅在权限偏好变化时发出，其他窗口已有草稿、附件、会话或手动选择时保留当前模式。恢复历史先回到 default。设置页提示绕过权限确认的风险。
 - 已验证 node scripts/test-permission-defaults.mjs、node scripts/test-parallel.mjs 和主进程 TypeScript 检查。仅使用临时配置和模拟窗口，未连接真实 Claude。权限专项脚本为 npm run test:permission-defaults。界面验收需先 npm run build，再运行 npm run test:permission-ui。
 - 合成 Electron 界面验收和渲染层异步权限测试均已通过。test:permission-defaults 串联存储与异步测试，覆盖过期响应、手动选择优先、非法模式和 IPC 失败回退。
+
+## 对话导航 · Pi Web 风格目录
+
+- 右侧导航条按轮次排列，悬停展开提问与回复目录，支持锁定悬停预览和键盘定位。目录可跳转到提问、回复或具体标题。
+- `minimapModel.ts` 按用户消息分轮，统计顶层工具调用。展开时按需解析已完成回复，优先显示顶层一到三级标题，回退到首段。嵌套标题计入 DOM 偏移，代码围栏内的文字不会成为标题。用弱引用复用历史消息的大纲。将锁文件中已有的 unified 与 remark-parse 声明为直接开发依赖，版本不变。
+- 合成测试 `node scripts/test-minimap.mjs` 通过，覆盖空会话、连续提问、思考和工具内容隔离、Markdown 标题偏移、代码围栏、流式回复、历史复用和一万轮编号。界面验收入口为构建后的 `npm run test:minimap:ui`。

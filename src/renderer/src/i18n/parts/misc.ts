@@ -2,6 +2,10 @@
  * 英文文案：Library.tsx / Reading.tsx / Markdown.tsx / ThreadSearch.tsx / main.tsx（key = 中文原文，与源码里 T('…') 的文案逐字一致）。
  */
 export const EN: Record<string, string> = {
+  '解锁悬停预览': 'Unlock hover preview',
+  '锁定：悬停时不展开预览': 'Lock to disable hover preview',
+  '本轮 {n} 次工具调用': '{n} tool calls in this turn',
+  '定位助手消息': 'Jump to assistant message',
   '会话分支树': 'Session branches',
   '分支树': 'Branches',
   '当前会话所在的分支树': 'Branches of the current conversation',
